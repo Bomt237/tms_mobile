@@ -1,0 +1,11 @@
+{
+  "app_name": "TMS SOREPCO",
+  "login": "Connexion TMS",
+  "server_ip": "Serveur IP",
+  "port": "Port",
+  "database": "Base de données",
+  "username": "Nom d'utilisateur",
+  "password": "Mot de passe",
+  "remember_me": "Se souvenir de moi",
+  "connect": "Se connecter"
+}
