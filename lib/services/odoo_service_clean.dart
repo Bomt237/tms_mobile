@@ -276,6 +276,7 @@ class OdooService {
       );
 
       if (response.statusCode == 200) {
+        print("donnee recue pour les voyages ${response.body}");
         final data = jsonDecode(response.body);
         if (data['result'] != null) {
           final List raw = data['result'] as List;
