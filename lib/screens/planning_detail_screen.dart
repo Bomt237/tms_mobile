@@ -15,6 +15,7 @@ class PlanningDetailScreen extends StatefulWidget {
 
 class _PlanningDetailScreenState extends State<PlanningDetailScreen> {
   late Planning _planning;
+  bool _isNavigating = false;
 
   @override
   void initState() {
@@ -673,7 +674,9 @@ class _PlanningDetailScreenState extends State<PlanningDetailScreen> {
 
   void _accessVoyage() {
     if (_planning.voyageId != null) {
-      Navigator.pushNamed(context, '/voyage_detail', arguments: _planning.voyageId);
+      if (_isNavigating) return;
+      _isNavigating = true;
+      Navigator.pushNamed(context, '/voyage_detail', arguments: _planning.voyageId).then((_) => _isNavigating = false);
     }
   }
 

@@ -6,6 +6,12 @@ part 'depense.g.dart';
 @JsonSerializable()
 class Depense {
   final int id;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  final String? localUuid;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  final int? serverId;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  final DateTime? writeDate;
   final int? voyageId; // Optionnel - peut être lié à un voyage
   final int? vehicleId; // Optionnel - peut être lié directement au véhicule
   final TypesDepense typeDepense;
@@ -20,9 +26,14 @@ class Depense {
   final String? observations;
   final bool synchronisee;
   final String? photoPath; // Chemin vers la photo du reçu
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  final bool active;
 
   Depense({
     required this.id,
+    this.localUuid,
+    this.serverId,
+    this.writeDate,
     this.voyageId, // Optionnel
     this.vehicleId, // Optionnel
     required this.typeDepense,
@@ -37,6 +48,7 @@ class Depense {
     this.observations,
     this.synchronisee = false,
     this.photoPath,
+    this.active = true,
   }) : assert(
          voyageId != null || vehicleId != null,
          'Une dépense doit être liée soit à un voyage soit à un véhicule',
@@ -74,14 +86,15 @@ class Depense {
         return 'Repas';
       case TypesDepense.autre:
         return 'Autre';
-      default:
-        return 'Inconnu';
     }
   }
 
   // Méthode copyWith
   Depense copyWith({
     int? id,
+    String? localUuid,
+    int? serverId,
+    DateTime? writeDate,
     int? voyageId,
     int? vehicleId,
     TypesDepense? typeDepense,
@@ -96,9 +109,13 @@ class Depense {
     String? observations,
     bool? synchronisee,
     String? photoPath,
+    bool? active,
   }) {
     return Depense(
       id: id ?? this.id,
+      localUuid: localUuid ?? this.localUuid,
+      serverId: serverId ?? this.serverId,
+      writeDate: writeDate ?? this.writeDate,
       voyageId: voyageId ?? this.voyageId,
       vehicleId: vehicleId ?? this.vehicleId,
       typeDepense: typeDepense ?? this.typeDepense,
@@ -113,6 +130,7 @@ class Depense {
       observations: observations ?? this.observations,
       synchronisee: synchronisee ?? this.synchronisee,
       photoPath: photoPath ?? this.photoPath,
+      active: active ?? this.active,
     );
   }
 }

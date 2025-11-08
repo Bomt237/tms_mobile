@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../models/voyage.dart';
 import '../models/depense.dart';
+import '../providers/app_provider.dart';
 import '../utils/app_theme.dart';
 
 class DepenseScreen extends StatefulWidget {
@@ -26,16 +28,11 @@ class _DepenseScreenState extends State<DepenseScreen> {
   final _litresController = TextEditingController();
   final _odometerController = TextEditingController();
   DateTime _selectedDate = DateTime.now();
-  bool _isLinkingToVoyage = true; // Par défaut, lier au voyage si disponible
   bool _isLoading = false;
 
   @override
   void initState() {
     super.initState();
-    // Si pas de voyage, forcer la liaison au véhicule
-    if (widget.voyage == null) {
-      _isLinkingToVoyage = false;
-    }
   }
 
   @override
@@ -455,33 +452,29 @@ class _DepenseScreenState extends State<DepenseScreen> {
     });
 
     try {
-      // TODO: Implémenter la logique de sauvegarde
-      await Future.delayed(Duration(seconds: 2)); // Simulation
+      final provider = Provider.of<AppProvider>(context, listen: false);
       
-      // Créer l'objet dépense
-      final depense = Depense(
-        id: DateTime.now().millisecondsSinceEpoch,
-        voyageId: widget.voyage?.id, // Utiliser l'ID du voyage si disponible
-        vehicleId: widget.vehicleId, // Utiliser l'ID du véhicule si disponible
-        typeDepense: _selectedType,
-        dateDepense: _selectedDate,
-        montantHt: double.parse(_montantController.text),
-        description: _descriptionController.text,
-        litreCarburant: _selectedType == TypesDepense.carburant 
+      // Préparer les données de la dépense
+      final depenseData = {
+        'voyage_id': widget.voyage?.id,
+        'vehicle_id': widget.vehicleId,
+        'type_depense': _selectedType.toString().split('.').last,
+        'date_depense': _selectedDate.toIso8601String(),
+        'montant_ht': double.parse(_montantController.text),
+        'description': _descriptionController.text,
+        'litre_carburant': _selectedType == TypesDepense.carburant 
             ? double.tryParse(_litresController.text)
             : null,
-        odometreCarburant: _selectedType == TypesDepense.carburant 
+        'odometre_carburant': _selectedType == TypesDepense.carburant 
             ? int.tryParse(_odometerController.text)
             : null,
-        status: 'en_attente',
-        createdAt: DateTime.now(),
-        updatedAt: DateTime.now(),
-        observations: _observationsController.text.isNotEmpty 
+        'observations': _observationsController.text.isNotEmpty 
             ? _observationsController.text 
             : null,
-      );
+      };
 
-      // TODO: Sauvegarder dans la base locale et synchroniser avec Odoo
+      // Sauvegarder la dépense
+      await provider.createExpense(depenseData);
       
       setState(() {
         _isLoading = false;

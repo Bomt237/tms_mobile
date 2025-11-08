@@ -1,4 +1,6 @@
+// ignore_for_file: unused_element, unused_field
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/voyage.dart';
@@ -36,27 +38,6 @@ class OdooService {
   String get _baseUrl => baseUrl;
   String get _database => database;
 
-  /// Vérifier si la session est encore valide
-  Future<bool> checkSession() async {
-    if (_sessionId == null) return false;
-
-    try {
-      final response = await http.post(
-        Uri.parse('$_baseUrl/web/session/get_session_info'),
-        headers: {'Cookie': 'session_id=$_sessionId'},
-      );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        return data['result'] != null && data['result']['uid'] != null;
-      }
-      return false;
-    } catch (e) {
-      print('⚠️ Erreur lors de la vérification de session: $e');
-      return false;
-    }
-  }
-
   /// Récupérer les voyages du chauffeur
   Future<List<Voyage>> getVoyages() async {
     if (!isAuthenticated) throw Exception('Non authentifié');
@@ -76,13 +57,13 @@ class OdooService {
             'method': 'search_read',
             'args': [],
             'kwargs': {
-              'domain': [['chauffeur_id', '=', _userId]],
+              'domain': [],
               'fields': [
                 'id', 'name', 'status', 'date_depart_prevue', 'date_arrivee_prevue',
                 'date_depart_reelle', 'date_arrivee_reelle', 'compteur_depart',
                 'compteur_retour', 'instructions_particulieres', 'create_date', 'write_date',
-                'vehicle_id', 'chauffeur_id', 'cargaison_id', 'agence_depart_id', 'agence_arrivee_id',
-                'is_en_retour', 'code_confirmation', 'livraison_confirmee', 'nombre_tentatives_code'
+                'vehicle_id', 'chauffeur_id', 'cargaison_id', 'agence_depart_ids', 'agence_arrivee_ids'
+        
               ],
               'order': 'date_depart_prevue desc',
             },
@@ -101,7 +82,7 @@ class OdooService {
             try {
               voyages.add(Voyage.fromJson(rec));
             } catch (e) {
-              print('⚠️ Erreur de parsing pour le voyage ${rec['id']}: $e');
+              debugPrint('⚠️ Erreur de parsing pour le voyage ${rec['id']}: $e');
             }
           }
           return voyages;
@@ -109,114 +90,24 @@ class OdooService {
       }
       return [];
     } catch (e) {
-      print('❌ Erreur lors de la récupération des voyages: $e');
+      debugPrint('❌ Erreur lors de la récupération des voyages: $e');
       return [];
-    }
-  }
-
-  /// Créer une dépense
-  Future<bool> createDepense(Depense depense) async {
-    if (!isAuthenticated) throw Exception('Non authentifié');
-
-    try {
-      final response = await http.post(
-        Uri.parse('$_baseUrl/web/dataset/call_kw'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Cookie': 'session_id=$_sessionId',
-        },
-        body: jsonEncode({
-          'jsonrpc': '2.0',
-          'method': 'call',
-          'params': {
-            'model': 'sil.depense',
-            'method': 'create',
-            'args': [{
-              'voyage_id': depense.voyageId,
-              'vehicle_id': depense.vehicleId,
-              'type_depense': depense.typeDepense.name,
-              'date_depense': depense.dateDepense.toIso8601String(),
-              'montant_ht': depense.montantHt,
-              'description': depense.description,
-              'litre_carburant': depense.litreCarburant,
-              'odometre_carburant': depense.odometreCarburant,
-              'observations': depense.observations,
-            }],
-          },
-          'id': 1,
-        }),
-      );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        return data['result'] != null;
-      }
-      return false;
-    } catch (e) {
-      print('❌ Erreur lors de la création de la dépense: $e');
-      return false;
-    }
-  }
-
-  /// Créer un incident
-  Future<bool> createIncident(Incident incident) async {
-    if (!isAuthenticated) throw Exception('Non authentifié');
-
-    try {
-      final response = await http.post(
-        Uri.parse('$_baseUrl/web/dataset/call_kw'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Cookie': 'session_id=$_sessionId',
-        },
-        body: jsonEncode({
-          'jsonrpc': '2.0',
-          'method': 'call',
-          'params': {
-            'model': 'sil.incident',
-            'method': 'create',
-            'args': [{
-              'voyage_id': incident.voyageId,
-              'vehicle_id': incident.vehicleId,
-              'type_incident': incident.typeIncident.name,
-              'gravite': incident.gravite.name,
-              'date_incident': incident.dateIncident.toIso8601String(),
-              'coordonnees_gps': incident.hasLocation 
-                  ? '${incident.latitude},${incident.longitude}'
-                  : null,
-              'description': incident.description,
-              'lieu_incident': incident.lieuIncident,
-              'observations': incident.observations,
-            }],
-          },
-          'id': 1,
-        }),
-      );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        return data['result'] != null;
-      }
-      return false;
-    } catch (e) {
-      print('❌ Erreur lors de la création de l\'incident: $e');
-      return false;
     }
   }
 
   // Méthodes utilitaires pour les requêtes HTTP avec logs
   Future<Map<String, dynamic>> _get(String path) async {
     final url = Uri.parse('$baseUrl/$path');
-    print('🌐 GET $url');
+  debugPrint('🌐 GET $url');
     final response = await http.get(
       url,
       headers: {
         if (_sessionId != null) 'Cookie': 'session_id=$_sessionId',
       },
     );
-    print('📥 Response [${response.statusCode}] ${response.body.length} bytes');
+    debugPrint('📥 Response [${response.statusCode}] ${response.body.length} bytes');
     if (response.statusCode >= 400) {
-      print('❌ Error response: ${response.body}');
+      debugPrint('❌ Error response: ${response.body}');
       throw Exception('HTTP ${response.statusCode}: ${response.body}');
     }
     return jsonDecode(response.body) as Map<String, dynamic>;
@@ -225,8 +116,8 @@ class OdooService {
   Future<Map<String, dynamic>> _post(String path, dynamic data) async {
     final url = Uri.parse('$baseUrl/$path');
     final body = jsonEncode(data);
-    print('🌐 POST $url');
-    print('📤 Request body: $body');
+  debugPrint('🌐 POST $url');
+  debugPrint('📤 Request body: $body');
     final response = await http.post(
       url,
       headers: {
@@ -235,9 +126,9 @@ class OdooService {
       },
       body: body,
     );
-    print('📥 Response [${response.statusCode}] ${response.body.length} bytes');
+    debugPrint('📥 Response [${response.statusCode}] ${response.body.length} bytes');
     if (response.statusCode >= 400) {
-      print('❌ Error response: ${response.body}');
+      debugPrint('❌ Error response: ${response.body}');
       throw Exception('HTTP ${response.statusCode}: ${response.body}');
     }
     return jsonDecode(response.body) as Map<String, dynamic>;
@@ -265,7 +156,7 @@ class OdooService {
       }
       return null;
     } catch (e) {
-      print('❌ Erreur lors du chargement des paramètres: $e');
+      debugPrint('❌ Erreur lors du chargement des paramètres: $e');
       return null;
     }
   }
@@ -278,6 +169,28 @@ class OdooService {
     _sessionId = null;
     _userId = null;
     _username = null;
+  }
+
+  /// Public: clear all stored credentials (session) and optionally connection settings
+  Future<void> clearAllCredentials({bool clearConnection = false}) async {
+    // Clear session-related values
+    await _clearSession();
+
+    if (clearConnection) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('odoo_server');
+      await prefs.remove('odoo_port');
+      await prefs.remove('odoo_database');
+      await prefs.remove('odoo_username');
+      await prefs.remove('odoo_password');
+      await prefs.remove('odoo_auth_method');
+      _server = null;
+      _port = null;
+      _dbName = null;
+      _username = null;
+    }
+
+  debugPrint('🧹 Credentials cleared (clearConnection=$clearConnection)');
   }
 
   /// Sauvegarder la session
@@ -311,45 +224,54 @@ class OdooService {
         _port = settings['port'];
         _dbName = settings['database'];
         _username = settings['username'];
-        print('🔧 Configuration Odoo chargée:');
-        print('  URL: $baseUrl');
-        print('  Base: $database');
-        print('  Utilisateur: $_username');
+        debugPrint('🔧 Configuration Odoo chargée:');
+        debugPrint('  URL: $baseUrl');
+        debugPrint('  Base: $database');
+        debugPrint('  Utilisateur: $_username');
       }
     } catch (e) {
-      print('❌ Erreur lors du chargement de la configuration: $e');
+      debugPrint('❌ Erreur lors du chargement de la configuration: $e');
     }
 
   /// Authentifier un utilisateur
   Future<bool> authenticate(String username, String password) async {
     try {
-      final response = await _post('web/session/authenticate', {
-        'jsonrpc': '2.0',
-        'method': 'call',
-        'params': {
-          'db': database,
-          'login': username,
-          'password': password,
-          'base_location': baseUrl,
-        },
-      });
+      final response = await http.post(
+        Uri.parse('$baseUrl/web/session/authenticate'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'jsonrpc': '2.0',
+          'method': 'call',
+          'params': {
+            'db': database,
+            'login': username,
+            'password': password,
+            'base_location': baseUrl,
+          },
+        }),
+      );
         
-      if (response['result'] != null) {
-        // TODO: récupérer le session_id des headers
-        _sessionId = '...';
-        _userId = response['result']['uid'] as int?;
+      final data = jsonDecode(response.body);
+      if (data['result'] != null) {
+        final cookie = response.headers['set-cookie'];
+        if (cookie != null) {
+          _sessionId = cookie.split(';')[0].split('=')[1];
+        } else {
+          throw Exception("Session ID non trouvé dans la réponse");
+        }
+        _userId = data['result']['uid'] as int?;
         _username = username;
 
-        print('✅ Authentification réussie:');
-        print('  Session: $_sessionId');
-        print('  User ID: $_userId');
-        print('  Username: $_username');
+        debugPrint('✅ Authentification réussie:');
+        debugPrint('  Session: $_sessionId');
+        debugPrint('  User ID: $_userId');
+        debugPrint('  Username: $_username');
 
         await _saveSession();
       }
       return _sessionId != null;
     } catch (e) {
-      print('❌ Erreur lors de l\'authentification: $e');
+      debugPrint('❌ Erreur lors de l\'authentification: $e');
       return false;
     }
   }
@@ -365,7 +287,7 @@ class OdooService {
         );
       }
     } catch (e) {
-      print('⚠️ Erreur lors de la déconnexion: $e');
+      debugPrint('⚠️ Erreur lors de la déconnexion: $e');
     } finally {
       _sessionId = null;
       _userId = null;
@@ -390,7 +312,7 @@ class OdooService {
       }
       return false;
     } catch (e) {
-      print('⚠️ Erreur lors de la vérification de session: $e');
+      debugPrint('⚠️ Erreur lors de la vérification de session: $e');
       return false;
     }
   }
@@ -428,7 +350,7 @@ class OdooService {
       }
       return false;
     } catch (e) {
-      print('❌ Erreur lors du test de connexion: $e');
+      debugPrint('❌ Erreur lors du test de connexion: $e');
       return false;
     }
   }
@@ -456,137 +378,10 @@ class OdooService {
       // Note: Pour des raisons de sécurité, on ne stocke pas le mot de passe en clair
       // en production, il faudrait utiliser un stockage sécurisé
       
-      print('✅ Paramètres de connexion sauvegardés');
+      debugPrint('✅ Paramètres de connexion sauvegardés');
     } catch (e) {
-      print('❌ Erreur lors de la sauvegarde des paramètres: $e');
+      debugPrint('❌ Erreur lors de la sauvegarde des paramètres: $e');
       throw e;
-    }
-  }
-
-
-  /// Récupérer les voyages du chauffeur
-  Future<List<Voyage>> getVoyages() async {
-    if (!isAuthenticated) throw Exception('Non authentifié');
-
-    try {
-      final response = await http.post(
-        Uri.parse('$_baseUrl/web/dataset/call_kw'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Cookie': 'session_id=$_sessionId',
-        },
-        body: jsonEncode({
-          'jsonrpc': '2.0',
-          'method': 'call',
-          'params': {
-            'model': 'sil.voyage',
-            'method': 'search_read',
-            'args': [],
-            'kwargs': {
-              'domain': [['chauffeur_id', '=', _userId]],
-              // On demande les champs côté Odoo (snake_case).
-              'fields': [
-                'id', 'name', 'status', 'date_depart_prevue', 'date_arrivee_prevue',
-                'date_depart_reelle', 'date_arrivee_reelle', 'compteur_depart',
-                'compteur_retour', 'instructions_particulieres', 'create_date', 'write_date',
-                'vehicle_id', 'chauffeur_id', 'cargaison_id', 'agence_depart_id', 'agence_arrivee_id'
-              ],
-              'order': 'date_depart_prevue desc',
-            },
-          },
-          'id': 1,
-        }),
-      );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        if (data['result'] != null) {
-          final List raw = data['result'] as List;
-          final List<Voyage> voyages = [];
-
-          for (final rec in raw) {
-            try {
-              // Normaliser les clés snake_case -> camelCase attendues par Voyage.fromJson
-              final Map<String, dynamic> norm = {};
-
-              norm['id'] = rec['id'];
-              norm['name'] = rec['name'];
-              norm['status'] = rec['status'];
-
-              norm['dateDepartPrevue'] = rec['date_depart_prevue'];
-              norm['dateArriveePrevue'] = rec['date_arrivee_prevue'];
-              norm['dateDepartReelle'] = rec['date_depart_reelle'];
-              norm['dateArriveeReelle'] = rec['date_arrivee_reelle'];
-
-              norm['compteurDepart'] = rec['compteur_depart'];
-              norm['compteurRetour'] = rec['compteur_retour'];
-
-              norm['instructionsParticulieres'] = rec['instructions_particulieres'];
-
-              // Dates de création / modification
-              norm['createdAt'] = rec['create_date'] ?? rec['create_date']?.toString();
-              norm['updatedAt'] = rec['write_date'] ?? rec['write_date']?.toString();
-
-              norm['isEnRetour'] = rec['is_en_retour'] ?? false;
-              norm['codeConfirmation'] = rec['code_confirmation'];
-              norm['livraisonConfirmee'] = rec['livraison_confirmee'] ?? false;
-              norm['nombreTentativesCode'] = rec['nombre_tentatives_code'] ?? 0;
-
-              // Positions et messages: initialement vides
-              norm['positionsGps'] = [];
-              norm['messages'] = [];
-
-              // Mapping des relations (Odoo renvoie souvent [id, display_name])
-              Map<String, dynamic> _makeSimpleRel(dynamic field, String defaultName) {
-                if (field is List && field.isNotEmpty) {
-                  return {
-                    'id': field[0] ?? 0,
-                    'name': field.length > 1 ? field[1] : defaultName,
-                  };
-                } else if (field is Map<String, dynamic>) {
-                  return field;
-                } else {
-                  return {'id': 0, 'name': defaultName};
-                }
-              }
-
-              norm['vehicle'] = _makeSimpleRel(rec['vehicle_id'], 'Véhicule inconnu');
-              norm['chauffeur'] = _makeSimpleRel(rec['chauffeur_id'], 'Chauffeur inconnu');
-              norm['cargaison'] = _makeSimpleRel(rec['cargaison_id'], 'Cargaison');
-              norm['agenceDepart'] = _makeSimpleRel(rec['agence_depart_id'], 'Agence départ');
-              norm['agenceArrivee'] = _makeSimpleRel(rec['agence_arrivee_id'], 'Agence arrivée');
-
-              // Fournir des champs lists vides pour chargements/dechargements si non présents
-              norm['chargements'] = rec['chargements'] ?? [];
-              norm['dechargements'] = rec['dechargements'] ?? [];
-
-              // Hériter des clés supplémentaires si présentes
-              // (utile si l'API renvoie déjà des clés camelCase)
-              rec.forEach((k, v) {
-                if (!norm.containsKey(k)) {
-                  // Ne pas écraser ce que nous avons déjà normalisé
-                  // Mais si la clé est en camelCase déjà, la garder
-                  if (k is String && !k.contains('_')) norm[k] = v;
-                }
-              });
-
-              // Convertir les dates si nécessaire: voyager.g.dart s'attend à des ISO strings
-              // (Odoo renvoie déjà des strings ISO pour create_date/write_date et dates)
-
-              voyages.add(Voyage.fromJson(Map<String, dynamic>.from(norm)));
-            } catch (e) {
-              print('⚠️ Ignored voyage record due to parsing error: $e');
-            }
-          }
-
-          return voyages;
-        }
-      }
-      
-      return [];
-    } catch (e) {
-      print('❌ Erreur lors de la récupération des voyages: $e');
-      return [];
     }
   }
 
@@ -631,7 +426,7 @@ class OdooService {
       
       return null;
     } catch (e) {
-      print('❌ Erreur lors de la récupération du voyage: $e');
+      debugPrint('❌ Erreur lors de la récupération du voyage: $e');
       return null;
     }
   }
@@ -670,7 +465,7 @@ class OdooService {
       
       return false;
     } catch (e) {
-      print('❌ Erreur lors du démarrage du voyage: $e');
+      debugPrint('❌ Erreur lors du démarrage du voyage: $e');
       return false;
     }
   }
@@ -709,7 +504,7 @@ class OdooService {
       
       return false;
     } catch (e) {
-      print('❌ Erreur lors de la finalisation du voyage: $e');
+      debugPrint('❌ Erreur lors de la finalisation du voyage: $e');
       return false;
     }
   }
@@ -754,7 +549,7 @@ class OdooService {
       
       return false;
     } catch (e) {
-      print('❌ Erreur lors de la création de la dépense: $e');
+      debugPrint('❌ Erreur lors de la création de la dépense: $e');
       return false;
     }
   }
@@ -801,7 +596,7 @@ class OdooService {
       
       return false;
     } catch (e) {
-      print('❌ Erreur lors de la création de l\'incident: $e');
+      debugPrint('❌ Erreur lors de la création de l\'incident: $e');
       return false;
     }
   }
@@ -841,7 +636,7 @@ class OdooService {
       
       return false;
     } catch (e) {
-      print('❌ Erreur lors de l\'envoi de la position GPS: $e');
+      debugPrint('❌ Erreur lors de l\'envoi de la position GPS: $e');
       return false;
     }
   }
@@ -888,7 +683,7 @@ class OdooService {
       
       return [];
     } catch (e) {
-      print('❌ Erreur lors de la récupération des plannings: $e');
+      debugPrint('❌ Erreur lors de la récupération des plannings: $e');
       return [];
     }
   }
@@ -926,7 +721,7 @@ class OdooService {
       
       return false;
     } catch (e) {
-      print('❌ Erreur lors du démarrage du planning: $e');
+      debugPrint('❌ Erreur lors du démarrage du planning: $e');
       return false;
     }
   }
@@ -973,7 +768,7 @@ class OdooService {
       
       return [];
     } catch (e) {
-      print('❌ Erreur lors de la récupération des véhicules: $e');
+      debugPrint('❌ Erreur lors de la récupération des véhicules: $e');
       return [];
     }
   }
@@ -1018,7 +813,7 @@ class OdooService {
       
       return [];
     } catch (e) {
-      print('❌ Erreur lors de la récupération des documents du véhicule: $e');
+      debugPrint('❌ Erreur lors de la récupération des documents du véhicule: $e');
       return [];
     }
   }
@@ -1063,7 +858,7 @@ class OdooService {
       
       return [];
     } catch (e) {
-      print('❌ Erreur lors de la récupération des documents du chauffeur: $e');
+      debugPrint('❌ Erreur lors de la récupération des documents du chauffeur: $e');
       return [];
     }
   }
@@ -1098,7 +893,7 @@ class OdooService {
       
       return false;
     } catch (e) {
-      print('❌ Erreur lors de la confirmation de livraison: $e');
+      debugPrint('❌ Erreur lors de la confirmation de livraison: $e');
       return false;
     }
   }
@@ -1133,7 +928,7 @@ class OdooService {
       
       return null;
     } catch (e) {
-      print('❌ Erreur lors de la génération du code: $e');
+      debugPrint('❌ Erreur lors de la génération du code: $e');
       return null;
     }
   }
@@ -1184,7 +979,7 @@ class OdooService {
       
       return [];
     } catch (e) {
-      print('❌ Erreur lors de la récupération des messages: $e');
+      debugPrint('❌ Erreur lors de la récupération des messages: $e');
       return [];
     }
   }
@@ -1234,7 +1029,7 @@ class OdooService {
       
       return false;
     } catch (e) {
-      print('❌ Erreur lors de l\'envoi du message: $e');
+      debugPrint('❌ Erreur lors de l\'envoi du message: $e');
       return false;
     }
   }
@@ -1269,7 +1064,7 @@ class OdooService {
       
       return false;
     } catch (e) {
-      print('❌ Erreur lors du marquage du message: $e');
+      debugPrint('❌ Erreur lors du marquage du message: $e');
       return false;
     }
   }
@@ -1315,7 +1110,7 @@ class OdooService {
       
       return false;
     } catch (e) {
-      print('❌ Erreur lors de l\'envoi de l\'alerte de détresse: $e');
+      debugPrint('❌ Erreur lors de l\'envoi de l\'alerte de détresse: $e');
       return false;
     }
   }
@@ -1361,7 +1156,7 @@ class OdooService {
       
       return [];
     } catch (e) {
-      print('❌ Erreur lors de la récupération des opérations de maintenance: $e');
+      debugPrint('❌ Erreur lors de la récupération des opérations de maintenance: $e');
       return [];
     }
   }
@@ -1411,7 +1206,7 @@ class OdooService {
       
       return false;
     } catch (e) {
-      print('❌ Erreur lors du signalement du problème de maintenance: $e');
+      debugPrint('❌ Erreur lors du signalement du problème de maintenance: $e');
       return false;
     }
   }
@@ -1449,7 +1244,7 @@ class OdooService {
       
       return false;
     } catch (e) {
-      print('❌ Erreur lors de la mise à jour du token FCM: $e');
+      debugPrint('❌ Erreur lors de la mise à jour du token FCM: $e');
       return false;
     }
   }
@@ -1490,7 +1285,7 @@ class OdooService {
       
       return null;
     } catch (e) {
-      print('❌ Erreur lors de l\'upload du fichier: $e');
+      debugPrint('❌ Erreur lors de l\'upload du fichier: $e');
       return null;
     }
   }
@@ -1535,7 +1330,7 @@ class OdooService {
       
       return null;
     } catch (e) {
-      print('❌ Erreur lors de la récupération des infos chauffeur: $e');
+      debugPrint('❌ Erreur lors de la récupération des infos chauffeur: $e');
       return null;
     }
   }

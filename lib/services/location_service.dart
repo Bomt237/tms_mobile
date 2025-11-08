@@ -148,7 +148,7 @@ class LocationService {
         voyageId: 0, // Sera mis à jour par l'appelant
         latitude: position.latitude,
         longitude: position.longitude,
-        timestamp: position.timestamp ?? DateTime.now(),
+        timestamp: position.timestamp,
         altitude: position.altitude,
         precision: position.accuracy,
         vitesse: position.speed,

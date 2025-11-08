@@ -1,6 +1,8 @@
 import 'package:json_annotation/json_annotation.dart';
 import 'gps_position.dart';
 import 'message.dart';
+import '../database/database.dart';
+import 'package:drift/drift.dart' hide JsonKey;
 
 part 'voyage.g.dart';
 
@@ -9,6 +11,14 @@ class Voyage {
   final int id;
   final String name;
   final String status;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  final String? localUuid;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  final int? serverId;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  final DateTime? writeDate;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  final DateTime? createDate;
   final DateTime dateDepartPrevue;
   final DateTime dateArriveePrevue;
   final DateTime? dateDepartReelle;
@@ -25,6 +35,10 @@ class Voyage {
   final List<Dechargement> dechargements;
   final DateTime createdAt;
   final DateTime updatedAt;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  final bool active;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  final String? notes;
   final bool isEnRetour;
   final String? codeConfirmation;
   final bool livraisonConfirmee;
@@ -43,6 +57,10 @@ class Voyage {
     required this.id,
     required this.name,
     required this.status,
+    this.localUuid,
+    this.serverId,
+    this.writeDate,
+    this.createDate,
     required this.dateDepartPrevue,
     required this.dateArriveePrevue,
     this.dateDepartReelle,
@@ -59,6 +77,8 @@ class Voyage {
     required this.dechargements,
     required this.createdAt,
     required this.updatedAt,
+    this.active = true,
+    this.notes,
     this.isEnRetour = false,
     this.codeConfirmation,
     this.livraisonConfirmee = false,
@@ -76,6 +96,39 @@ class Voyage {
 
   factory Voyage.fromJson(Map<String, dynamic> json) => _$VoyageFromJson(json);
   Map<String, dynamic> toJson() => _$VoyageToJson(this);
+
+  VoyagesCompanion toCompanion() {
+    return VoyagesCompanion(
+      id: Value(id),
+      name: Value(name),
+      status: Value(status),
+      localUuid: Value(localUuid),
+      serverId: Value(serverId),
+      writeDate: Value(writeDate),
+      createDate: Value(createDate),
+      dateDepartPrevue: Value(dateDepartPrevue),
+      dateArriveePrevue: Value(dateArriveePrevue),
+      dateDepartReelle: Value(dateDepartReelle),
+      dateArriveeReelle: Value(dateArriveeReelle),
+      compteurDepart: Value(compteurDepart),
+      compteurRetour: Value(compteurRetour),
+      vehicleId: Value(vehicle.id),
+      chauffeurId: Value(chauffeur.id),
+      cargaisonId: Value(cargaison.id),
+      agenceDepartId: Value(agenceDepart.id),
+      agenceArriveeId: Value(agenceArrivee.id),
+      instructionsParticulieres: Value(instructionsParticulieres),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      active: Value(active),
+      notes: Value(notes),
+      isEnRetour: Value(isEnRetour),
+      codeConfirmation: Value(codeConfirmation),
+      livraisonConfirmee: Value(livraisonConfirmee),
+      nombreTentativesCode: Value(nombreTentativesCode ?? 0),
+      synchronise: const Value(true),
+    );
+  }
 
   // Getters utilitaires
   bool get isPlanifie => status == 'planifie';
@@ -140,6 +193,10 @@ class Voyage {
     int? id,
     String? name,
     String? status,
+    String? localUuid,
+    int? serverId,
+    DateTime? writeDate,
+    DateTime? createDate,
     DateTime? dateDepartPrevue,
     DateTime? dateArriveePrevue,
     DateTime? dateDepartReelle,
@@ -156,6 +213,8 @@ class Voyage {
     List<Dechargement>? dechargements,
     DateTime? createdAt,
     DateTime? updatedAt,
+  bool? active,
+  String? notes,
     bool? isEnRetour,
     String? codeConfirmation,
     bool? livraisonConfirmee,
@@ -174,6 +233,10 @@ class Voyage {
       id: id ?? this.id,
       name: name ?? this.name,
       status: status ?? this.status,
+      localUuid: localUuid ?? this.localUuid,
+      serverId: serverId ?? this.serverId,
+      writeDate: writeDate ?? this.writeDate,
+      createDate: createDate ?? this.createDate,
       dateDepartPrevue: dateDepartPrevue ?? this.dateDepartPrevue,
       dateArriveePrevue: dateArriveePrevue ?? this.dateArriveePrevue,
       dateDepartReelle: dateDepartReelle ?? this.dateDepartReelle,
@@ -190,6 +253,8 @@ class Voyage {
       dechargements: dechargements ?? this.dechargements,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+  active: active ?? this.active,
+  notes: notes ?? this.notes,
       isEnRetour: isEnRetour ?? this.isEnRetour,
       codeConfirmation: codeConfirmation ?? this.codeConfirmation,
       livraisonConfirmee: livraisonConfirmee ?? this.livraisonConfirmee,

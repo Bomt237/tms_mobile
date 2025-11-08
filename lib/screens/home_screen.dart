@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
 import 'package:provider/provider.dart';
+// import '../database/database.dart';
+import '../models/reservation.dart';
 import '../providers/app_provider.dart';
 import '../models/voyage.dart';
 import '../utils/app_theme.dart';
 import '../services/sync_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'voyage_detail_screen.dart';
 import 'depense_screen.dart';
 import 'incident_screen.dart';
 import 'messagerie_screen.dart';
 import 'settings_screen.dart';
+import 'maps_navigation_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   @override
@@ -23,6 +27,9 @@ class _HomeScreenState extends State<HomeScreen> {
   final List<SyncEvent> _syncLogs = [];
   StreamSubscription<SyncEvent>? _syncSubscription;
   bool _isSyncing = false;
+  bool _isNavigating = false; // Guard against multiple navigation attempts
+  // Partial sync banner state
+  String? _partialSyncMessage;
 
   @override
   void initState() {
@@ -44,6 +51,44 @@ class _HomeScreenState extends State<HomeScreen> {
         if (_syncLogs.length > 200) _syncLogs.removeLast();
         if (event.type == SyncEventType.started) _isSyncing = true;
         if (event.type == SyncEventType.completed || event.type == SyncEventType.failed) _isSyncing = false;
+
+        // Détection d'une synchronisation partielle pour afficher une bannière + toast
+        if (event.type == SyncEventType.completed) {
+          final msg = event.message.toLowerCase();
+          if (msg.contains('partielle')) {
+            _partialSyncMessage = event.message;
+            // Montrer un SnackBar pour attirer l'attention et proposer un raccourci vers les logs
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  backgroundColor: Colors.orange[800],
+                  content: Row(
+                    children: [
+                      Icon(Icons.warning_amber_rounded, color: Colors.white),
+                      SizedBox(width: 8),
+                      Expanded(child: Text('Synchronisation partielle — certaines données n\'ont pas été mises à jour.')),
+                    ],
+                  ),
+                  action: SnackBarAction(
+                    label: 'Voir les détails',
+                    textColor: Colors.white,
+                    onPressed: () {
+                      if (!mounted) return;
+                      setState(() {
+                        _currentIndex = 2; // Onglet Actions où se trouvent les logs
+                      });
+                    },
+                  ),
+                  duration: Duration(seconds: 5),
+                ),
+              );
+            });
+          } else {
+            // Réinitialiser la bannière si la sync suivante est pleinement réussie
+            _partialSyncMessage = null;
+          }
+        }
       });
     });
   }
@@ -97,10 +142,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   _showProfileDialog();
                   break;
                 case 'settings':
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => SettingsScreen()),
-                  );
+                  if (!_isNavigating) {
+                    _isNavigating = true;
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (context) => SettingsScreen()),
+                    ).then((_) => _isNavigating = false);
+                  }
                   break;
                 case 'logout':
                   _showLogoutDialog();
@@ -149,6 +197,7 @@ class _HomeScreenState extends State<HomeScreen> {
           _buildVoyagesTab(),
           _buildActionsTab(),
           _buildMessagerieTab(),
+          _buildPlanningTab(), // NEW: Planning (Réservations)
         ],
       ),
       bottomNavigationBar: BottomNavigationBar(
@@ -175,6 +224,10 @@ class _HomeScreenState extends State<HomeScreen> {
           BottomNavigationBarItem(
             icon: Icon(Icons.message),
             label: 'Messagerie',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.calendar_month),
+            label: 'Planning',
           ),
         ],
       ),
@@ -209,8 +262,26 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // En-tête avec informations du véhicule
+              // Error Banner
+              if (provider.lastError != null) _buildErrorBanner(provider),
+
+              // Partial sync Banner
+              if (_partialSyncMessage != null) _buildPartialSyncBanner(_partialSyncMessage!),
+
+              // Greeting with connected username
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: 8.0),
+                child: Text(
+                  'Bonjour, ${provider.displayUsername}',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+              ),
+
+              // En-tête avec informations du véhicule + résumé des réservations (planning)
               _buildVehicleHeader(provider),
+
+              const SizedBox(height: 16),
+              _buildReservationsSummary(provider),
               
               SizedBox(height: 20),
               
@@ -231,6 +302,97 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildErrorBanner(AppProvider provider) {
+    final error = provider.lastError!;
+    return Container(
+      width: double.infinity,
+      margin: EdgeInsets.only(bottom: 16),
+      padding: EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.red.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.red.withOpacity(0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.error_outline, color: Colors.red, size: 20),
+              SizedBox(width: 8),
+              Text(
+                'Erreur',
+                style: TextStyle(fontWeight: FontWeight.bold, color: Colors.red[800]),
+              ),
+            ],
+          ),
+          SizedBox(height: 4),
+          Text(error, style: TextStyle(color: Colors.red[700])),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPartialSyncBanner(String message) {
+    return Container(
+      width: double.infinity,
+      margin: EdgeInsets.only(bottom: 16),
+      padding: EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.orange.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.orange.withOpacity(0.3)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.warning_amber_rounded, color: Colors.orange[800], size: 20),
+          SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Synchronisation partielle',
+                  style: TextStyle(fontWeight: FontWeight.bold, color: Colors.orange[800]),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  message,
+                  style: TextStyle(color: Colors.orange[900]),
+                ),
+                SizedBox(height: 8),
+                Row(
+                  children: [
+                    TextButton.icon(
+                      onPressed: () {
+                        setState(() {
+                          _currentIndex = 2; // Aller aux logs
+                        });
+                      },
+                      icon: Icon(Icons.list_alt),
+                      label: Text('Voir les logs'),
+                    ),
+                    const SizedBox(width: 8),
+                    TextButton.icon(
+                      onPressed: () {
+                        setState(() {
+                          _partialSyncMessage = null; // Fermer
+                        });
+                      },
+                      icon: Icon(Icons.close),
+                      label: Text('Masquer'),
+                    ),
+                  ],
+                )
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -286,6 +448,32 @@ class _HomeScreenState extends State<HomeScreen> {
               SizedBox(height: 16),
               Divider(),
               SizedBox(height: 8),
+
+              // Fraîcheur des données (voyages/reservations)
+              if (provider.lastSyncAt != null)
+                Row(
+                  children: [
+                    Icon(Icons.sync, color: Colors.blueGrey, size: 16),
+                    SizedBox(width: 6),
+                    Text(
+                      'Dernière synchro: ${_formatTimestamp(provider.lastSyncAt!)}',
+                      style: TextStyle(fontSize: 12, color: Colors.blueGrey[700]),
+                    ),
+                  ],
+                ),
+              if (provider.latestVoyageWriteDate != null) ...[
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Icon(Icons.update, color: Colors.teal, size: 16),
+                    const SizedBox(width: 6),
+                    Text(
+                      'MàJ voyage: ${_formatTimestamp(provider.latestVoyageWriteDate!)}',
+                      style: TextStyle(fontSize: 12, color: Colors.teal[700]),
+                    ),
+                  ],
+                ),
+              ],
               
               // Informations GPS du véhicule
               Row(
@@ -335,6 +523,144 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ],
         ),
+      ),
+    );
+  }
+
+  // Résumé des réservations (planning) sur le tableau de bord
+  Widget _buildReservationsSummary(AppProvider provider) {
+    final reservations = provider.reservations;
+    if (reservations.isEmpty) {
+      return Card(
+        elevation: 2,
+        child: Padding(
+          padding: EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Icon(Icons.calendar_month, color: Colors.grey),
+              SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Aucune réservation planifiée',
+                  style: TextStyle(color: Colors.grey[700]),
+                ),
+              ),
+              TextButton(
+                onPressed: () async {
+                  await SyncService().performFullSync();
+                },
+                child: Text('Synchroniser'),
+              )
+            ],
+          ),
+        ),
+      );
+    }
+
+    // Compter par statut
+    final counts = <String, int>{};
+    for (final r in reservations) {
+      final s = (r.status ?? '').isEmpty ? '—' : r.status!;
+      counts[s] = (counts[s] ?? 0) + 1;
+    }
+
+    // Trier pour afficher les 3 prochaines (par writeDate desc ou name)
+    final sorted = List<Reservation>.from(reservations);
+    sorted.sort((a, b) {
+      final aw = a.writeDate;
+      final bw = b.writeDate;
+      if (aw == null && bw == null) return a.name.compareTo(b.name);
+      if (aw == null) return 1;
+      if (bw == null) return -1;
+      return bw.compareTo(aw);
+    });
+    final top = sorted.take(3).toList();
+
+    return Card(
+      elevation: 2,
+      child: Padding(
+        padding: EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.calendar_month, color: AppTheme.primaryColor),
+                const SizedBox(width: 8),
+                Text(
+                  'Planning (Réservations)',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                ),
+                const Spacer(),
+                TextButton(
+                  onPressed: () {
+                    setState(() { _currentIndex = 4; });
+                  },
+                  child: Text('Voir tout'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: counts.entries.map((e) {
+                final color = _mapReservationStatusColor(e.key);
+                return Container(
+                  padding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: color.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: color.withOpacity(0.3)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.circle, color: color, size: 10),
+                      const SizedBox(width: 6),
+                      Text('${e.key}: ${e.value}', style: TextStyle(fontSize: 12, color: color)),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 12),
+            Column(
+              children: top.map((r) => _buildMiniReservationRow(r)).toList(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMiniReservationRow(Reservation r) {
+    final color = _mapReservationStatusColor(r.status ?? '');
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.06),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withOpacity(0.25)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.15),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text((r.status ?? '').isEmpty ? '—' : r.status!, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: color)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(r.name, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+          ),
+          if (r.writeDate != null)
+            Text(_formatTimestamp(r.writeDate!), style: TextStyle(fontSize: 11, color: Colors.grey[600])),
+        ],
       ),
     );
   }
@@ -609,6 +935,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           width: double.infinity,
                           child: ElevatedButton(
                             onPressed: () {
+                              if (_isNavigating) return;
+                              _isNavigating = true;
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
@@ -616,7 +944,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                     voyage: provider.voyages.first,
                                   ),
                                 ),
-                              );
+                              ).then((_) => _isNavigating = false);
                             },
                             style: ElevatedButton.styleFrom(
                               backgroundColor: AppTheme.primaryColor,
@@ -1016,16 +1344,22 @@ class _HomeScreenState extends State<HomeScreen> {
                     Text('${voyage.agenceDepart.name} → ${voyage.agenceArrivee.name}'),
                     Text('Départ: ${_formatDateTime(voyage.dateDepartPrevue)}'),
                     Text('Statut: ${_getStatusText(voyage.status)}'),
+                    if (voyage.writeDate != null)
+                      Text('MàJ: ${_formatTimestamp(voyage.writeDate!)}', style: TextStyle(fontSize: 11, color: Colors.grey[600])),
+                    if (provider.reservations.where((r) => r.voyageId == voyage.id).isNotEmpty)
+                      Text('Reservations liées: ${provider.reservations.where((r) => r.voyageId == voyage.id).length}', style: TextStyle(fontSize: 11, color: Colors.blueGrey[700])),
                   ],
                 ),
                 trailing: Icon(Icons.arrow_forward_ios),
                 onTap: () {
+                  if (_isNavigating) return;
+                  _isNavigating = true;
                   Navigator.push(
                     context,
                     MaterialPageRoute(
                       builder: (context) => VoyageDetailScreen(voyage: voyage),
                     ),
-                  );
+                  ).then((_) => _isNavigating = false);
                 },
               ),
             );
@@ -1062,9 +1396,11 @@ class _HomeScreenState extends State<HomeScreen> {
             title: 'Position GPS',
             subtitle: 'Voir ma position actuelle',
             onTap: () {
-              // TODO: Implémenter l'affichage de la position GPS
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Fonctionnalité à implémenter')),
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => MapsNavigationScreen(),
+                ),
               );
             },
             color: Colors.blue,
@@ -1125,8 +1461,64 @@ class _HomeScreenState extends State<HomeScreen> {
                         SnackBar(content: Text('Synchronisation demandée')),
                       );
 
-                      // Lancer la sync en background (SyncService notifie via stream)
-                      SyncService().performFullSync();
+                      // Récupérer les crédentials et session pour debug avant la synchronisation
+                      final provider = Provider.of<AppProvider>(context, listen: false);
+                      final odoo = provider.odooService;
+
+                      // S'assurer que la session est chargée en mémoire avant de l'afficher
+                      await odoo.restoreSession();
+                      
+                      final creds = await odoo.loadConnectionSettings();
+                      final login = creds?['username'] ?? 'inconnu';
+                      final database = creds?['database'] ?? 'inconnu';
+                      final server = creds?['server'] ?? 'inconnu';
+                      final port = creds?['port']?.toString() ?? 'inconnu';
+                      print('================= [SYNC DEBUG] =================');
+                      print('🔐 Login: $login');
+                      // ATTENTION: On affiche le password uniquement en debug pour diagnostic
+                      print('🔐 Password: (masqué pour sécurité)');
+                      print('🗄️ Database: $database');
+                      print('🌐 URL: http://$server:$port');
+                      print('🧑 UserID: ${odoo.userId}');
+                      print('🧪 SessionID: ${odoo.sessionId}');
+                      print('================================================');
+                      // S'assurer que la connexion Odoo est configurée avant toute vérification
+                      if (creds != null && server != 'inconnu' && port != 'inconnu' && database != 'inconnu') {
+                        await odoo.setConnection(
+                          server: server,
+                          port: int.tryParse(port) ?? 0,
+                          database: database,
+                          username: login,
+                          persist: false,
+                        );
+                      }
+
+                      // Vérifier la session avant sync, ré-authentifier si expirée
+                      var sessionOk = await odoo.checkSession();
+                      if (!sessionOk) {
+                        print('⚠️ Session expirée. Tentative de ré-authentification...');
+                        final prefs = await SharedPreferences.getInstance();
+                        final password = prefs.getString('odoo_password');
+                        if (creds != null && password != null && password.isNotEmpty) {
+                          final reauth = await odoo.authenticate(login, password);
+                          print(reauth
+                              ? '✅ Ré-authentification réussie. Nouvelle session: ${odoo.sessionId}'
+                              : '❌ Échec ré-authentification');
+                          sessionOk = reauth && (await odoo.checkSession());
+                        } else {
+                          print('❌ Pas de crédentials sauvegardés pour ré-authentifier');
+                          sessionOk = false;
+                        }
+                      }
+
+                      // Ne lancer la synchro que si une session valide est disponible
+                      if (sessionOk) {
+                        SyncService().performFullSync();
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Session invalide. Veuillez vous reconnecter.')),
+                        );
+                      }
                     },
                     icon: Icon(Icons.sync),
                     label: Text('Forcer synchronisation'),
@@ -1267,6 +1659,197 @@ class _HomeScreenState extends State<HomeScreen> {
   // Tab 4: Messagerie
   Widget _buildMessagerieTab() {
     return MessagerieScreen();
+  }
+
+  // Tab 5: Planning (Réservations simples depuis sil.reservation)
+  Widget _buildPlanningTab() {
+    return Consumer<AppProvider>(
+      builder: (context, provider, child) {
+        final reservations = provider.reservations;
+
+        if (reservations.isEmpty) {
+          return RefreshIndicator(
+            onRefresh: () async {
+              await SyncService().performFullSync();
+            },
+            child: ListView(
+              children: [
+                const SizedBox(height: 120),
+                _buildEmptyPlanningState(),
+              ],
+            ),
+          );
+        }
+
+        return RefreshIndicator(
+          onRefresh: () async {
+            await SyncService().performFullSync();
+          },
+          child: ListView.builder(
+            padding: EdgeInsets.fromLTRB(16, 12, 16, 16),
+            itemCount: reservations.length + 1,
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return _buildPlanningHeader(provider, reservations.length);
+              }
+              final r = reservations[index - 1];
+              return _buildReservationCard(r);
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  // Retiré: accès direct DB remplacé par provider.loadReservations()
+
+  Widget _buildEmptyPlanningState() {
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.calendar_month, size: 64, color: Colors.grey.withOpacity(0.4)),
+            SizedBox(height: 16),
+            Text('Aucune réservation/planning disponible',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: Colors.grey[700])),
+            SizedBox(height: 8),
+            Text(
+              'Tirez pour rafraîchir après une synchronisation ou vérifiez votre connexion.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+            )
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPlanningHeader(AppProvider provider, int total) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12.0, top: 4.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.calendar_today, color: AppTheme.primaryColor, size: 20),
+              const SizedBox(width: 8),
+              Text('Planning - $total réservation${total>1?'s':''}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              const Spacer(),
+              if (provider.lastSyncAt != null)
+                Row(
+                  children: [
+                    Icon(Icons.sync, size: 14, color: Colors.blueGrey),
+                    const SizedBox(width: 4),
+                    Text(_formatTimestamp(provider.lastSyncAt!), style: TextStyle(fontSize: 11, color: Colors.blueGrey[700])),
+                  ],
+                )
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Divider(height: 1),
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildReservationCard(Reservation r) {
+  final statusColor = _mapReservationStatusColor(r.status ?? '');
+    return Card(
+      elevation: 2,
+      margin: EdgeInsets.only(bottom: 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () {
+          // Placeholder: ouvrir un détail planning futur
+        },
+        child: Padding(
+          padding: EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: statusColor.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: statusColor.withOpacity(0.3)),
+                    ),
+                    child: Text(
+                      (r.status ?? '').isEmpty ? '—' : (r.status ?? ''),
+                      style: TextStyle(
+                        color: statusColor,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  Spacer(),
+                  if (r.writeDate != null)
+                    Text(
+                      _formatTimestamp(r.writeDate!),
+                      style: TextStyle(fontSize: 11, color: Colors.grey[600]),
+                    ),
+                ],
+              ),
+              SizedBox(height: 8),
+              Text(
+                r.name,
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              ),
+              if (r.notesPlanification != null && r.notesPlanification!.isNotEmpty) ...[
+                SizedBox(height: 8),
+                Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.blue.withOpacity(0.05),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.blue.withOpacity(0.2)),
+                  ),
+                  child: Text(
+                    r.notesPlanification!,
+                    style: TextStyle(fontSize: 13, color: Colors.blue[800]),
+                  ),
+                ),
+              ],
+              if (r.voyageId != 0) ...[
+                SizedBox(height: 8),
+                Row(
+                  children: [
+                    Icon(Icons.route, size: 16, color: AppTheme.primaryColor),
+                    SizedBox(width: 6),
+                    Text('Voyage lié: #${r.voyageId}', style: TextStyle(fontSize: 12, color: AppTheme.primaryColor)),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Color _mapReservationStatusColor(String status) {
+    switch (status) {
+      case 'planifie':
+        return Colors.blue;
+      case 'en_cours':
+        return Colors.green;
+      case 'termine':
+        return Colors.grey;
+      case 'annule':
+        return Colors.red;
+      default:
+        return Colors.orange;
+    }
   }
 
   // Méthodes utilitaires
@@ -1440,6 +2023,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Navigation
   void _navigateToDepense() {
+    if (_isNavigating) return;
+    _isNavigating = true;
+    
     final provider = Provider.of<AppProvider>(context, listen: false);
     final currentVoyage = _currentVoyage ?? provider.currentVoyage;
     final vehicleId = currentVoyage?.vehicle.id ?? provider.user['vehicle_id'];
@@ -1452,10 +2038,13 @@ class _HomeScreenState extends State<HomeScreen> {
           vehicleId: vehicleId,
         ),
       ),
-    );
+    ).then((_) => _isNavigating = false);
   }
 
   void _navigateToIncident() {
+    if (_isNavigating) return;
+    _isNavigating = true;
+    
     final provider = Provider.of<AppProvider>(context, listen: false);
     final currentVoyage = _currentVoyage ?? provider.currentVoyage;
     final vehicleId = currentVoyage?.vehicle.id ?? provider.user['vehicle_id'];
@@ -1468,14 +2057,17 @@ class _HomeScreenState extends State<HomeScreen> {
           vehicleId: vehicleId,
         ),
       ),
-    );
+    ).then((_) => _isNavigating = false);
   }
 
   void _navigateToSettingsScreen() {
+    if (_isNavigating) return;
+    _isNavigating = true;
+    
     Navigator.push(
       context,
       MaterialPageRoute(builder: (context) => SettingsScreen()),
-    );
+    ).then((_) => _isNavigating = false);
   }
 
   // Dialogues
@@ -1483,22 +2075,64 @@ class _HomeScreenState extends State<HomeScreen> {
     final provider = Provider.of<AppProvider>(context, listen: false);
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Profil du Chauffeur'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Nom: ${provider.user['name'] ?? 'N/A'}'),
-            Text('Email: ${provider.user['email'] ?? 'N/A'}'),
-            Text('Rôle: ${provider.user['role'] ?? 'N/A'}'),
-            Text('Véhicule ID: ${provider.user['vehicle_id'] ?? 'N/A'}'),
+      builder: (context) {
+        // Accéder aux informations via le provider
+        final username = provider.displayUsername;
+        final userId = provider.driverId?.toString() ?? 'N/A';
+        final email = provider.user['email'] ?? 'Non disponible';
+        final phone = provider.user['phone'] ?? 'Non disponible';
+        final vehicleId = provider.user['vehicle_id']?.toString() ?? 'N/A';
+
+        return AlertDialog(
+          title: Row(
+            children: [
+              Icon(Icons.person, color: AppTheme.primaryColor),
+              SizedBox(width: 10),
+              Text('Profil du Chauffeur'),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: ListBody(
+              children: <Widget>[
+                _buildProfileInfoRow(Icons.badge, 'Nom complet', username),
+                _buildProfileInfoRow(Icons.perm_identity, 'ID Utilisateur', userId),
+                Divider(height: 20),
+                _buildProfileInfoRow(Icons.email, 'Email', email),
+                _buildProfileInfoRow(Icons.phone, 'Téléphone', phone),
+                Divider(height: 20),
+                _buildProfileInfoRow(Icons.directions_car, 'Véhicule assigné (ID)', vehicleId),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text('Fermer'),
+            ),
           ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text('Fermer'),
+        );
+      },
+    );
+  }
+
+  // Widget utilitaire pour afficher une ligne d'information dans le profil
+  Widget _buildProfileInfoRow(IconData icon, String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8.0),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: Colors.grey[600], size: 20),
+          SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: TextStyle(fontSize: 12, color: Colors.grey[700])),
+                SizedBox(height: 2),
+                Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+              ],
+            ),
           ),
         ],
       ),
@@ -1506,6 +2140,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _showLogoutDialog() {
+
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -1517,12 +2152,15 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Text('Annuler'),
           ),
           TextButton(
-            onPressed: () {
+            onPressed: () async {
               Navigator.pop(context);
-              // TODO: Implémenter la déconnexion
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Déconnexion effectuée')),
-              );
+              
+              // Déconnexion
+              final provider = Provider.of<AppProvider>(context, listen: false);
+              await provider.logout();
+              
+              // Redirection vers l'écran de connexion
+              Navigator.of(context).pushReplacementNamed('/login');
             },
             child: Text('Déconnexion'),
           ),
@@ -1561,15 +2199,48 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _triggerSOS() {
-    // TODO: Implémenter la logique SOS
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Alerte SOS envoyée !'),
-        backgroundColor: Colors.red,
-      ),
-    );
+  void _triggerSOS() async {
+    try {
+      final provider = Provider.of<AppProvider>(context, listen: false);
+      
+      // Créer un incident SOS
+      final sosData = {
+        'type_incident': 'urgence',
+        'gravite': 'critique',
+        'date_incident': DateTime.now().toIso8601String(),
+        'description': '🆘 ALERTE SOS DÉCLENCHÉE - Intervention urgente requise',
+        'lieu_incident': 'Position GPS en cours de récupération',
+        'status': 'urgent',
+      };
+      
+      // Enregistrer l'incident SOS
+      await provider.createIncident(sosData);
+      
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              Icon(Icons.warning, color: Colors.white),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '🆘 ALERTE SOS ENVOYÉE!\nLes secours ont été notifiés.',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+          backgroundColor: Colors.red,
+          duration: Duration(seconds: 5),
+        ),
+      );
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('❌ Erreur lors de l\'envoi du SOS: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
   }
 }
-
-

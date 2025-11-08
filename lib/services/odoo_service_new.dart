@@ -1,9 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import '../models/voyage.dart';
-import '../models/depense.dart';
-import '../models/incident.dart';
 
 class OdooService {
   // Configuration dynamique lue depuis SharedPreferences
@@ -28,7 +25,7 @@ class OdooService {
 
   // URL de base construite à partir de la configuration
   String get baseUrl => 'http://${_server ?? '162.19.169.28'}:${_port ?? 12169}';
-  String get database => _dbName ?? 'SIL_TMS';
+  String get database => _dbName ?? 'SILTMS';
 
   // Compatibilité : certains appels utilisent encore `_baseUrl` et `_database`
   String get _baseUrl => baseUrl;
@@ -37,6 +34,7 @@ class OdooService {
   /// Authentification avec Odoo
   Future<bool> authenticate(String username, String password) async {
     try {
+      print("db name $_database, username $username, password $password");
       final response = await http.post(
         Uri.parse('$_baseUrl/web/session/authenticate'),
         headers: {'Content-Type': 'application/json'},
@@ -58,6 +56,9 @@ class OdooService {
           _sessionId = response.headers['set-cookie']?.split(';')[0].split('=')[1];
           _userId = data['result']['uid'];
           _username = username;
+          print("✅ Authentification réussie pour l'utilisateur $_username (ID: $_userId)");
+          print("Session ID: $_sessionId");
+
           return true;
         }
       }
@@ -115,47 +116,10 @@ class OdooService {
       _server = server;
       _port = port;
       _dbName = database;
+      print("⚙️ Configuration sauvegardée: $_server:$_port/$_dbName for user $_username");
     } catch (e) {
       print('❌ Erreur lors de la sauvegarde des paramètres: $e');
       throw e;
-    }
-  }
-
-  /// Démarrer un voyage
-  Future<bool> startVoyage(int voyageId, int compteurDepart) async {
-    if (!isAuthenticated) throw Exception('Non authentifié');
-
-    try {
-      final response = await http.post(
-        Uri.parse('$_baseUrl/web/dataset/call_kw'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Cookie': 'session_id=$_sessionId',
-        },
-        body: jsonEncode({
-          'jsonrpc': '2.0',
-          'method': 'call',
-          'params': {
-            'model': 'sil.voyage',
-            'method': 'write',
-            'args': [[voyageId], {
-              'status': 'en_cours',
-              'date_depart_reelle': DateTime.now().toIso8601String(),
-              'compteur_depart': compteurDepart,
-            }],
-          },
-          'id': 1,
-        }),
-      );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        return data['result'] == true;
-      }
-      return false;
-    } catch (e) {
-      print('❌ Erreur lors du démarrage du voyage: $e');
-      return false;
     }
   }
 

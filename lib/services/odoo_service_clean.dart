@@ -1,9 +1,16 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import '../models/voyage.dart';
+import 'package:tms_mobile/models/voyage.dart' hide Chargement, Dechargement, Vehicle;
 import '../models/depense.dart';
 import '../models/incident.dart';
+import '../database/database.dart';
+import 'package:drift/drift.dart';
+import '../models/reservation.dart';
+import '../models/chargement.dart';
+import '../models/dechargement.dart';
+import '../models/vehicle_document.dart';
+import '../models/vehicle.dart';
 
 class OdooService {
   // Configuration dynamique lue depuis SharedPreferences
@@ -13,8 +20,12 @@ class OdooService {
 
   String? _sessionId;
   int? _userId;
+  int? _partnerId; // conserver le partner_id de l'utilisateur
   String? _username;
-  
+  String? _fullName;
+
+  // Base de données locale pour persister les sessions
+  final AppDatabase _database = AppDatabase();
   // Singleton pattern
   static final OdooService _instance = OdooService._internal();
   factory OdooService() => _instance;
@@ -24,15 +35,19 @@ class OdooService {
   String? get sessionId => _sessionId;
   int? get userId => _userId;
   String? get username => _username;
+  String? get fullName => _fullName;
+  int? get partnerId => _partnerId;
   bool get isAuthenticated => _sessionId != null && _userId != null;
+  // (Getters moved above for clarity)
 
   // URL de base construite à partir de la configuration
+  // NOTE: defaults kept for development but real values must come from prefs
   String get baseUrl => 'http://${_server ?? '162.19.169.28'}:${_port ?? 12169}';
+  // Standard default DB name used in this project
   String get database => _dbName ?? 'SIL_TMS';
 
-  // Compatibilité : certains appels utilisent encore `_baseUrl` et `_database`
+  // Compatibilité : certains appels utilisent encore `_baseUrl`
   String get _baseUrl => baseUrl;
-  String get _database => database;
 
   /// Charger les paramètres de connexion sauvegardés
   Future<Map<String, dynamic>?> loadConnectionSettings() async {
@@ -43,8 +58,9 @@ class OdooService {
       final database = prefs.getString('odoo_database');
       final username = prefs.getString('odoo_username');
       final authMethod = prefs.getString('odoo_auth_method');
-      
-      if (server != null && port != null && database != null && username != null) {
+      // It's okay if some fields are missing; return what's available
+      if (server != null || port != null || database != null || username != null) {
+        print('Server: $server, Port: $port, Database: $database, Username: $username, Auth Method: ${authMethod ?? 'json_rpc'}');
         return {
           'server': server,
           'port': port,
@@ -69,6 +85,7 @@ class OdooService {
         _port = settings['port'];
         _dbName = settings['database'];
         _username = settings['username'];
+        print('⚙️ Configuration chargée: $_server:$_port/$_dbName for user $_username');
       }
     } catch (e) {
       print('❌ Erreur lors du chargement de la configuration: $e');
@@ -78,21 +95,118 @@ class OdooService {
   /// Restaurer la session
   Future<void> restoreSession() async {
     try {
+      // D'abord essayer depuis la base de données locale
+      final dbSession = await _database.getActiveSession();
+      
+      if (dbSession != null) {
+        _sessionId = dbSession.sessionId;
+        _userId = dbSession.userId;
+        _username = dbSession.username;
+        _fullName = dbSession.fullName;
+        _server = dbSession.server;
+        _port = dbSession.port;
+        _dbName = dbSession.database;
+        _partnerId = dbSession.partnerId;
+        
+        print('🔄 [restoreSession] Session restaurée depuis la DB:');
+        print('  Session ID: $_sessionId');
+        print('  User ID: $_userId');
+        print('  Username: $_username');
+        print('  Server: $_server:$_port');
+        print('  Database: $_dbName');
+        
+        // Mettre à jour le lastUsedAt
+        await _database.updateSessionLastUsed(dbSession.id);
+        return;
+      }
+      
+      // Fallback: essayer depuis SharedPreferences (pour compatibilité)
       final prefs = await SharedPreferences.getInstance();
       _sessionId = prefs.getString('odoo_session_id');
       _userId = prefs.getInt('odoo_user_id');
       _username = prefs.getString('odoo_username');
+      _fullName = prefs.getString('odoo_fullname');
+      
+      print('🔄 [restoreSession] Session restaurée depuis SharedPreferences:');
+      print('  Session ID: $_sessionId');
+      print('  User ID: $_userId');
+      print('  Username: $_username');
+      
+      if (_sessionId == null || _userId == null) {
+        print('⚠️ [restoreSession] Session ou userId manquant, effacement...');
+        await _clearSession();
+      } else {
+        // Migrer vers la DB si on a une session valide
+        await _saveSessionToDb();
+      }
     } catch (e) {
-      print('❌ Erreur lors de la restauration de la session: $e');
+      print('❌ [restoreSession] Erreur lors de la restauration de la session: $e');
     }
   }
 
   /// Sauvegarder la session
   Future<void> _saveSession() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('odoo_session_id', _sessionId ?? '');
-    await prefs.setInt('odoo_user_id', _userId ?? 0);
-    await prefs.setString('odoo_username', _username ?? '');
+    print('💾 [saveSession] Sauvegarde de la session:');
+    print('  Session ID: $_sessionId');
+    print('  User ID: $_userId');
+    print('  Username: $_username');
+    if (_sessionId != null && _userId != null) {
+      await prefs.setString('odoo_session_id', _sessionId!);
+      await prefs.setInt('odoo_user_id', _userId!);
+      await prefs.setString('odoo_username', _username ?? '');
+      if (_fullName != null) await prefs.setString('odoo_fullname', _fullName!);
+      
+      // Sauvegarder aussi dans la base de données locale
+      await _saveSessionToDb();
+    } else {
+      print('⚠️ [saveSession] Session ou userId manquant, effacement...');
+      await _clearSession();
+    }
+  }
+
+  /// Sauvegarder la session dans la base de données locale
+  Future<void> _saveSessionToDb() async {
+    if (_sessionId == null || _userId == null || _server == null || _port == null || _dbName == null) {
+      print('⚠️ [saveSessionToDb] Informations incomplètes, sauvegarde DB ignorée');
+      return;
+    }
+    
+    try {
+      final sessionCompanion = OdooSessionsCompanion(
+        sessionId: Value(_sessionId!),
+        userId: Value(_userId!),
+        username: Value(_username ?? ''),
+        fullName: Value(_fullName),
+        server: Value(_server!),
+        port: Value(_port!),
+        database: Value(_dbName!),
+        partnerId: Value(_partnerId),
+        createdAt: Value(DateTime.now()),
+        lastUsedAt: Value(DateTime.now()),
+        isActive: const Value(true),
+      );
+      
+      await _database.saveOdooSession(sessionCompanion);
+      print('✅ [saveSessionToDb] Session sauvegardée dans la DB');
+    } catch (e) {
+      print('❌ [saveSessionToDb] Erreur: $e');
+    }
+  }
+
+  /// Set connection in memory and optionally persist
+  Future<void> setConnection({required String server, required int port, required String database, String? username, bool persist = true}) async {
+    _server = server;
+    _port = port;
+    _dbName = database;
+    if (username != null) _username = username;
+    if (persist) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('odoo_server', server);
+      await prefs.setInt('odoo_port', port);
+      await prefs.setString('odoo_database', database);
+      if (username != null) await prefs.setString('odoo_username', username);
+    }
   }
 
   /// Effacer la session
@@ -100,15 +214,52 @@ class OdooService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('odoo_session_id');
     await prefs.remove('odoo_user_id');
-    await prefs.remove('odoo_username');
+    // Ne pas supprimer 'odoo_username' ici: il fait partie des réglages de connexion
+    // et doit survivre à l'expiration/fermeture de session. Utiliser clearAllCredentials
+    // avec clearConnection=true pour effacer aussi le username si nécessaire.
+    await prefs.remove('odoo_fullname');
+    
+    // Désactiver toutes les sessions dans la DB
+    await _database.deactivateAllSessions();
+    
     _sessionId = null;
     _userId = null;
     _username = null;
   }
 
+  /// Public: clear all stored credentials (session) and optionally connection settings
+  Future<void> clearAllCredentials({bool clearConnection = false}) async {
+    // Clear session-related values
+    await _clearSession();
+
+    if (clearConnection) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('odoo_server');
+      await prefs.remove('odoo_port');
+      await prefs.remove('odoo_database');
+      await prefs.remove('odoo_username');
+      await prefs.remove('odoo_password');
+      await prefs.remove('odoo_auth_method');
+      _server = null;
+      _port = null;
+      _dbName = null;
+      _username = null;
+    }
+
+    print('🧹 Credentials cleared (clearConnection=$clearConnection)');
+  }
+
   /// Authentification
   Future<bool> authenticate(String username, String password) async {
     try {
+      // Efface toute ancienne session avant d'authentifier
+      await _clearSession();
+      // Ensure in-memory configuration is loaded before authenticating
+      await configureFromPrefs();
+      // Si configureFromPrefs n'a pas peuplé _username (ex: première auth), utiliser le paramètre
+      if (_username == null || _username!.isEmpty) {
+        _username = username;
+      }
       final response = await http.post(
         Uri.parse('$_baseUrl/web/session/authenticate'),
         headers: {'Content-Type': 'application/json'},
@@ -116,7 +267,7 @@ class OdooService {
           'jsonrpc': '2.0',
           'method': 'call',
           'params': {
-            'db': _database,
+            'db': database,
             'login': username,
             'password': password,
           },
@@ -125,19 +276,83 @@ class OdooService {
       );
 
       if (response.statusCode == 200) {
+        print('🔐 [authenticate] Réponse authentification: ${response.body}');
         final data = jsonDecode(response.body);
         if (data['result'] != null && data['result']['uid'] != null) {
-          _sessionId = response.headers['set-cookie']?.split(';')[0].split('=')[1];
+          // Try to extract session_id from cookie header if present
+          final cookie = response.headers['set-cookie'];
+          if (cookie != null) {
+            try {
+              _sessionId = cookie.split(';')[0].split('=')[1];
+            } catch (_) {
+              // ignore parsing error, session may still work via server side
+            }
+          }
           _userId = data['result']['uid'];
           _username = username;
+          // fetch and cache full name
+          await _fetchAndCacheFullName();
+          // récupérer et stocker le partner_id (non bloquant)
+          try {
+            _partnerId = await _getUserPartnerId();
+          } catch (e) {
+            print('⚠️ [authenticate] Impossible de récupérer le partner_id: $e');
+          }
+          print('✅ [authenticate] Authentification réussie:');
+          print('  Session ID: $_sessionId');
+          print('  User ID: $_userId');
+          print('  Username: $_username');
           await _saveSession();
           return true;
         }
+        print('❌ [authenticate] Authentification échouée: ${data['error'] ?? 'Pas de résultat'}');
       }
+      print('❌ [authenticate] Authentification échouée: Status ${response.statusCode}');
       return false;
     } catch (e) {
-      print('❌ Erreur lors de l\'authentification: $e');
+      print('❌ [authenticate] Erreur lors de l\'authentification: $e');
       return false;
+    }
+  }
+
+  /// Récupérer et mettre en cache le nom complet de l'utilisateur courant
+  Future<void> _fetchAndCacheFullName() async {
+    if (_userId == null || _sessionId == null) return;
+    try {
+      final response = await http.post(
+        Uri.parse('$_baseUrl/web/dataset/call_kw'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$_sessionId',
+        },
+        body: jsonEncode({
+          'jsonrpc': '2.0',
+          'method': 'call',
+          'params': {
+            'model': 'res.users',
+            'method': 'read',
+            'args': [
+              [_userId],
+              ['name']
+            ],
+            'kwargs': {},
+          },
+          'id': 1,
+        }),
+      );
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['result'] != null && data['result'] is List && data['result'].isNotEmpty) {
+          final name = data['result'][0]['name']?.toString();
+          if (name != null && name.isNotEmpty) {
+            _fullName = name;
+            await _saveSession();
+          }
+        }
+      }
+    } catch (e) {
+      // non-fatal
+      print('⚠️ [fullName] Impossible de récupérer le nom complet: $e');
     }
   }
 
@@ -169,7 +384,16 @@ class OdooService {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        return data['result'] != null && data['result']['uid'] != null;
+        if (data['result'] != null && data['result']['uid'] != null) {
+          // refresh local user id if provided
+          final uid = data['result']['uid'] as int?;
+          if (uid != null && uid != _userId) {
+            _userId = uid;
+            await _saveSession();
+          }
+          return true;
+        }
+        return false;
       }
       return false;
     } catch (e) {
@@ -205,6 +429,7 @@ class OdooService {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
+        print("data test connection $data");
         return data['result'] != null && data['result']['uid'] != null;
       }
       return false;
@@ -235,17 +460,23 @@ class OdooService {
       _server = server;
       _port = port;
       _dbName = database;
+      _username = username;
+      print("⚙️ Configuration sauvegardée: $_server:$_port/$_dbName for user $_username");
     } catch (e) {
       print('❌ Erreur lors de la sauvegarde des paramètres: $e');
       throw e;
     }
   }
 
-  /// Récupérer les voyages
-  Future<List<Voyage>> getVoyages() async {
+  /// Récupérer le partner_id de l'utilisateur
+  Future<int?> _getUserPartnerId() async {
     if (!isAuthenticated) throw Exception('Non authentifié');
 
     try {
+      print("Session id $_sessionId");
+      print("User id $_userId");
+      // Ensure session is current and userId up-to-date
+      await checkSession();
       final response = await http.post(
         Uri.parse('$_baseUrl/web/dataset/call_kw'),
         headers: {
@@ -256,19 +487,12 @@ class OdooService {
           'jsonrpc': '2.0',
           'method': 'call',
           'params': {
-            'model': 'sil.voyage',
+            'model': 'res.users',
             'method': 'search_read',
             'args': [],
             'kwargs': {
-              'domain': [['chauffeur_id', '=', _userId]],
-              'fields': [
-                'id', 'name', 'status', 'date_depart_prevue', 'date_arrivee_prevue',
-                'date_depart_reelle', 'date_arrivee_reelle', 'compteur_depart',
-                'compteur_retour', 'instructions_particulieres', 'create_date', 'write_date',
-                'vehicle_id', 'chauffeur_id', 'cargaison_id', 'agence_depart_id', 'agence_arrivee_id',
-                'is_en_retour', 'code_confirmation', 'livraison_confirmee', 'nombre_tentatives_code'
-              ],
-              'order': 'date_depart_prevue desc',
+              'domain': [['id', '=', _userId]],
+              'fields': ['partner_id'],
             },
           },
           'id': 1,
@@ -276,25 +500,288 @@ class OdooService {
       );
 
       if (response.statusCode == 200) {
-        print("donnee recue pour les voyages ${response.body}");
+        final data = jsonDecode(response.body);
+        if (data['result'] != null && data['result'].isNotEmpty) {
+          print("partner id user data ${data['result'][0]['partner_id'][0]}");
+          return data['result'][0]['partner_id'][0] as int;
+        }
+        
+      }
+      return null;
+    } catch (e) {
+      print('❌ Erreur lors de la récupération du partner_id: $e');
+      return null;
+    }
+  }
+
+  String _formatOdooDate(DateTime dt) => dt.toUtc().toIso8601String().replaceFirst('T', ' ').split('.').first;
+
+  /// Récupérer les voyages (optionnel: uniquement ceux modifiés après [since])
+  Future<List<Voyage>> getVoyages({DateTime? since}) async {
+    if (!isAuthenticated) throw Exception('Non authentifié');
+
+    try {
+      const int maxRetries = 2;
+      for (int attempt = 1; attempt <= maxRetries; attempt++) {
+        print('[getVoyages] Tentative $attempt/$maxRetries');
+      // Récupérer d'abord le partner_id
+      //final partnerId = await _getUserPartnerId();
+      print("Récupérer les voyages Session id $_sessionId");
+      print("Récupérer les voyages User id $_userId");
+
+        final response = await http
+            .post(
+              Uri.parse('$baseUrl/web/dataset/call_kw'),
+              headers: {
+                'Content-Type': 'application/json',
+                'Cookie': 'session_id=$_sessionId',
+              },
+              body: jsonEncode({
+                "jsonrpc": "2.0",
+                "method": "call",
+                "params": {
+                  "model": "sil.voyage", // Le modèle cible
+                  "method": "search_read", // La méthode Odoo à appeler
+                  "args": [],
+                  "kwargs": {
+                    "domain": [
+                      if (since != null) ["write_date", ">", _formatOdooDate(since)]
+                    ],
+                    "fields": [
+                      "id", "name", "status", "date_depart_prevue", "date_arrivee_prevue",
+                      "date_depart_reelle", "date_arrivee_reelle", "compteur_depart",
+                      "compteur_retour", "instructions_particulieres", "create_date", "write_date",
+                      "vehicle_id", "chauffeur_id", "cargaison_id", "agence_depart_ids", "agence_arrivee_ids"
+                    ], // Les champs à récupérer
+                    "order": "date_depart_prevue desc" // L'ordre de tri
+                  }
+                },
+                "id": 2
+              }),
+            )
+            .timeout(const Duration(seconds: 20));
+
+        if (response.statusCode == 200) {
+          print("donnee recue pour les voyages ${response.body}");
+          final data = jsonDecode(response.body);
+          if (data['result'] != null) {
+            final List raw = data['result'] as List;
+            final List<Voyage> voyages = [];
+            for (final rec in raw) {
+              try {
+                voyages.add(Voyage.fromJson(rec));
+              } catch (e) {
+                print('⚠️ Erreur parsing voyage ${rec['id']}: $e');
+              }
+            }
+            return voyages;
+          }
+        }
+        // si pas 200 ou pas de result et dernières tentatives échouent, on réessaie
+        if (attempt == maxRetries) {
+          print('[getVoyages] Échec après $maxRetries tentatives – retour liste vide');
+          return [];
+        }
+      }
+      // fallback safety
+      return [];
+    } catch (e) {
+      print('❌ Erreur lors de la récupération des voyages: $e');
+      // Ne pas faire échouer complètement: renvoyer une liste vide
+      return [];
+    }
+  }
+
+  /// Récupérer les réservations (plannings) pour le chauffeur actuel.
+  /// Si [since] est fourni, ne récupère que celles mises à jour après cette date.
+  Future<List<Reservation>> getReservations({DateTime? since}) async {
+    if (!isAuthenticated) throw Exception('Non authentifié');
+    if (_userId == null) return [];
+
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/web/dataset/call_kw'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$_sessionId',
+        },
+        body: jsonEncode({
+          "jsonrpc": "2.0",
+          "method": "call",
+          "params": {
+            "model": "sil.reservation",
+            "method": "search_read",
+            "args": [],
+            "kwargs": {
+              "domain": [
+                ['chauffeur_id.user_id', '=', _userId],
+                if (since != null) ['write_date', '>', _formatOdooDate(since)]
+              ],
+              "fields": [
+                "id",
+                "name",
+                "status",
+                "voyage_id",
+                // Champs additionnels potentiels si UI planning future:
+                // "date_debut", "date_fin", "planning_priority", "notes_planification"
+              ],
+            }
+          },
+          "id": 3
+        }),
+      ).timeout(const Duration(seconds: 20));
+
+      if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         if (data['result'] != null) {
           final List raw = data['result'] as List;
-          final List<Voyage> voyages = [];
-          
-          for (final rec in raw) {
-            try {
-              voyages.add(Voyage.fromJson(rec));
-            } catch (e) {
-              print('⚠️ Erreur parsing voyage ${rec['id']}: $e');
-            }
-          }
-          return voyages;
+          return raw.map((e) => Reservation.fromJson(e)).toList();
         }
       }
       return [];
     } catch (e) {
-      print('❌ Erreur lors de la récupération des voyages: $e');
+      print('❌ Erreur lors de la récupération des réservations: $e');
+      return [];
+    }
+  }
+
+  /// Récupérer les chargements pour une liste de voyages (optionnel: depuis write_date)
+  Future<List<Chargement>> getChargements(List<int> voyageIds, {DateTime? since}) async {
+    if (!isAuthenticated || voyageIds.isEmpty) return [];
+
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/web/dataset/call_kw'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$_sessionId',
+        },
+        body: jsonEncode({
+          "jsonrpc": "2.0",
+          "method": "call",
+          "params": {
+            "model": "sil.chargement",
+            "method": "search_read",
+            "args": [],
+            "kwargs": {
+              "domain": [
+                ['voyage_id', 'in', voyageIds],
+                if (since != null) ['write_date', '>', _formatOdooDate(since)]
+              ],
+              "fields": ["id", "produit", "quantite", "date_chargement", "lieu", "voyage_id"],
+            }
+          },
+          "id": 4
+        }),
+      ).timeout(const Duration(seconds: 20));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['result'] != null) {
+          final List raw = data['result'] as List;
+          return raw.map((e) => Chargement.fromJson(e)).toList();
+        }
+      }
+      return [];
+    } catch (e) {
+      print('❌ Erreur lors de la récupération des chargements: $e');
+      return [];
+    }
+  }
+
+  /// Récupérer les déchargements pour une liste de voyages (optionnel: depuis write_date)
+  Future<List<Dechargement>> getDechargements(List<int> voyageIds, {DateTime? since}) async {
+    if (!isAuthenticated || voyageIds.isEmpty) return [];
+
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/web/dataset/call_kw'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$_sessionId',
+        },
+        body: jsonEncode({
+          "jsonrpc": "2.0",
+          "method": "call",
+          "params": {
+            "model": "sil.dechargement",
+            "method": "search_read",
+            "args": [],
+            "kwargs": {
+              "domain": [
+                ['voyage_id', 'in', voyageIds],
+                if (since != null) ['write_date', '>', _formatOdooDate(since)]
+              ],
+              "fields": ["id", "produit", "quantite", "date_dechargement", "lieu", "voyage_id"],
+            }
+          },
+          "id": 5
+        }),
+      ).timeout(const Duration(seconds: 20));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['result'] != null) {
+          final List raw = data['result'] as List;
+          return raw.map((e) => Dechargement.fromJson(e)).toList();
+        }
+      }
+      return [];
+    } catch (e) {
+      print('❌ Erreur lors de la récupération des déchargements: $e');
+      return [];
+    }
+  }
+
+  /// Récupérer les documents pour les véhicules, voyages, et chauffeur
+  Future<List<VehicleDocument>> getDocuments({List<int>? voyageIds, List<int>? vehicleIds}) async {
+    if (!isAuthenticated) return [];
+    
+    final partnerId = await _getUserPartnerId();
+    if (partnerId == null) return [];
+
+    // Construire un domaine dynamique
+    final domain = ['|', '|', 
+      ['res_id', 'in', voyageIds ?? []], 
+      ['res_id', 'in', vehicleIds ?? []],
+      '&', ['res_model', '=', 'res.partner'], ['res_id', '=', partnerId]
+    ];
+
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/web/dataset/call_kw'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$_sessionId',
+        },
+        body: jsonEncode({
+          "jsonrpc": "2.0",
+          "method": "call",
+          "params": {
+            "model": "ir.attachment", // Le modèle des documents/pièces jointes
+            "method": "search_read",
+            "args": [],
+            "kwargs": {
+              "domain": domain,
+              "fields": ["id", "name", "res_model", "res_id", "mimetype", "create_date"],
+            }
+          },
+          "id": 6
+        }),
+      ).timeout(const Duration(seconds: 20));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['result'] != null) {
+          final List raw = data['result'] as List;
+          // Note: ir.attachment a une structure différente, il faudra peut-être l'adapter
+          // Pour l'instant, on utilise un modèle simplifié VehicleDocument
+          return raw.map((e) => VehicleDocument.fromJson(e)).toList();
+        }
+      }
+      return [];
+    } catch (e) {
+      print('❌ Erreur lors de la récupération des documents: $e');
       return [];
     }
   }
@@ -302,8 +789,13 @@ class OdooService {
   /// Créer une dépense
   Future<bool> createDepense(Depense depense) async {
     if (!isAuthenticated) throw Exception('Non authentifié');
-
+    if (_userId == null) {
+      print('❌ [createDepense] userId est null, impossible de créer la dépense');
+      throw Exception('userId non défini');
+    }
     try {
+      print("[createDepense] Session id $_sessionId");
+      print("[createDepense] User id $_userId");
       final response = await http.post(
         Uri.parse('$_baseUrl/web/dataset/call_kw'),
         headers: {
@@ -338,7 +830,7 @@ class OdooService {
       }
       return false;
     } catch (e) {
-      print('❌ Erreur lors de la création de la dépense: $e');
+      print('[createDepense] ❌ Erreur lors de la création de la dépense: $e');
       return false;
     }
   }
@@ -346,8 +838,13 @@ class OdooService {
   /// Créer un incident
   Future<bool> createIncident(Incident incident) async {
     if (!isAuthenticated) throw Exception('Non authentifié');
-
+    if (_userId == null) {
+      print('❌ [createIncident] userId est null, impossible de créer l\'incident');
+      throw Exception('userId non défini');
+    }
     try {
+      print("[createIncident] Session id $_sessionId");
+      print("[createIncident] User id $_userId");
       final response = await http.post(
         Uri.parse('$_baseUrl/web/dataset/call_kw'),
         headers: {
@@ -384,7 +881,7 @@ class OdooService {
       }
       return false;
     } catch (e) {
-      print('❌ Erreur lors de la création de l\'incident: $e');
+      print('[createIncident] ❌ Erreur lors de la création de l\'incident: $e');
       return false;
     }
   }
@@ -392,8 +889,13 @@ class OdooService {
   /// Démarrer un voyage
   Future<bool> startVoyage(int voyageId, int compteurDepart) async {
     if (!isAuthenticated) throw Exception('Non authentifié');
-
+    if (_userId == null) {
+      print('❌ [startVoyage] userId est null, impossible de démarrer le voyage');
+      throw Exception('userId non défini');
+    }
     try {
+      print("[startVoyage] Session id $_sessionId");
+      print("[startVoyage] User id $_userId");
       final response = await http.post(
         Uri.parse('$_baseUrl/web/dataset/call_kw'),
         headers: {
@@ -422,7 +924,7 @@ class OdooService {
       }
       return false;
     } catch (e) {
-      print('❌ Erreur lors du démarrage du voyage: $e');
+      print('[startVoyage] ❌ Erreur lors du démarrage du voyage: $e');
       return false;
     }
   }
@@ -430,8 +932,13 @@ class OdooService {
   /// Terminer un voyage
   Future<bool> finishVoyage(int voyageId, int compteurRetour) async {
     if (!isAuthenticated) throw Exception('Non authentifié');
-
+    if (_userId == null) {
+      print('❌ [finishVoyage] userId est null, impossible de terminer le voyage');
+      throw Exception('userId non défini');
+    }
     try {
+      print("[finishVoyage] Session id $_sessionId");
+      print("[finishVoyage] User id $_userId");
       final response = await http.post(
         Uri.parse('$_baseUrl/web/dataset/call_kw'),
         headers: {
@@ -460,7 +967,7 @@ class OdooService {
       }
       return false;
     } catch (e) {
-      print('❌ Erreur lors de la finalisation du voyage: $e');
+      print('[finishVoyage] ❌ Erreur lors de la finalisation du voyage: $e');
       return false;
     }
   }
@@ -468,8 +975,19 @@ class OdooService {
   /// Récupérer les plannings
   Future<List<Map<String, dynamic>>> getPlannings() async {
     if (!isAuthenticated) throw Exception('Non authentifié');
-
+    if (_userId == null) {
+      print('❌ [getPlannings] userId est null, impossible de récupérer les plannings');
+      throw Exception('userId non défini');
+    }
     try {
+      // Récupérer d'abord le partner_id
+      final partnerId = await _getUserPartnerId();
+      if (partnerId == null) {
+        print('⚠️ Impossible de récupérer le partner_id de l\'utilisateur');
+        return [];
+      }
+      print("[getPlannings] Session id $_sessionId");
+      print("[getPlannings] User id $_userId");
       final response = await http.post(
         Uri.parse('$_baseUrl/web/dataset/call_kw'),
         headers: {
@@ -484,7 +1002,7 @@ class OdooService {
             'method': 'search_read',
             'args': [],
             'kwargs': {
-              'domain': [['chauffeur_id', '=', _userId]],
+              'domain': [['chauffeur_id', '=', partnerId]],
               'fields': [
                 'id', 'name', 'date_debut', 'date_fin', 'status',
                 'vehicle_id', 'chauffeur_id', 'description',
@@ -503,7 +1021,7 @@ class OdooService {
       }
       return [];
     } catch (e) {
-      print('❌ Erreur lors de la récupération des plannings: $e');
+      print('[getPlannings] ❌ Erreur lors de la récupération des plannings: $e');
       return [];
     }
   }
@@ -588,6 +1106,50 @@ class OdooService {
     } catch (e) {
       print('❌ Erreur lors du signalement de maintenance: $e');
       return false;
+    }
+  }
+
+  /// Récupérer les détails de plusieurs véhicules
+  Future<List<Vehicle>> getVehicles(List<int> vehicleIds) async {
+    if (!isAuthenticated || vehicleIds.isEmpty) return [];
+
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/web/dataset/call_kw'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$_sessionId',
+        },
+        body: jsonEncode({
+          "jsonrpc": "2.0",
+          "method": "call",
+          "params": {
+            "model": "fleet.vehicle",
+            "method": "search_read",
+            "args": [],
+            "kwargs": {
+              "domain": [['id', 'in', vehicleIds]],
+              "fields": [
+                "id", "name", "license_plate", "model_id", "brand_id", 
+                "compteur", "compteur_unit", "image_128"
+              ],
+            }
+          },
+          "id": 7
+        }),
+      ).timeout(const Duration(seconds: 20));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['result'] != null) {
+          final List raw = data['result'] as List;
+          return raw.map((e) => Vehicle.fromJson(e)).toList();
+        }
+      }
+      return [];
+    } catch (e) {
+      print('❌ Erreur lors de la récupération des véhicules: $e');
+      return [];
     }
   }
 }

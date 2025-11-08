@@ -1,21 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'dart:async';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import '../models/voyage.dart';
 import '../models/depense.dart';
 import '../models/incident.dart';
 import '../models/planning.dart';
 import '../services/odoo_service_clean.dart';
+import '../database/database.dart';
+import '../models/reservation.dart';
 import '../services/sync_service.dart';
 // LocationService import removed from provider since it was unused here.
 
 class AppProvider extends ChangeNotifier {
   final OdooService _odooService = OdooService();
+  final Connectivity _connectivity = Connectivity();
 
   // État de l'application
   bool _isAuthenticated = true; // Par défaut authentifié
   bool _isLoading = false;
   bool _isConnected = false;
-  String? _errorMessage;
+  String? _lastError;
 
   // Données utilisateur
   Map<String, dynamic> _user = {
@@ -28,9 +33,11 @@ class AppProvider extends ChangeNotifier {
 
   // Données de l'application
   List<Voyage> _voyages = [];
+  List<Reservation> _reservations = []; // Réservations (plannings simples)
   List<Depense> _expenses = [];
   List<Incident> _incidents = [];
   Voyage? _currentVoyage;
+  DateTime? _lastSyncAt; // Horodatage de la dernière synchronisation réussie
 
   // File d'attente hors ligne
   List<Map<String, dynamic>> _offlineQueue = [];
@@ -39,22 +46,136 @@ class AppProvider extends ChangeNotifier {
   // Getters
   bool get isAuthenticated => _isAuthenticated;
   bool get isLoading => _isLoading;
+  @Deprecated('Utiliser isOnline à la place, qui vérifie aussi la session Odoo')
   bool get isConnected => _isConnected;
   bool get isOnline => _isConnected;
-  String? get errorMessage => _errorMessage;
+  String? get lastError => _lastError;
+  String? get errorMessage => _lastError;
   Map<String, dynamic> get user => _user;
+  /// Username affiché dans l'UI. Priorité: nom complet Odoo, ensuite fallback local, puis username brut.
+  String get displayUsername =>
+    _odooService.fullName ??
+    _user['name']?.toString() ??
+    _odooService.username ??
+    'Utilisateur';
+
+  /// Expose OdooService for advanced operations (read-only preferred usage)
+  OdooService get odooService => _odooService;
   List<Voyage> get voyages => _voyages;
+  List<Reservation> get reservations => _reservations;
   List<Depense> get expenses => _expenses;
   List<Incident> get incidents => _incidents;
   Voyage? get currentVoyage => _currentVoyage;
   List<Map<String, dynamic>> get offlineQueue => _offlineQueue;
   List<Planning> get plannings => _plannings;
+  DateTime? get lastSyncAt => _lastSyncAt;
+
+  // Expose sync metadata for UI (freshness badges, sorting, etc.)
+  int? get currentVoyageServerId => _currentVoyage?.serverId;
+  DateTime? get currentVoyageWriteDate => _currentVoyage?.writeDate;
+  DateTime? get latestVoyageWriteDate => _voyages
+      .map((v) => v.writeDate)
+      .whereType<DateTime>()
+      .fold<DateTime?>(null, (max, d) => max == null || d.isAfter(max) ? d : max);
+  List<Voyage> get voyagesByFreshness {
+    final list = List<Voyage>.from(_voyages);
+    list.sort((a, b) {
+      final aw = a.writeDate;
+      final bw = b.writeDate;
+      if (aw == null && bw == null) return 0;
+      if (aw == null) return 1;
+      if (bw == null) return -1;
+      return bw.compareTo(aw);
+    });
+    return list;
+  }
 
   /// Retourne l'ID du chauffeur (utilisateur) si disponible
   int? get driverId => _odooService.userId ?? _user['id'];
 
   AppProvider() {
     _initializeApp();
+    _setupConnectivityAndSyncListeners();
+  }
+
+  // Constructeur de test: n'initialise pas la connectivité ni le chargement automatique.
+  AppProvider.test({List<Reservation>? initialReservations, List<Voyage>? initialVoyages}) {
+    if (initialReservations != null) {
+      _reservations = initialReservations;
+    }
+    if (initialVoyages != null) {
+      _voyages = initialVoyages;
+    }
+  }
+
+  /// Méthode utilitaire pour injecter des réservations en test sans déclencher réseau.
+  @visibleForTesting
+  void setTestReservations(List<Reservation> items) {
+    _reservations = items;
+    notifyListeners();
+  }
+
+  // Subscriptions
+  StreamSubscription<ConnectivityResult>? _connectivitySubscription;
+  StreamSubscription<SyncEvent>? _syncEventSubscription;
+
+  void _setupConnectivityAndSyncListeners() {
+    // Listen to connectivity changes and trigger sync when back online
+    _connectivitySubscription = _connectivity.onConnectivityChanged.listen((result) async {
+      final wasConnected = _isConnected;
+      _isConnected = result != ConnectivityResult.none;
+
+      if (_isConnected) {
+        // On vient de se reconnecter, vérifier la session Odoo
+        final sessionOk = await _odooService.checkSession();
+        if (sessionOk) {
+          _isAuthenticated = true;
+          if (!wasConnected) {
+            // Si on vient juste de regagner la connexion, lancer une synchro
+            try {
+              await SyncService().performFullSync();
+            } catch (e) {
+              _setError(e.toString());
+            }
+          }
+        } else {
+          _isAuthenticated = false;
+        }
+      } else {
+        // Pas de connexion internet
+        _isAuthenticated = false;
+      }
+      notifyListeners();
+    });
+
+    // Listen to sync events to reflect sync status in provider
+    _syncEventSubscription = SyncService().syncEventStream.listen((event) {
+      if (event.type == SyncEventType.started) {
+        _isConnected = true; // sync started implies online
+        notifyListeners();
+      } else if (event.type == SyncEventType.failed) {
+        // Si la synchro échoue, on peut supposer un problème de connexion ou de session
+        _checkOnlineStatus();
+      } else if (event.type == SyncEventType.completed) {
+        _isConnected = true;
+        _isAuthenticated = true;
+        _lastSyncAt = DateTime.now();
+        // Recharger les données locales impactées par la sync incrémentale.
+        // On ne bloque pas le flux d'événements (unawaited) pour éviter les retards UI.
+        // Les listeners seront notifiés à la fin de chaque chargement.
+        unawaited(loadReservations());
+        unawaited(_loadVoyages()); // Rafraîchir la liste des voyages depuis Odoo après sync.
+        notifyListeners();
+      }
+    });
+  }
+
+  // Cancel subscriptions when provider is disposed
+  @override
+  void dispose() {
+    _connectivitySubscription?.cancel();
+    _syncEventSubscription?.cancel();
+    super.dispose();
   }
 
   // Méthodes publiques pour recharger les données
@@ -66,13 +187,36 @@ class AppProvider extends ChangeNotifier {
     await _loadPlannings();
   }
 
+  Future<void> loadReservations() async {
+    try {
+      final db = AppDatabase();
+      final rows = await db.select(db.reservations).get();
+      _reservations = rows.map((r) => Reservation(
+        id: r.id,
+        name: r.name,
+        status: r.status.isEmpty ? null : r.status,
+        localUuid: r.localUuid,
+        serverId: r.serverId,
+        writeDate: r.writeDate,
+        notes: r.notes,
+        notesPlanification: r.notesPlanification,
+        active: r.active,
+        synchronise: r.synchronise,
+        voyageId: r.voyageId ?? 0,
+      )).toList();
+      notifyListeners();
+    } catch (e) {
+      debugPrint('❌ Erreur chargement réservations locales: $e');
+    }
+  }
+
   // Initialisation de l'application
   Future<void> _initializeApp() async {
     _setLoading(true);
     
     try {
-      // Simuler une connexion automatique à Odoo
-      await _connectToOdoo();
+      // Vérifier le statut de connectivité initial et la session
+      await _checkOnlineStatus();
       
       // Charger les données
       await _loadVoyages();
@@ -84,59 +228,54 @@ class AppProvider extends ChangeNotifier {
       
       _setLoading(false);
     } catch (e) {
-      _setError('Erreur lors de l\'initialisation: $e');
+      _setError(e.toString());
       _setLoading(false);
     }
   }
 
-  // Connexion à Odoo
-  Future<void> _connectToOdoo() async {
-    try {
-      // Au démarrage, tenter de restaurer une session existante plutôt que
-      // d'utiliser des identifiants codés en dur (ex: 'demo').
-      // Cela évite d'écraser les paramètres sauvegardés lorsque l'app
-      // initialise ou après un hot reload.
+  /// Vérifie la connectivité internet ET la validité de la session Odoo
+  Future<void> _checkOnlineStatus() async {
+    final connectivityResult = await _connectivity.checkConnectivity();
+    if (connectivityResult == ConnectivityResult.none) {
+      _isConnected = false;
+      _isAuthenticated = false;
+    } else {
+      _isConnected = true;
+      // Si on a internet, on restaure et vérifie la session
       await _odooService.restoreSession();
-
-      final sessionValid = await _odooService.checkSession();
-      if (sessionValid) {
-        _isConnected = true;
-        _errorMessage = null;
-        notifyListeners();
-        return;
-      }
-
-      // Pas de session valide retrouvée : ne pas forcer une connexion
-      // automatique avec des identifiants par défaut. L'utilisateur devra
-      // se connecter explicitement via l'écran de connexion.
-      _isConnected = false;
-      _errorMessage = null;
-      notifyListeners();
-    } catch (e) {
-      _isConnected = false;
-      _errorMessage = 'Erreur de connexion: $e';
-      notifyListeners();
+      final sessionOk = await _odooService.checkSession();
+      _isAuthenticated = sessionOk;
     }
+    notifyListeners();
   }
 
   // Chargement des voyages
   Future<void> _loadVoyages() async {
     try {
-      if (_isConnected) {
-        final voyages = await _odooService.getVoyages();
-        _voyages = voyages;
+      // Charger depuis la base locale (source de vérité après sync)
+      final db = AppDatabase();
+      final rows = await db.select(db.voyages).get();
+      if (rows.isNotEmpty) {
+        // Récupérer les véhicules associés pour enrichir les objets
+        final vehicleIds = rows.map((r) => r.vehicleId).toSet().toList();
+        final vehicleRows = await (db.select(db.vehicles)..where((tbl) => tbl.id.isIn(vehicleIds))).get();
+        final vehicleMap = {for (final v in vehicleRows) v.id: v};
+        _voyages = rows.map((r) => _mapVoyageRowToModel(r, vehicleMap[r.vehicleId])).toList();
+      } else if (_isAuthenticated) {
+        // Fallback bootstrap: si aucune donnée locale, récupérer une première snapshot depuis Odoo
+        final remoteVoyages = await _odooService.getVoyages();
+        _voyages = remoteVoyages;
+        // Sauvegarder dans la DB pour cohérence future
+        for (final v in remoteVoyages) {
+          try { await db.upsertVoyageByServerId(v.toCompanion()); } catch (_) {}
+        }
       } else {
-        // Mode hors ligne - charger les données locales
         _voyages = _getOfflineVoyages();
       }
-      
-      if (_voyages.isNotEmpty) {
-        _setCurrentVoyage(_voyages.first);
-      }
-      
+      if (_voyages.isNotEmpty) { _setCurrentVoyage(_voyages.first); }
       notifyListeners();
     } catch (e) {
-      _setError('Erreur lors du chargement des voyages: $e');
+      _setError(e.toString());
     }
   }
 
@@ -152,7 +291,12 @@ class AppProvider extends ChangeNotifier {
       }
       notifyListeners();
     } catch (e) {
-      _setError('Erreur lors du chargement des dépenses: $e');
+      debugPrint(
+          'Erreur lors du chargement des dépenses pour l\'utilisateur '
+          '${_odooService.username ?? _user['name'] ?? 'Inconnu'} '
+          'avec l\'ID ${_user['id'] ?? 'Inconnu'} et la session ${_odooService.sessionId}. '
+          'Erreur: $e');
+      _setError(e.toString());
     }
   }
 
@@ -168,7 +312,12 @@ class AppProvider extends ChangeNotifier {
       }
       notifyListeners();
     } catch (e) {
-      _setError('Erreur lors du chargement des incidents: $e');
+      debugPrint(
+          'Erreur lors du chargement des incidents pour l\'utilisateur '
+          '${_odooService.username ?? _user['name'] ?? 'Inconnu'} '
+          'avec l\'ID ${_user['id'] ?? 'Inconnu'} et la session ${_odooService.sessionId}. '
+          'Erreur: $e');
+      _setError(e.toString());
     }
   }
 
@@ -200,7 +349,12 @@ class AppProvider extends ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      _setError('Erreur lors du démarrage du voyage: $e');
+      debugPrint(
+          'Erreur lors du démarrage du voyage pour l\'utilisateur '
+          '${_odooService.username ?? _user['name'] ?? 'Inconnu'} '
+          'avec l\'ID ${_user['id'] ?? 'Inconnu'} et la session ${_odooService.sessionId}. '
+          'Erreur: $e');
+      _setError(e.toString());
     }
   }
 
@@ -232,7 +386,12 @@ class AppProvider extends ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      _setError('Erreur lors de la fin du voyage: $e');
+      debugPrint(
+          'Erreur lors de la fin du voyage pour l\'utilisateur '
+          '${_odooService.username ?? _user['name'] ?? 'Inconnu'} '
+          'avec l\'ID ${_user['id'] ?? 'Inconnu'} et la session ${_odooService.sessionId}. '
+          'Erreur: $e');
+      _setError(e.toString());
     }
   }
 
@@ -279,7 +438,12 @@ class AppProvider extends ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      _setError('Erreur lors de la création de la dépense: $e');
+      debugPrint(
+          'Erreur lors de la création de la dépense pour l\'utilisateur '
+          '${_odooService.username ?? _user['name'] ?? 'Inconnu'} '
+          'avec l\'ID ${_user['id'] ?? 'Inconnu'} et la session ${_odooService.sessionId}. '
+          'Erreur: $e');
+      _setError(e.toString());
     }
   }
 
@@ -326,7 +490,12 @@ class AppProvider extends ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      _setError('Erreur lors de la création de l\'incident: $e');
+      debugPrint(
+          'Erreur lors de la création de l\'incident pour l\'utilisateur '
+          '${_odooService.username ?? _user['name'] ?? 'Inconnu'} '
+          'avec l\'ID ${_user['id'] ?? 'Inconnu'} et la session ${_odooService.sessionId}. '
+          'Erreur: $e');
+      _setError(e.toString());
     }
   }
 
@@ -374,7 +543,7 @@ class AppProvider extends ChangeNotifier {
       
       notifyListeners();
     } catch (e) {
-      _setError('Erreur lors de la synchronisation: $e');
+      _setError(e.toString());
     } finally {
       _setLoading(false);
     }
@@ -399,7 +568,7 @@ class AppProvider extends ChangeNotifier {
         authMethod,
       );
     } catch (e) {
-      _setError('Erreur lors du test de connexion: $e');
+      _setError(e.toString());
       return false;
     }
   }
@@ -409,7 +578,7 @@ class AppProvider extends ChangeNotifier {
     try {
       return await _odooService.loadConnectionSettings();
     } catch (e) {
-      _setError('Erreur lors du chargement des paramètres: $e');
+      _setError(e.toString());
       return null;
     }
   }
@@ -437,7 +606,13 @@ class AppProvider extends ChangeNotifier {
       // utilisent immédiatement les nouvelles valeurs (sans redémarrage).
       await _odooService.configureFromPrefs();
     } catch (e) {
-      _setError('Erreur lors de la sauvegarde des paramètres: $e');
+      print(
+          'Erreur lors de la sauvegarde des paramètres pour l\'utilisateur '
+              '${_odooService.username ?? _user['name'] ?? 'Inconnu'} '
+              'avec l\'ID ${_user['id'] ?? 'Inconnu'} et la session ${_odooService.sessionId}.'
+              'Erreur: $e'
+      );
+      _setError(e.toString());
     }
   }
 
@@ -449,13 +624,20 @@ class AppProvider extends ChangeNotifier {
       if (result) {
         _isAuthenticated = true;
         _isConnected = true;
-        _errorMessage = null;
+        _clearError();
         
         // Charger les données après connexion réussie
         await _loadVoyages();
+        print(
+            'Connexion réussie pour l\'utilisateur ${_odooService
+                .username ?? _user['name'] ?? 'Inconnu'} '
+                'avec l\'ID ${_user['id'] ?? 'Inconnu'} et la session ${_odooService
+                .sessionId}.'
+        );
         await _loadExpenses();
         await _loadIncidents();
-        await _loadPlannings();
+  await _loadPlannings();
+  await loadReservations();
 
         // Lancer une synchronisation complète pour s'assurer que toutes
         // les données côté serveur sont téléchargées et la base locale est
@@ -468,18 +650,46 @@ class AppProvider extends ChangeNotifier {
       } else {
         _isAuthenticated = false;
         _isConnected = false;
-        _errorMessage = 'Échec de l\'authentification';
+        _setError("Échec de l'authentification: Le nom d'utilisateur ou le mot de passe est incorrect.");
         notifyListeners();
         return false;
       }
     } catch (e) {
+      print(
+          'Erreur lors de la connexion pour l\'utilisateur '
+              '${_odooService.username ?? _user['name'] ?? 'Inconnu'} '
+              'avec l\'ID ${_user['id'] ?? 'Inconnu'} et la session ${_odooService.sessionId}.'
+              'Erreur: $e'
+      );
       _isAuthenticated = false;
       _isConnected = false;
-      _errorMessage = 'Erreur lors de la connexion: $e';
+      _setError(e.toString());
       notifyListeners();
       return false;
     } finally {
       _setLoading(false);
+    }
+  }
+
+  // Méthode de déconnexion
+  Future<void> logout() async {
+    try {
+      await _odooService.clearAllCredentials();
+      _isAuthenticated = false;
+      _isConnected = false;
+      _user = {};
+      _voyages = [];
+      _expenses = [];
+      _incidents = [];
+  _plannings = [];
+  _reservations = [];
+      _lastSyncAt = null;
+      _currentVoyage = null;
+      _clearError();
+      notifyListeners();
+    } catch (e) {
+      print('Erreur lors de la déconnexion: $e');
+      _setError(e.toString());
     }
   }
 
@@ -514,7 +724,8 @@ class AppProvider extends ChangeNotifier {
       }
       notifyListeners();
     } catch (e) {
-      _setError('Erreur lors du signalement de maintenance: $e');
+      print('Erreur lors du démarrage du planning. Erreur: $e');
+      _setError(e.toString());
     }
   }
 
@@ -544,7 +755,13 @@ class AppProvider extends ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      _setError('Erreur lors du démarrage du planning: $e');
+      print(
+          'Erreur lors du démarrage du planning pour l\'utilisateur '
+              '${_odooService.username ?? _user['name'] ?? 'Inconnu'} '
+              'avec l\'ID ${_user['id'] ?? 'Inconnu'} et la session ${_odooService.sessionId}.'
+              'Erreur: $e'
+      );
+      _setError(e.toString());
     }
   }
 
@@ -560,7 +777,10 @@ class AppProvider extends ChangeNotifier {
       }
       notifyListeners();
     } catch (e) {
-      _setError('Erreur lors du chargement des plannings: $e');
+      print(
+          'Erreur lors du chargement des plannings. Erreur: $e'
+      );
+      _setError(e.toString());
     }
   }
 
@@ -571,13 +791,73 @@ class AppProvider extends ChangeNotifier {
   }
 
   void _setError(String error) {
-    _errorMessage = error;
+    _lastError = error;
+    notifyListeners();
+  }
+
+  void _clearError() {
+    _lastError = null;
     notifyListeners();
   }
 
   void _setCurrentVoyage(Voyage voyage) {
     _currentVoyage = voyage;
     notifyListeners();
+  }
+
+  Voyage _mapVoyageRowToModel(VoyageData r, VehicleData? v) {
+    final vehicle = Vehicle(
+      id: r.vehicleId,
+      name: r.vehicleName ?? 'Véhicule ${r.vehicleId}',
+      licensePlate: v?.licensePlate ?? '—',
+      documents: const [],
+      createdAt: v?.createdAt ?? r.createdAt,
+      updatedAt: v?.updatedAt ?? r.updatedAt,
+    );
+    final chauffeur = Chauffeur(id: r.chauffeurId, name: r.chauffeurName ?? 'Chauffeur ${r.chauffeurId}', documents: const []);
+    final cargaison = Cargaison(id: r.cargaisonId, name: r.cargaisonName ?? 'Cargaison ${r.cargaisonId}', description: r.cargaisonName ?? '', poidsTotal: 0.0, volumeTotal: 0.0, produits: const []);
+    final agenceDepart = Agence(id: r.agenceDepartId, name: 'Agence #${r.agenceDepartId}', adresse: '');
+    final agenceArrivee = Agence(id: r.agenceArriveeId, name: 'Agence #${r.agenceArriveeId}', adresse: '');
+    return Voyage(
+      id: r.id,
+      name: r.name,
+      status: r.status,
+      localUuid: r.localUuid,
+      serverId: r.serverId,
+      writeDate: r.writeDate,
+      createDate: r.createDate,
+      dateDepartPrevue: r.dateDepartPrevue,
+      dateArriveePrevue: r.dateArriveePrevue,
+      dateDepartReelle: r.dateDepartReelle,
+      dateArriveeReelle: r.dateArriveeReelle,
+      compteurDepart: r.compteurDepart,
+      compteurRetour: r.compteurRetour,
+      vehicle: vehicle,
+      chauffeur: chauffeur,
+      cargaison: cargaison,
+      agenceDepart: agenceDepart,
+      agenceArrivee: agenceArrivee,
+      instructionsParticulieres: r.instructionsParticulieres,
+      chargements: const [],
+      dechargements: const [],
+      createdAt: r.createdAt,
+      updatedAt: r.updatedAt,
+      active: r.active,
+      notes: r.notes,
+      isEnRetour: r.isEnRetour,
+      codeConfirmation: r.codeConfirmation,
+      livraisonConfirmee: r.livraisonConfirmee,
+      heureRetard: r.heureRetard,
+      nombreTentativesCode: r.nombreTentativesCode,
+      positionsGps: const [],
+      messages: const [],
+      notificationEnvoyee: r.notificationEnvoyee,
+      photoSignature: r.photoSignature,
+      latitudeDepart: r.latitudeDepart,
+      longitudeDepart: r.longitudeDepart,
+      latitudeArrivee: r.latitudeArrivee,
+      longitudeArrivee: r.longitudeArrivee,
+    );
   }
 
   // Données hors ligne pour les tests

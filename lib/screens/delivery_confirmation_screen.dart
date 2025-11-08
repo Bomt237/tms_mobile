@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:provider/provider.dart';
 import '../services/confirmation_code_service.dart';
-import '../providers/app_provider.dart';
 import '../utils/app_theme.dart';
 import '../models/voyage.dart';
 
@@ -838,8 +836,6 @@ class _DeliveryConfirmationScreenState extends State<DeliveryConfirmationScreen>
 
   void _shareCode() {
     if (_currentConfirmation != null) {
-      final text = 'Code de confirmation de livraison pour le voyage ${widget.voyage.name}: ${_currentConfirmation!.code}';
-      
       // TODO: Implémenter le partage via share_plus
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

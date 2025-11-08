@@ -10,8 +10,12 @@ part 'database.g.dart';
 @DataClassName('VoyageData')
 class Voyages extends Table {
   IntColumn get id => integer().autoIncrement()();
+  TextColumn get localUuid => text().nullable()();
+  IntColumn get serverId => integer().nullable()();
   TextColumn get name => text()();
   TextColumn get status => text()();
+  DateTimeColumn get writeDate => dateTime().nullable()();
+  DateTimeColumn get createDate => dateTime().nullable()();
   DateTimeColumn get dateDepartPrevue => dateTime()();
   DateTimeColumn get dateArriveePrevue => dateTime()();
   DateTimeColumn get dateDepartReelle => dateTime().nullable()();
@@ -19,13 +23,23 @@ class Voyages extends Table {
   IntColumn get compteurDepart => integer().nullable()();
   IntColumn get compteurRetour => integer().nullable()();
   IntColumn get vehicleId => integer()();
+  TextColumn get vehicleName => text().nullable()();
   IntColumn get chauffeurId => integer()();
+  TextColumn get chauffeurName => text().nullable()();
+  IntColumn get transporteurId => integer().nullable()();
   IntColumn get cargaisonId => integer()();
+  TextColumn get cargaisonName => text().nullable()();
   IntColumn get agenceDepartId => integer()();
   IntColumn get agenceArriveeId => integer()();
+  TextColumn get agenceDepartIds => text().nullable()();
+  TextColumn get zoneDeportIds => text().nullable()();
+  TextColumn get agenceArriveeIds => text().nullable()();
+  TextColumn get zoneArriveeIds => text().nullable()();
   TextColumn get instructionsParticulieres => text().nullable()();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
+  RealColumn get distanceParcourue => real().nullable()();
+  TextColumn get routePlanifiee => text().nullable()();
   BoolColumn get isEnRetour => boolean().withDefault(const Constant(false))();
   TextColumn get codeConfirmation => text().nullable()();
   BoolColumn get livraisonConfirmee => boolean().withDefault(const Constant(false))();
@@ -37,12 +51,20 @@ class Voyages extends Table {
   RealColumn get longitudeDepart => real().nullable()();
   RealColumn get latitudeArrivee => real().nullable()();
   RealColumn get longitudeArrivee => real().nullable()();
+  RealColumn get revenuVoyage => real().nullable()();
+  IntColumn get currencyId => integer().nullable()();
   BoolColumn get synchronise => boolean().withDefault(const Constant(false))();
+  BoolColumn get active => boolean().withDefault(const Constant(true))();
+  TextColumn get notes => text().nullable()();
+
+  // Indexes créés via migration (voir schema v6)
 }
 
 @DataClassName('VehicleData')
 class Vehicles extends Table {
   IntColumn get id => integer().autoIncrement()();
+  IntColumn get serverId => integer().nullable()();
+  DateTimeColumn get writeDate => dateTime().nullable()();
   TextColumn get name => text()();
   TextColumn get licensePlate => text()();
   TextColumn get typeVehicule => text()();
@@ -64,13 +86,20 @@ class Vehicles extends Table {
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
   BoolColumn get synchronise => boolean().withDefault(const Constant(false))();
+  BoolColumn get active => boolean().withDefault(const Constant(true))();
+
+  // Indexes créés via migration (voir schema v6)
 }
 
 @DataClassName('IncidentData')
 class Incidents extends Table {
   IntColumn get id => integer().autoIncrement()();
+  TextColumn get localUuid => text().nullable()();
+  IntColumn get serverId => integer().nullable()();
+  DateTimeColumn get writeDate => dateTime().nullable()();
   IntColumn get voyageId => integer().nullable()();
   IntColumn get vehicleId => integer().nullable()();
+  IntColumn get chauffeurId => integer().nullable()();
   TextColumn get typeIncident => text()();
   TextColumn get gravite => text()();
   DateTimeColumn get dateIncident => dateTime()();
@@ -88,16 +117,25 @@ class Incidents extends Table {
   BoolColumn get synchronise => boolean().withDefault(const Constant(false))();
   TextColumn get photoPath => text().nullable()();
   TextColumn get videoPath => text().nullable()();
+  BoolColumn get active => boolean().withDefault(const Constant(true))();
+
+  // Indexes créés via migration (voir schema v6)
 }
 
 @DataClassName('DepenseData')
 class Depenses extends Table {
   IntColumn get id => integer().autoIncrement()();
+  TextColumn get localUuid => text().nullable()();
+  IntColumn get serverId => integer().nullable()();
+  DateTimeColumn get writeDate => dateTime().nullable()();
   IntColumn get voyageId => integer().nullable()();
   IntColumn get vehicleId => integer().nullable()();
   TextColumn get typeDepense => text()();
   DateTimeColumn get dateDepense => dateTime()();
   RealColumn get montantHt => real()();
+  RealColumn get montantTva => real().nullable()();
+  RealColumn get montantTtc => real().nullable()();
+  IntColumn get currencyId => integer().nullable()();
   TextColumn get description => text()();
   TextColumn get status => text()();
   DateTimeColumn get createdAt => dateTime()();
@@ -107,6 +145,9 @@ class Depenses extends Table {
   TextColumn get observations => text().nullable()();
   BoolColumn get synchronisee => boolean().withDefault(const Constant(false))();
   TextColumn get photoPath => text().nullable()();
+  BoolColumn get active => boolean().withDefault(const Constant(true))();
+
+  // Indexes créés via migration (voir schema v6)
 }
 
 @DataClassName('GpsPositionData')
@@ -166,6 +207,9 @@ class Plannings extends Table {
 @DataClassName('DocumentData')
 class Documents extends Table {
   IntColumn get id => integer().autoIncrement()();
+  TextColumn get localUuid => text().nullable()();
+  IntColumn get serverId => integer().nullable()();
+  DateTimeColumn get writeDate => dateTime().nullable()();
   TextColumn get name => text()();
   TextColumn get typeDocument => text()();
   TextColumn get status => text()();
@@ -177,6 +221,84 @@ class Documents extends Table {
   IntColumn get partnerId => integer().nullable()();
   TextColumn get fichierPath => text().nullable()();
   TextColumn get nomFichier => text().nullable()();
+  BoolColumn get active => boolean().withDefault(const Constant(true))();
+  BoolColumn get synchronise => boolean().withDefault(const Constant(false))();
+
+  // Indexes créés via migration (voir schema v6)
+}
+
+@DataClassName('ReservationData')
+class Reservations extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get localUuid => text().nullable()();
+  IntColumn get serverId => integer().nullable()();
+  TextColumn get name => text()();
+  TextColumn get status => text()();
+  DateTimeColumn get writeDate => dateTime().nullable()();
+  DateTimeColumn get dateDebut => dateTime().nullable()();
+  DateTimeColumn get dateFin => dateTime().nullable()();
+  RealColumn get dureeHeures => real().nullable()();
+  IntColumn get vehicleId => integer().nullable()();
+  IntColumn get voyageId => integer().nullable().references(Voyages, #id)();
+  IntColumn get chauffeurId => integer().nullable()();
+  IntColumn get transporteurId => integer().nullable()();
+  TextColumn get convoyeurIds => text().nullable()();
+  TextColumn get modeTransport => text().nullable()();
+  TextColumn get activiteType => text().nullable()();
+  IntColumn get cargaisonId => integer().nullable()();
+  IntColumn get conteneurId => integer().nullable()();
+  TextColumn get agenceDepartIds => text().nullable()();
+  TextColumn get zoneDepartIds => text().nullable()();
+  TextColumn get agenceArriveeIds => text().nullable()();
+  TextColumn get zoneArriveeIds => text().nullable()();
+  TextColumn get contactDepartIds => text().nullable()();
+  TextColumn get contactArriveeIds => text().nullable()();
+  TextColumn get planningPriority => text().nullable()();
+  TextColumn get motif => text().nullable()();
+  TextColumn get notesPlanification => text().nullable()();
+  RealColumn get revenuPrevisionnelMission => real().nullable()();
+  RealColumn get coutPrevisionnelMission => real().nullable()();
+  BoolColumn get synchronise => boolean().withDefault(const Constant(false))();
+  BoolColumn get active => boolean().withDefault(const Constant(true))();
+  TextColumn get notes => text().nullable()();
+
+  // Indexes créés via migration (voir schema v6)
+}
+
+@DataClassName('ChargementData')
+class Chargements extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get localUuid => text().nullable()();
+  IntColumn get serverId => integer().nullable()();
+  DateTimeColumn get writeDate => dateTime().nullable()();
+  IntColumn get voyageId => integer().references(Voyages, #id)();
+  TextColumn get produit => text()();
+  RealColumn get quantite => real()();
+  DateTimeColumn get dateChargement => dateTime()();
+  TextColumn get lieu => text()();
+  BoolColumn get synchronise => boolean().withDefault(const Constant(false))();
+  TextColumn get notes => text().nullable()();
+  BoolColumn get active => boolean().withDefault(const Constant(true))();
+
+  // Indexes créés via migration (voir schema v6)
+}
+
+@DataClassName('DechargementData')
+class Dechargements extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get localUuid => text().nullable()();
+  IntColumn get serverId => integer().nullable()();
+  DateTimeColumn get writeDate => dateTime().nullable()();
+  IntColumn get voyageId => integer().references(Voyages, #id)();
+  TextColumn get produit => text()();
+  RealColumn get quantite => real()();
+  DateTimeColumn get dateDechargement => dateTime()();
+  TextColumn get lieu => text()();
+  BoolColumn get synchronise => boolean().withDefault(const Constant(false))();
+  TextColumn get notes => text().nullable()();
+  BoolColumn get active => boolean().withDefault(const Constant(true))();
+
+  // Indexes créés via migration (voir schema v6)
 }
 
 @DataClassName('SyncQueueData')
@@ -192,6 +314,23 @@ class SyncQueue extends Table {
   TextColumn get errorMessage => text().nullable()();
 }
 
+@DataClassName('OdooSessionData')
+class OdooSessions extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get sessionId => text()();
+  IntColumn get userId => integer()();
+  TextColumn get username => text()();
+  TextColumn get fullName => text().nullable()();
+  TextColumn get server => text()();
+  IntColumn get port => integer()();
+  TextColumn get database => text()();
+  // Nouveau: conserver le partner_id (nullable car peut être récupéré après auth)
+  IntColumn get partnerId => integer().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get lastUsedAt => dateTime()();
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+}
+
 // Base de données principale
 @DriftDatabase(tables: [
   Voyages,
@@ -202,16 +341,142 @@ class SyncQueue extends Table {
   Messages,
   Plannings,
   Documents,
+  Reservations,
+  Chargements,
+  Dechargements,
   SyncQueue,
+  OdooSessions,
 ])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 6; // v6: indexation (serverId, writeDate) + helpers sync incrémentale
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (m) async {
+      await m.createAll();
+    },
+    onUpgrade: (migrator, from, to) async {
+      if (from < 2) {
+        await migrator.createTable(odooSessions);
+      }
+      if (from < 3) {
+        await migrator.createTable(reservations);
+        await migrator.createTable(chargements);
+        await migrator.createTable(dechargements);
+      }
+      if (from < 4) {
+        // Ajouter la colonne partner_id à la table des sessions
+        await migrator.addColumn(odooSessions, odooSessions.partnerId);
+      }
+      if (from < 5) {
+        // Ajout des colonnes de synchronisation sur les tables existantes
+        await migrator.addColumn(voyages, voyages.localUuid);
+        await migrator.addColumn(voyages, voyages.serverId);
+        await migrator.addColumn(voyages, voyages.writeDate);
+        await migrator.addColumn(voyages, voyages.createDate);
+        await migrator.addColumn(voyages, voyages.vehicleName);
+        await migrator.addColumn(voyages, voyages.chauffeurName);
+        await migrator.addColumn(voyages, voyages.transporteurId);
+        await migrator.addColumn(voyages, voyages.cargaisonName);
+        await migrator.addColumn(voyages, voyages.agenceDepartIds);
+        await migrator.addColumn(voyages, voyages.zoneDeportIds);
+        await migrator.addColumn(voyages, voyages.agenceArriveeIds);
+        await migrator.addColumn(voyages, voyages.zoneArriveeIds);
+        await migrator.addColumn(voyages, voyages.distanceParcourue);
+        await migrator.addColumn(voyages, voyages.routePlanifiee);
+        await migrator.addColumn(voyages, voyages.revenuVoyage);
+        await migrator.addColumn(voyages, voyages.currencyId);
+        await migrator.addColumn(voyages, voyages.active);
+        await migrator.addColumn(voyages, voyages.notes);
+
+        await migrator.addColumn(vehicles, vehicles.serverId);
+        await migrator.addColumn(vehicles, vehicles.writeDate);
+        await migrator.addColumn(vehicles, vehicles.active);
+
+        await migrator.addColumn(incidents, incidents.localUuid);
+        await migrator.addColumn(incidents, incidents.serverId);
+        await migrator.addColumn(incidents, incidents.writeDate);
+        await migrator.addColumn(incidents, incidents.chauffeurId);
+        await migrator.addColumn(incidents, incidents.active);
+
+        await migrator.addColumn(depenses, depenses.localUuid);
+        await migrator.addColumn(depenses, depenses.serverId);
+        await migrator.addColumn(depenses, depenses.writeDate);
+        await migrator.addColumn(depenses, depenses.montantTva);
+        await migrator.addColumn(depenses, depenses.montantTtc);
+        await migrator.addColumn(depenses, depenses.currencyId);
+        await migrator.addColumn(depenses, depenses.active);
+
+        await migrator.addColumn(documents, documents.localUuid);
+        await migrator.addColumn(documents, documents.serverId);
+        await migrator.addColumn(documents, documents.writeDate);
+        await migrator.addColumn(documents, documents.active);
+        await migrator.addColumn(documents, documents.synchronise);
+
+        await migrator.addColumn(reservations, reservations.localUuid);
+        await migrator.addColumn(reservations, reservations.serverId);
+        await migrator.addColumn(reservations, reservations.writeDate);
+        await migrator.addColumn(reservations, reservations.dateDebut);
+        await migrator.addColumn(reservations, reservations.dateFin);
+        await migrator.addColumn(reservations, reservations.dureeHeures);
+        await migrator.addColumn(reservations, reservations.vehicleId);
+        await migrator.addColumn(reservations, reservations.chauffeurId);
+        await migrator.addColumn(reservations, reservations.transporteurId);
+        await migrator.addColumn(reservations, reservations.convoyeurIds);
+        await migrator.addColumn(reservations, reservations.modeTransport);
+        await migrator.addColumn(reservations, reservations.activiteType);
+        await migrator.addColumn(reservations, reservations.cargaisonId);
+        await migrator.addColumn(reservations, reservations.conteneurId);
+        await migrator.addColumn(reservations, reservations.agenceDepartIds);
+        await migrator.addColumn(reservations, reservations.zoneDepartIds);
+        await migrator.addColumn(reservations, reservations.agenceArriveeIds);
+        await migrator.addColumn(reservations, reservations.zoneArriveeIds);
+        await migrator.addColumn(reservations, reservations.contactDepartIds);
+        await migrator.addColumn(reservations, reservations.contactArriveeIds);
+        await migrator.addColumn(reservations, reservations.planningPriority);
+        await migrator.addColumn(reservations, reservations.motif);
+        await migrator.addColumn(reservations, reservations.notesPlanification);
+        await migrator.addColumn(reservations, reservations.revenuPrevisionnelMission);
+        await migrator.addColumn(reservations, reservations.coutPrevisionnelMission);
+        await migrator.addColumn(reservations, reservations.active);
+        await migrator.addColumn(reservations, reservations.notes);
+
+        await migrator.addColumn(chargements, chargements.localUuid);
+        await migrator.addColumn(chargements, chargements.serverId);
+        await migrator.addColumn(chargements, chargements.writeDate);
+        await migrator.addColumn(chargements, chargements.notes);
+        await migrator.addColumn(chargements, chargements.active);
+
+        await migrator.addColumn(dechargements, dechargements.localUuid);
+        await migrator.addColumn(dechargements, dechargements.serverId);
+        await migrator.addColumn(dechargements, dechargements.writeDate);
+        await migrator.addColumn(dechargements, dechargements.notes);
+        await migrator.addColumn(dechargements, dechargements.active);
+      }
+      if (from < 6) {
+        // Création des indexes pour accélérer la synchronisation incrémentale
+        await migrator.createIndex(Index('voyages_server_write_idx', 'CREATE INDEX IF NOT EXISTS voyages_server_write_idx ON voyages (server_id, write_date)'));
+        await migrator.createIndex(Index('vehicles_server_write_idx', 'CREATE INDEX IF NOT EXISTS vehicles_server_write_idx ON vehicles (server_id, write_date)'));
+        await migrator.createIndex(Index('incidents_server_write_idx', 'CREATE INDEX IF NOT EXISTS incidents_server_write_idx ON incidents (server_id, write_date)'));
+        await migrator.createIndex(Index('depenses_server_write_idx', 'CREATE INDEX IF NOT EXISTS depenses_server_write_idx ON depenses (server_id, write_date)'));
+        await migrator.createIndex(Index('documents_server_write_idx', 'CREATE INDEX IF NOT EXISTS documents_server_write_idx ON documents (server_id, write_date)'));
+        await migrator.createIndex(Index('reservations_server_write_idx', 'CREATE INDEX IF NOT EXISTS reservations_server_write_idx ON reservations (server_id, write_date)'));
+        await migrator.createIndex(Index('chargements_server_write_idx', 'CREATE INDEX IF NOT EXISTS chargements_server_write_idx ON chargements (server_id, write_date)'));
+        await migrator.createIndex(Index('dechargements_server_write_idx', 'CREATE INDEX IF NOT EXISTS dechargements_server_write_idx ON dechargements (server_id, write_date)'));
+      }
+    },
+  );
 
   // Méthodes pour les voyages
   Future<List<VoyageData>> getAllVoyages() => select(voyages).get();
+
+  Future<DateTime?> getMaxVoyageWriteDate() async {
+    final row = await (selectOnly(voyages)..addColumns([voyages.writeDate.max()])).getSingle();
+    return row.read(voyages.writeDate.max());
+  }
   
   Future<VoyageData?> getVoyageById(int id) => 
       (select(voyages)..where((tbl) => tbl.id.equals(id))).getSingleOrNull();
@@ -230,6 +495,11 @@ class AppDatabase extends _$AppDatabase {
 
   // Méthodes pour les véhicules
   Future<List<VehicleData>> getAllVehicles() => select(vehicles).get();
+
+  Future<DateTime?> getMaxVehicleWriteDate() async {
+    final row = await (selectOnly(vehicles)..addColumns([vehicles.writeDate.max()])).getSingle();
+    return row.read(vehicles.writeDate.max());
+  }
   
   Future<VehicleData?> getVehicleById(int id) => 
       (select(vehicles)..where((tbl) => tbl.id.equals(id))).getSingleOrNull();
@@ -242,6 +512,11 @@ class AppDatabase extends _$AppDatabase {
 
   // Méthodes pour les incidents
   Future<List<IncidentData>> getAllIncidents() => select(incidents).get();
+
+  Future<DateTime?> getMaxIncidentWriteDate() async {
+    final row = await (selectOnly(incidents)..addColumns([incidents.writeDate.max()])).getSingle();
+    return row.read(incidents.writeDate.max());
+  }
   
   Future<List<IncidentData>> getIncidentsByVoyage(int voyageId) =>
       (select(incidents)..where((tbl) => tbl.voyageId.equals(voyageId))).get();
@@ -254,6 +529,11 @@ class AppDatabase extends _$AppDatabase {
 
   // Méthodes pour les dépenses
   Future<List<DepenseData>> getAllDepenses() => select(depenses).get();
+
+  Future<DateTime?> getMaxDepenseWriteDate() async {
+    final row = await (selectOnly(depenses)..addColumns([depenses.writeDate.max()])).getSingle();
+    return row.read(depenses.writeDate.max());
+  }
   
   Future<List<DepenseData>> getDepensesByVoyage(int voyageId) =>
       (select(depenses)..where((tbl) => tbl.voyageId.equals(voyageId))).get();
@@ -303,6 +583,11 @@ class AppDatabase extends _$AppDatabase {
 
   // Méthodes pour les documents
   Future<List<DocumentData>> getAllDocuments() => select(documents).get();
+
+  Future<DateTime?> getMaxDocumentWriteDate() async {
+    final row = await (selectOnly(documents)..addColumns([documents.writeDate.max()])).getSingle();
+    return row.read(documents.writeDate.max());
+  }
   
   Future<List<DocumentData>> getDocumentsByVehicle(int vehicleId) =>
       (select(documents)..where((tbl) => tbl.vehicleId.equals(vehicleId))).get();
@@ -319,6 +604,137 @@ class AppDatabase extends _$AppDatabase {
   Future<bool> updateDocument(DocumentsCompanion document) => 
       update(documents).replace(document);
 
+  Future<void> upsertDocument(DocumentsCompanion document) async {
+    await into(documents).insertOnConflictUpdate(document);
+  }
+
+  // Méthodes pour les réservations
+  Future<void> upsertReservation(ReservationsCompanion reservation) async {
+    await into(reservations).insertOnConflictUpdate(reservation);
+  }
+
+  Future<DateTime?> getMaxReservationWriteDate() async {
+    final row = await (selectOnly(reservations)..addColumns([reservations.writeDate.max()])).getSingle();
+    return row.read(reservations.writeDate.max());
+  }
+
+  // Méthodes pour les chargements
+  Future<void> upsertChargement(ChargementsCompanion chargement) async {
+    await into(chargements).insertOnConflictUpdate(chargement);
+  }
+
+  Future<DateTime?> getMaxChargementWriteDate() async {
+    final row = await (selectOnly(chargements)..addColumns([chargements.writeDate.max()])).getSingle();
+    return row.read(chargements.writeDate.max());
+  }
+
+  // Méthodes pour les déchargements
+  Future<void> upsertDechargement(DechargementsCompanion dechargement) async {
+    await into(dechargements).insertOnConflictUpdate(dechargement);
+  }
+
+  Future<DateTime?> getMaxDechargementWriteDate() async {
+    final row = await (selectOnly(dechargements)..addColumns([dechargements.writeDate.max()])).getSingle();
+    return row.read(dechargements.writeDate.max());
+  }
+
+  // Upsert génériques par serverId (fallback sur id si serverId null)
+  Future<void> upsertVoyageByServerId(VoyagesCompanion voyage) async {
+    final serverIdVal = voyage.serverId.present ? voyage.serverId.value : null;
+    if (serverIdVal != null) {
+      final existing = await (select(voyages)..where((t) => t.serverId.equals(serverIdVal))).getSingleOrNull();
+      if (existing != null) {
+        await update(voyages).replace(voyage.copyWith(id: Value(existing.id)));
+        return;
+      }
+    }
+    await into(voyages).insertOnConflictUpdate(voyage);
+  }
+
+  Future<void> upsertVehicleByServerId(VehiclesCompanion vehicle) async {
+    final serverIdVal = vehicle.serverId.present ? vehicle.serverId.value : null;
+    if (serverIdVal != null) {
+      final existing = await (select(vehicles)..where((t) => t.serverId.equals(serverIdVal))).getSingleOrNull();
+      if (existing != null) {
+        await update(vehicles).replace(vehicle.copyWith(id: Value(existing.id)));
+        return;
+      }
+    }
+    await into(vehicles).insertOnConflictUpdate(vehicle);
+  }
+
+  Future<void> upsertIncidentByServerId(IncidentsCompanion incident) async {
+    final serverIdVal = incident.serverId.present ? incident.serverId.value : null;
+    if (serverIdVal != null) {
+      final existing = await (select(incidents)..where((t) => t.serverId.equals(serverIdVal))).getSingleOrNull();
+      if (existing != null) {
+        await update(incidents).replace(incident.copyWith(id: Value(existing.id)));
+        return;
+      }
+    }
+    await into(incidents).insertOnConflictUpdate(incident);
+  }
+
+  Future<void> upsertDepenseByServerId(DepensesCompanion depense) async {
+    final serverIdVal = depense.serverId.present ? depense.serverId.value : null;
+    if (serverIdVal != null) {
+      final existing = await (select(depenses)..where((t) => t.serverId.equals(serverIdVal))).getSingleOrNull();
+      if (existing != null) {
+        await update(depenses).replace(depense.copyWith(id: Value(existing.id)));
+        return;
+      }
+    }
+    await into(depenses).insertOnConflictUpdate(depense);
+  }
+
+  Future<void> upsertReservationByServerId(ReservationsCompanion reservation) async {
+    final serverIdVal = reservation.serverId.present ? reservation.serverId.value : null;
+    if (serverIdVal != null) {
+      final existing = await (select(reservations)..where((t) => t.serverId.equals(serverIdVal))).getSingleOrNull();
+      if (existing != null) {
+        await update(reservations).replace(reservation.copyWith(id: Value(existing.id)));
+        return;
+      }
+    }
+    await into(reservations).insertOnConflictUpdate(reservation);
+  }
+
+  Future<void> upsertDocumentByServerId(DocumentsCompanion document) async {
+    final serverIdVal = document.serverId.present ? document.serverId.value : null;
+    if (serverIdVal != null) {
+      final existing = await (select(documents)..where((t) => t.serverId.equals(serverIdVal))).getSingleOrNull();
+      if (existing != null) {
+        await update(documents).replace(document.copyWith(id: Value(existing.id)));
+        return;
+      }
+    }
+    await into(documents).insertOnConflictUpdate(document);
+  }
+
+  Future<void> upsertChargementByServerId(ChargementsCompanion chargement) async {
+    final serverIdVal = chargement.serverId.present ? chargement.serverId.value : null;
+    if (serverIdVal != null) {
+      final existing = await (select(chargements)..where((t) => t.serverId.equals(serverIdVal))).getSingleOrNull();
+      if (existing != null) {
+        await update(chargements).replace(chargement.copyWith(id: Value(existing.id)));
+        return;
+      }
+    }
+    await into(chargements).insertOnConflictUpdate(chargement);
+  }
+
+  Future<void> upsertDechargementByServerId(DechargementsCompanion dechargement) async {
+    final serverIdVal = dechargement.serverId.present ? dechargement.serverId.value : null;
+    if (serverIdVal != null) {
+      final existing = await (select(dechargements)..where((t) => t.serverId.equals(serverIdVal))).getSingleOrNull();
+      if (existing != null) {
+        await update(dechargements).replace(dechargement.copyWith(id: Value(existing.id)));
+        return;
+      }
+    }
+    await into(dechargements).insertOnConflictUpdate(dechargement);
+  }
+
   // Méthodes pour la queue de synchronisation
   Future<List<SyncQueueData>> getPendingSyncItems() =>
       (select(syncQueue)..where((tbl) => tbl.status.equals('pending'))).get();
@@ -334,6 +750,36 @@ class AppDatabase extends _$AppDatabase {
   
   Future<void> clearCompletedSyncItems() async {
     await (delete(syncQueue)..where((tbl) => tbl.status.equals('completed'))).go();
+  }
+
+  // Méthodes pour les sessions Odoo
+  Future<OdooSessionData?> getActiveSession() async {
+    final sessions = await (select(odooSessions)
+          ..where((tbl) => tbl.isActive.equals(true))
+          ..orderBy([(tbl) => OrderingTerm.desc(tbl.lastUsedAt)])
+          ..limit(1))
+        .get();
+    return sessions.isEmpty ? null : sessions.first;
+  }
+
+  Future<int> saveOdooSession(OdooSessionsCompanion session) async {
+    // Désactiver toutes les sessions existantes
+    await (update(odooSessions)..where((tbl) => tbl.isActive.equals(true)))
+        .write(const OdooSessionsCompanion(isActive: Value(false)));
+    
+    // Insérer la nouvelle session active
+    return await into(odooSessions).insert(session);
+  }
+
+  Future<bool> updateSessionLastUsed(int sessionId) async {
+    final count = await (update(odooSessions)..where((tbl) => tbl.id.equals(sessionId)))
+        .write(OdooSessionsCompanion(lastUsedAt: Value(DateTime.now())));
+    return count > 0;
+  }
+
+  Future<void> deactivateAllSessions() async {
+    await (update(odooSessions)..where((tbl) => tbl.isActive.equals(true)))
+        .write(const OdooSessionsCompanion(isActive: Value(false)));
   }
 
   // Méthodes utilitaires

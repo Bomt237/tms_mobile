@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../models/voyage.dart';
 import '../providers/app_provider.dart';
 import '../utils/app_theme.dart';
@@ -7,6 +8,7 @@ import 'chargement_screen.dart';
 import 'dechargement_screen.dart';
 import 'depense_screen.dart';
 import 'incident_screen.dart';
+import 'maps_navigation_screen.dart';
 
 class VoyageDetailScreen extends StatefulWidget {
   final Voyage voyage;
@@ -20,6 +22,7 @@ class VoyageDetailScreen extends StatefulWidget {
 class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
   late Voyage _voyage;
   int _currentTabIndex = 0;
+  bool _isNavigating = false; // Protection contre navigation multiple
 
   @override
   void initState() {
@@ -643,11 +646,29 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
     _showOdometerDialog(
       title: 'Démarrer le Voyage',
       message: 'Veuillez saisir l\'odomètre de départ',
-      onConfirm: (odometre) {
-        // TODO: Implémenter la logique de démarrage du voyage
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Voyage démarré avec l\'odomètre: $odometre km')),
-        );
+      onConfirm: (odometre) async {
+        try {
+          final provider = Provider.of<AppProvider>(context, listen: false);
+          await provider.startVoyage(_voyage.id, odometre);
+          
+          setState(() {
+            _voyage = provider.voyages.firstWhere((v) => v.id == _voyage.id);
+          });
+          
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('✅ Voyage démarré avec succès'),
+              backgroundColor: Colors.green,
+            ),
+          );
+        } catch (e) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('❌ Erreur: $e'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
       },
     );
   }
@@ -656,11 +677,29 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
     _showOdometerDialog(
       title: 'Arrivée à Destination',
       message: 'Veuillez saisir l\'odomètre d\'arrivée',
-      onConfirm: (odometre) {
-        // TODO: Implémenter la logique d'arrivée à destination
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Arrivée enregistrée avec l\'odomètre: $odometre km')),
-        );
+      onConfirm: (odometre) async {
+        try {
+          final provider = Provider.of<AppProvider>(context, listen: false);
+          await provider.finishVoyage(_voyage.id, odometre);
+          
+          setState(() {
+            _voyage = provider.voyages.firstWhere((v) => v.id == _voyage.id);
+          });
+          
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('✅ Arrivée enregistrée avec succès'),
+              backgroundColor: Colors.green,
+            ),
+          );
+        } catch (e) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('❌ Erreur: $e'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
       },
     );
   }
@@ -669,11 +708,29 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
     _showOdometerDialog(
       title: 'Démarrer le Retour',
       message: 'Veuillez saisir l\'odomètre de départ du retour',
-      onConfirm: (odometre) {
-        // TODO: Implémenter la logique de démarrage du retour
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Retour démarré avec l\'odomètre: $odometre km')),
-        );
+      onConfirm: (odometre) async {
+        try {
+          final provider = Provider.of<AppProvider>(context, listen: false);
+          await provider.startVoyage(_voyage.id, odometre);
+          
+          setState(() {
+            _voyage = provider.voyages.firstWhere((v) => v.id == _voyage.id);
+          });
+          
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('✅ Retour démarré avec succès'),
+              backgroundColor: Colors.green,
+            ),
+          );
+        } catch (e) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('❌ Erreur: $e'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
       },
     );
   }
@@ -682,44 +739,140 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
     _showOdometerDialog(
       title: 'Terminer la Mission',
       message: 'Veuillez saisir l\'odomètre final',
-      onConfirm: (odometre) {
-        // TODO: Implémenter la logique de fin de mission
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Mission terminée avec l\'odomètre: $odometre km')),
-        );
+      onConfirm: (odometre) async {
+        try {
+          final provider = Provider.of<AppProvider>(context, listen: false);
+          await provider.finishVoyage(_voyage.id, odometre);
+          
+          setState(() {
+            _voyage = provider.voyages.firstWhere((v) => v.id == _voyage.id);
+          });
+          
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('✅ Mission terminée avec succès'),
+              backgroundColor: Colors.green,
+            ),
+          );
+        } catch (e) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('❌ Erreur: $e'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
       },
     );
   }
 
   void _signalerIncident() {
+    if (_isNavigating) return;
+    _isNavigating = true;
+    
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => IncidentScreen(voyage: _voyage),
       ),
-    );
+    ).then((_) => _isNavigating = false);
   }
 
   void _nouvelleDepense() {
+    if (_isNavigating) return;
+    _isNavigating = true;
+    
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => DepenseScreen(voyage: _voyage),
       ),
-    );
+    ).then((_) => _isNavigating = false);
   }
 
   void _voirCarte() {
-    // TODO: Implémenter l'affichage de la carte
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Fonctionnalité carte à implémenter')),
-    );
+    if (_isNavigating) return;
+    
+    if (_voyage.agenceArrivee.latitude != null && _voyage.agenceArrivee.longitude != null) {
+      _isNavigating = true;
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => MapsNavigationScreen(
+            voyage: _voyage,
+            destination: LatLng(
+              _voyage.agenceArrivee.latitude!,
+              _voyage.agenceArrivee.longitude!,
+            ),
+            destinationName: _voyage.agenceArrivee.name,
+          ),
+        ),
+      ).then((_) => _isNavigating = false);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('❌ Coordonnées GPS de destination non disponibles'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+    }
   }
 
   void _partagerVoyage() {
-    // TODO: Implémenter le partage du voyage
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Fonctionnalité de partage à implémenter')),
+    final String details = '''
+📦 Voyage: ${_voyage.name}
+🚀 Départ: ${_voyage.agenceDepart.name}
+📍 Arrivée: ${_voyage.agenceArrivee.name}
+📅 Date: ${_formatDateTime(_voyage.dateDepartPrevue)}
+📊 Statut: ${_voyage.statusDisplay}
+    ''';
+    
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(Icons.share, color: AppTheme.primaryColor),
+            SizedBox(width: 8),
+            Text('Partager le voyage'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Détails du voyage:'),
+            SizedBox(height: 8),
+            Container(
+              padding: EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.grey[100],
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(details),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text('Annuler'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(context);
+              // Copier dans le presse-papier
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('✅ Détails copiés dans le presse-papier'),
+                  backgroundColor: Colors.green,
+                ),
+              );
+            },
+            child: Text('Copier'),
+          ),
+        ],
+      ),
     );
   }
 

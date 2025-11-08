@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../models/voyage.dart';
 import '../models/incident.dart';
+import '../providers/app_provider.dart';
 import '../utils/app_theme.dart';
 
 class IncidentScreen extends StatefulWidget {
@@ -25,7 +27,6 @@ class _IncidentScreenState extends State<IncidentScreen> {
   final _lieuController = TextEditingController();
   final _observationsController = TextEditingController();
   DateTime _selectedDate = DateTime.now();
-  bool _isLinkingToVoyage = true; // Par défaut, lier au voyage si disponible
   bool _isLoading = false;
   String? _photoPath;
   String? _videoPath;
@@ -606,32 +607,26 @@ class _IncidentScreenState extends State<IncidentScreen> {
     });
 
     try {
-      // TODO: Implémenter la logique de sauvegarde
-      await Future.delayed(Duration(seconds: 2)); // Simulation
+      final provider = Provider.of<AppProvider>(context, listen: false);
       
-      // Créer l'objet incident
-      final incident = Incident(
-        id: DateTime.now().millisecondsSinceEpoch,
-        voyageId: widget.voyage?.id, // Utiliser l'ID du voyage si disponible
-        vehicleId: widget.vehicleId, // ID du véhicule
-        typeIncident: _selectedType,
-        gravite: _selectedGravite,
-        dateIncident: _selectedDate,
-        latitude: 0.0, // TODO: Récupérer la position GPS actuelle
-        longitude: 0.0, // TODO: Récupérer la position GPS actuelle
-        description: _descriptionController.text,
-        status: 'en_attente',
-        createdAt: DateTime.now(),
-        updatedAt: DateTime.now(),
-        lieuIncident: _lieuController.text,
-        observations: _observationsController.text.isNotEmpty 
+      // Préparer les données de l'incident
+      final incidentData = {
+        'voyage_id': widget.voyage?.id,
+        'vehicle_id': widget.vehicleId,
+        'type_incident': _selectedType.toString().split('.').last,
+        'gravite': _selectedGravite.toString().split('.').last,
+        'date_incident': _selectedDate.toIso8601String(),
+        'description': _descriptionController.text,
+        'lieu_incident': _lieuController.text,
+        'observations': _observationsController.text.isNotEmpty 
             ? _observationsController.text 
             : null,
-        photoPath: _photoPath,
-        videoPath: _videoPath,
-      );
+        'photo_path': _photoPath,
+        'video_path': _videoPath,
+      };
 
-      // TODO: Sauvegarder dans la base locale et synchroniser avec Odoo
+      // Sauvegarder l'incident
+      await provider.createIncident(incidentData);
       
       setState(() {
         _isLoading = false;

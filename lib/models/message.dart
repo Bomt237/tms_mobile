@@ -50,8 +50,6 @@ class Message {
         return 'Détresse';
       case TypeMessage.notification:
         return 'Notification';
-      default:
-        return 'Inconnu';
     }
   }
 

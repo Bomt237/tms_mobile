@@ -14,7 +14,7 @@ class _PlanningScreenState extends State<PlanningScreen> with TickerProviderStat
   late TabController _tabController;
   StatusPlanning? _selectedStatus;
   PrioritePlanning? _selectedPriority;
-  String _selectedPeriod = 'all';
+  bool _isNavigating = false; // Protection contre navigation multiple
 
   @override
   void initState() {
@@ -268,7 +268,7 @@ class _PlanningScreenState extends State<PlanningScreen> with TickerProviderStat
                     SizedBox(width: 8),
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: () => _accessVoyage(planning),
+                        onPressed: () => _navigateToVoyageDetail(planning),
                         icon: Icon(Icons.route),
                         label: Text('Voyage'),
                         style: OutlinedButton.styleFrom(
@@ -459,25 +459,37 @@ class _PlanningScreenState extends State<PlanningScreen> with TickerProviderStat
     }
   }
 
-  void _accessVoyage(Planning planning) {
-    if (planning.voyageId != null) {
+  void _navigateToVoyageDetail(Planning planning) {
+    if (_isNavigating) return;
+    _isNavigating = true;
+    
+    try {
       final provider = Provider.of<AppProvider>(context, listen: false);
       final voyage = provider.voyages.firstWhere(
         (v) => v.id == planning.voyageId,
         orElse: () => throw Exception('Voyage non trouvé'),
       );
       
-      Navigator.pushNamed(context, '/voyage_detail', arguments: voyage);
+      Navigator.pushNamed(context, '/voyage_detail', arguments: voyage)
+          .then((_) => _isNavigating = false);
+    } catch (e) {
+      _isNavigating = false;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Erreur: $e')),
+      );
     }
   }
 
   void _openPlanningDetail(Planning planning) {
+    if (_isNavigating) return;
+    _isNavigating = true;
+    
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => PlanningDetailScreen(planning: planning),
       ),
-    );
+    ).then((_) => _isNavigating = false);
   }
 
   void _signalConflict() {

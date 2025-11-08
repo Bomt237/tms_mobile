@@ -21,6 +21,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _saveCredentials = false;
   bool _isLoading = false;
   bool _showAdvanced = false;
+  bool _isNavigating = false;
 
   @override
   void initState() {
@@ -467,6 +468,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
       if (success) {
         // Naviguer vers l'écran principal
+        if (_isNavigating) return;
+        _isNavigating = true;
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(builder: (context) => HomeScreen()),

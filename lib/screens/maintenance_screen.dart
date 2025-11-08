@@ -11,6 +11,7 @@ class MaintenanceScreen extends StatefulWidget {
 
 class _MaintenanceScreenState extends State<MaintenanceScreen> with TickerProviderStateMixin {
   late TabController _tabController;
+  bool _isNavigating = false;
 
   @override
   void initState() {
@@ -312,7 +313,11 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> with TickerProvid
         title: 'Documents à Vérifier',
         message: '${vehicle.documentsExpires.length} document(s) expiré(s)',
         severity: AlertSeverity.medium,
-        action: () => Navigator.pushNamed(context, '/documents_alerts'),
+        action: () {
+          if (_isNavigating) return;
+          _isNavigating = true;
+          Navigator.pushNamed(context, '/documents_alerts').then((_) => _isNavigating = false);
+        },
       ));
     }
 
@@ -771,7 +776,6 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> with TickerProvid
 
   // Actions
   void _loadMaintenanceData() async {
-    final provider = Provider.of<AppProvider>(context, listen: false);
     // TODO: Charger les données de maintenance depuis Odoo
     print('🔄 Chargement des données de maintenance...');
   }
@@ -947,10 +951,10 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> with TickerProvid
     try {
       // TODO: Envoyer le signalement via OdooService
       bool success = await provider.reportMaintenanceIssue(
-         currentVoyage!.vehicle.id,
-         description,
-         type,
-         int.tryParse(currentVoyage.vehicle.odometer.toString()) ??00,
+        currentVoyage!.vehicle.id,
+        description,
+        type,
+        (currentVoyage.vehicle.odometer ?? 0).toInt(),
       );
 
       if (success==true) {

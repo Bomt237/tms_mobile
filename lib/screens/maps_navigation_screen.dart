@@ -3,9 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:provider/provider.dart';
 import '../models/voyage.dart';
-import '../providers/app_provider.dart';
 import '../services/location_service.dart';
 import '../utils/app_theme.dart';
 

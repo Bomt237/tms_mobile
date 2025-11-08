@@ -6,6 +6,12 @@ part 'incident.g.dart';
 @JsonSerializable()
 class Incident {
   final int id;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  final String? localUuid;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  final int? serverId;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  final DateTime? writeDate;
   final int? voyageId; // Optionnel - peut être lié à un voyage
   final int? vehicleId; // Optionnel - peut être lié directement au véhicule
   final TypesIncident typeIncident;
@@ -25,9 +31,14 @@ class Incident {
   final bool synchronise;
   final String? photoPath;
   final String? videoPath;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  final bool active;
 
   Incident({
     required this.id,
+    this.localUuid,
+    this.serverId,
+    this.writeDate,
     this.voyageId, // Optionnel
     this.vehicleId, // Optionnel
     required this.typeIncident,
@@ -47,6 +58,7 @@ class Incident {
     this.synchronise = false,
     this.photoPath,
     this.videoPath,
+    this.active = true,
   }) : assert(
          voyageId != null || vehicleId != null,
          'Un incident doit être lié soit à un voyage soit à un véhicule',
@@ -80,8 +92,6 @@ class Incident {
         return 'Problème Véhicule';
       case TypesIncident.autre:
         return 'Autre';
-      default:
-        return 'Inconnu';
     }
   }
 
@@ -93,8 +103,6 @@ class Incident {
         return 'Moyenne';
       case GraviteIncident.elevee:
         return 'Élevée';
-      default:
-        return 'Inconnue';
     }
   }
 
@@ -106,8 +114,6 @@ class Incident {
         return Colors.orange;
       case GraviteIncident.elevee:
         return Colors.red;
-      default:
-        return Colors.grey;
     }
   }
 
@@ -129,6 +135,9 @@ class Incident {
   // Méthodes de mise à jour
   Incident copyWith({
     int? id,
+    String? localUuid,
+    int? serverId,
+    DateTime? writeDate,
     int? voyageId,
     int? vehicleId,
     TypesIncident? typeIncident,
@@ -148,9 +157,13 @@ class Incident {
     bool? synchronise,
     String? photoPath,
     String? videoPath,
+    bool? active,
   }) {
     return Incident(
       id: id ?? this.id,
+      localUuid: localUuid ?? this.localUuid,
+      serverId: serverId ?? this.serverId,
+      writeDate: writeDate ?? this.writeDate,
       voyageId: voyageId ?? this.voyageId,
       vehicleId: vehicleId ?? this.vehicleId,
       typeIncident: typeIncident ?? this.typeIncident,
@@ -170,6 +183,7 @@ class Incident {
       synchronise: synchronise ?? this.synchronise,
       photoPath: photoPath ?? this.photoPath,
       videoPath: videoPath ?? this.videoPath,
+      active: active ?? this.active,
     );
   }
 }
