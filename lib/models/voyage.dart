@@ -19,17 +19,55 @@ class Voyage {
   final DateTime? writeDate;
   @JsonKey(includeFromJson: false, includeToJson: false)
   final DateTime? createDate;
+  @JsonKey(name: 'date_depart_prevue', required: true)
   final DateTime dateDepartPrevue;
+  @JsonKey(name: 'date_arrivee_prevue', required: true)
   final DateTime dateArriveePrevue;
+  @JsonKey(defaultValue: null)
   final DateTime? dateDepartReelle;
+  @JsonKey(defaultValue: null)
   final DateTime? dateArriveeReelle;
+  @JsonKey(defaultValue: 0)
   final int? compteurDepart;
+  @JsonKey(defaultValue: 0)
   final int? compteurRetour;
+  @JsonKey(name: 'vehicle_id')
   final Vehicle vehicle;
+  @JsonKey(name: 'chauffeur_id')
   final Chauffeur chauffeur;
+  @JsonKey(name: 'cargaison_id')
   final Cargaison cargaison;
+  @JsonKey(name: 'agence_depart_ids', fromJson: _parseAgenceFromJson)
   final Agence agenceDepart;
+  @JsonKey(name: 'agence_arrivee_ids', fromJson: _parseAgenceFromJson)
   final Agence agenceArrivee;
+
+  static Agence _parseAgenceFromJson(dynamic json) {
+    if (json == null || json == '') {
+      return Agence(id: 0, name: 'Non défini', adresse: '');
+    }
+    if (json is List) {
+      return Agence(
+        id: json[0] as int,
+        name: json.length > 1 ? json[1] as String : 'Sans nom',
+        adresse: '',
+      );
+    }
+    if (json is String && json.contains(',')) {
+      final ids = json.split(',');
+      return Agence(
+        id: int.parse(ids[0]),
+        name: 'Agence ${ids[0]}',
+        adresse: '',
+      );
+    }
+    if (json is int || (json is String && int.tryParse(json) != null)) {
+      final id = json is int ? json : int.parse(json);
+      return Agence(id: id, name: 'Agence $id', adresse: '');
+    }
+    throw FormatException('Format d\'agence invalide: $json');
+  }
+
   final String? instructionsParticulieres;
   final List<Chargement> chargements;
   final List<Dechargement> dechargements;
@@ -94,7 +132,214 @@ class Voyage {
     this.longitudeArrivee,
   });
 
-  factory Voyage.fromJson(Map<String, dynamic> json) => _$VoyageFromJson(json);
+  factory Voyage.fromJson(Map<String, dynamic> json) {
+    try {
+      print('🔄 Début du parsing Voyage: ${json['id']}');
+      var cleanedJson = Map<String, dynamic>.from(json);
+
+      // Vérification des champs requis
+      if (!cleanedJson.containsKey('id'))
+        throw FormatException('Champ id manquant');
+      if (!cleanedJson.containsKey('name'))
+        throw FormatException('Champ name manquant');
+      if (!cleanedJson.containsKey('status'))
+        throw FormatException('Champ status manquant');
+
+      try {
+        // Parsing et nettoyage des dates
+        print('  📅 Parsing des dates...');
+        if (cleanedJson['date_depart_prevue'] == null)
+          throw FormatException('date_depart_prevue est requis');
+        if (cleanedJson['date_arrivee_prevue'] == null)
+          throw FormatException('date_arrivee_prevue est requis');
+
+        // Gérer les valeurs false pour les dates réelles
+        if (cleanedJson['date_depart_reelle'] == false)
+          cleanedJson['date_depart_reelle'] = null;
+        if (cleanedJson['date_arrivee_reelle'] == false)
+          cleanedJson['date_arrivee_reelle'] = null;
+      } catch (e) {
+        print('❌ Erreur lors du parsing des dates: $e');
+        rethrow;
+      }
+
+      try {
+        // Parsing et nettoyage des relations
+        print('  🔗 Parsing des relations...');
+        if (cleanedJson['vehicle_id'] == null)
+          throw FormatException('vehicle_id est requis');
+        if (cleanedJson['chauffeur_id'] == null)
+          throw FormatException('chauffeur_id est requis');
+        if (cleanedJson['cargaison_id'] == null)
+          throw FormatException('cargaison_id est requis');
+
+        // S'assurer que les champs requis ont des valeurs par défaut
+        cleanedJson['create_date'] ??= DateTime.now().toIso8601String();
+        cleanedJson['write_date'] ??= DateTime.now().toIso8601String();
+        cleanedJson['instructions_particulieres'] ??= '';
+        cleanedJson['chargements'] ??= [];
+        cleanedJson['dechargements'] ??= [];
+        cleanedJson['messages'] ??= [];
+        cleanedJson['positionsGps'] ??= [];
+        cleanedJson['isEnRetour'] ??= false;
+        cleanedJson['livraisonConfirmee'] ??= false;
+        cleanedJson['notificationEnvoyee'] ??= false;
+
+        // Convertir les compteurs en entiers
+        if (cleanedJson['compteur_depart'] is double) {
+          cleanedJson['compteur_depart'] = cleanedJson['compteur_depart']
+              .toInt();
+        }
+        if (cleanedJson['compteur_retour'] is double) {
+          cleanedJson['compteur_retour'] = cleanedJson['compteur_retour']
+              .toInt();
+        }
+
+        // Normaliser aussi les clés en camelCase attendues par certains parseurs
+        // (compatibilité avec d'anciennes versions générées)
+        cleanedJson['dateDepartPrevue'] =
+            cleanedJson['date_depart_prevue'] ?? cleanedJson['dateDepartPrevue'];
+        cleanedJson['dateArriveePrevue'] = cleanedJson['date_arrivee_prevue'] ??
+            cleanedJson['dateArriveePrevue'];
+        cleanedJson['dateDepartReelle'] =
+            cleanedJson['date_depart_reelle'] == false
+                ? null
+                : (cleanedJson['date_depart_reelle'] ??
+                    cleanedJson['dateDepartReelle']);
+        cleanedJson['dateArriveeReelle'] =
+            cleanedJson['date_arrivee_reelle'] == false
+                ? null
+                : (cleanedJson['date_arrivee_reelle'] ??
+                    cleanedJson['dateArriveeReelle']);
+        cleanedJson['compteurDepart'] =
+            cleanedJson['compteur_depart'] ?? cleanedJson['compteurDepart'];
+        cleanedJson['compteurRetour'] =
+            cleanedJson['compteur_retour'] ?? cleanedJson['compteurRetour'];
+        cleanedJson['createdAt'] =
+            cleanedJson['create_date'] ?? cleanedJson['createdAt'];
+        cleanedJson['updatedAt'] =
+            cleanedJson['write_date'] ?? cleanedJson['updatedAt'];
+        cleanedJson['instructionsParticulieres'] =
+            cleanedJson['instructions_particulieres'] ??
+                cleanedJson['instructionsParticulieres'] ??
+                '';
+
+        print('JSON nettoyé: $cleanedJson');
+      } catch (e) {
+        print('❌ Erreur lors du parsing des relations: $e');
+        rethrow;
+      }
+
+      try {
+        final voyage = _$VoyageFromJson(cleanedJson);
+        print('✅ Parsing Voyage réussi');
+        return voyage;
+      } catch (e) {
+        // Fallback de compat: construire l'objet manuellement si les clés "required" ne correspondent pas
+        final String err = e.toString();
+        final bool isMissingRequired =
+            err.contains('MissingRequiredKeysException') ||
+            err.contains('Required keys are missing');
+        if (!isMissingRequired) rethrow;
+
+        DateTime _parseDate(dynamic v) {
+          if (v == null || v == false) return DateTime.now();
+          final s = v.toString();
+          DateTime? dt = DateTime.tryParse(s);
+          if (dt != null) return dt;
+          if (s.contains(' ')) {
+            dt = DateTime.tryParse(s.replaceFirst(' ', 'T'));
+            if (dt != null) return dt;
+          }
+          return DateTime.now();
+        }
+
+        int? _asInt(dynamic v) {
+          if (v == null) return null;
+          if (v is int) return v;
+          if (v is double) return v.toInt();
+          return int.tryParse(v.toString());
+        }
+
+        final vehicle = Vehicle(
+          id: _asInt(cleanedJson['vehicle_id']) ?? 0,
+          name: (cleanedJson['vehicle_name'] ?? '').toString(),
+          licensePlate: '',
+          documents: const [],
+          createdAt: _parseDate(cleanedJson['create_date']),
+          updatedAt: _parseDate(cleanedJson['write_date']),
+        );
+        final chauffeur = Chauffeur(
+          id: _asInt(cleanedJson['chauffeur_id']) ?? 0,
+          name: (cleanedJson['chauffeur_name'] ?? '').toString(),
+          documents: const [],
+        );
+        final cargaison = Cargaison(
+          id: _asInt(cleanedJson['cargaison_id']) ?? 0,
+          name: (cleanedJson['cargaison_name'] ?? '').toString(),
+          description:
+              (cleanedJson['cargaison_name'] ?? '').toString(),
+          poidsTotal: 0.0,
+          volumeTotal: 0.0,
+          produits: const [],
+        );
+
+        final voyage = Voyage(
+          id: _asInt(cleanedJson['id']) ?? 0,
+          name: (cleanedJson['name'] ?? '').toString(),
+          status: (cleanedJson['status'] ?? '').toString(),
+          dateDepartPrevue:
+              _parseDate(cleanedJson['date_depart_prevue'] ?? cleanedJson['dateDepartPrevue']),
+          dateArriveePrevue:
+              _parseDate(cleanedJson['date_arrivee_prevue'] ?? cleanedJson['dateArriveePrevue']),
+          dateDepartReelle: cleanedJson['date_depart_reelle'] == false
+              ? null
+              : (cleanedJson['date_depart_reelle'] != null
+                  ? _parseDate(cleanedJson['date_depart_reelle'])
+                  : null),
+          dateArriveeReelle: cleanedJson['date_arrivee_reelle'] == false
+              ? null
+              : (cleanedJson['date_arrivee_reelle'] != null
+                  ? _parseDate(cleanedJson['date_arrivee_reelle'])
+                  : null),
+          compteurDepart: _asInt(cleanedJson['compteur_depart']) ?? 0,
+          compteurRetour: _asInt(cleanedJson['compteur_retour']) ?? 0,
+          vehicle: vehicle,
+          chauffeur: chauffeur,
+          cargaison: cargaison,
+          agenceDepart: Voyage._parseAgenceFromJson(
+            cleanedJson['agence_depart_ids'],
+          ),
+          agenceArrivee: Voyage._parseAgenceFromJson(
+            cleanedJson['agence_arrivee_ids'],
+          ),
+          instructionsParticulieres:
+              (cleanedJson['instructions_particulieres'] ?? '').toString(),
+          chargements: const [],
+          dechargements: const [],
+          createdAt: _parseDate(cleanedJson['create_date']),
+          updatedAt: _parseDate(cleanedJson['write_date']),
+          isEnRetour:
+              (cleanedJson['isEnRetour'] as bool?) ?? false,
+          livraisonConfirmee:
+              (cleanedJson['livraisonConfirmee'] as bool?) ?? false,
+          positionsGps: const [],
+          messages: const [],
+          notificationEnvoyee:
+              (cleanedJson['notificationEnvoyee'] as bool?) ?? false,
+        );
+        print('✅ Parsing Voyage réussi via fallback');
+        return voyage;
+      }
+    } catch (e, stackTrace) {
+      print('❌ Erreur lors du parsing du Voyage:');
+      print('  JSON: $json');
+      print('  Erreur: $e');
+      print('  StackTrace: $stackTrace');
+      rethrow;
+    }
+  }
+
   Map<String, dynamic> toJson() => _$VoyageToJson(this);
 
   VoyagesCompanion toCompanion() {
@@ -213,8 +458,8 @@ class Voyage {
     List<Dechargement>? dechargements,
     DateTime? createdAt,
     DateTime? updatedAt,
-  bool? active,
-  String? notes,
+    bool? active,
+    String? notes,
     bool? isEnRetour,
     String? codeConfirmation,
     bool? livraisonConfirmee,
@@ -248,13 +493,14 @@ class Voyage {
       cargaison: cargaison ?? this.cargaison,
       agenceDepart: agenceDepart ?? this.agenceDepart,
       agenceArrivee: agenceArrivee ?? this.agenceArrivee,
-      instructionsParticulieres: instructionsParticulieres ?? this.instructionsParticulieres,
+      instructionsParticulieres:
+          instructionsParticulieres ?? this.instructionsParticulieres,
       chargements: chargements ?? this.chargements,
       dechargements: dechargements ?? this.dechargements,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
-  active: active ?? this.active,
-  notes: notes ?? this.notes,
+      active: active ?? this.active,
+      notes: notes ?? this.notes,
       isEnRetour: isEnRetour ?? this.isEnRetour,
       codeConfirmation: codeConfirmation ?? this.codeConfirmation,
       livraisonConfirmee: livraisonConfirmee ?? this.livraisonConfirmee,
@@ -274,9 +520,24 @@ class Voyage {
 
 @JsonSerializable()
 class Vehicle {
+  @JsonKey(fromJson: _idFromJson)
   final int id;
+  @JsonKey(defaultValue: '')
   final String name;
+  @JsonKey(defaultValue: '')
   final String licensePlate;
+
+  static int _idFromJson(dynamic json) {
+    if (json is List && json.isNotEmpty) {
+      return json[0] as int;
+    } else if (json is int) {
+      return json;
+    } else if (json is String) {
+      return int.parse(json);
+    }
+    throw FormatException('Invalid ID format: $json');
+  }
+
   final TypeVehicule typeVehicule;
   final TypeCarrosserie typeCarrosserie;
   final double? ptac; // Poids Total Autorisé en Charge
@@ -324,12 +585,14 @@ class Vehicle {
     required this.updatedAt,
   });
 
-  factory Vehicle.fromJson(Map<String, dynamic> json) => _$VehicleFromJson(json);
+  factory Vehicle.fromJson(Map<String, dynamic> json) =>
+      _$VehicleFromJson(json);
   Map<String, dynamic> toJson() => _$VehicleToJson(this);
 
   // Getters utilitaires
   bool get estDisponible => disponibilite == DisponibiliteVehicule.disponible;
-  bool get estEnMaintenance => disponibilite == DisponibiliteVehicule.maintenance;
+  bool get estEnMaintenance =>
+      disponibilite == DisponibiliteVehicule.maintenance;
   bool get estEnVoyage => disponibilite == DisponibiliteVehicule.enVoyage;
   bool get estHorsService => disponibilite == DisponibiliteVehicule.horsService;
 
@@ -392,7 +655,9 @@ class Vehicle {
   }
 
   List<Document> get documentsExpirantBientot {
-    return documents.where((doc) => doc.expireBientot && !doc.estExpire).toList();
+    return documents
+        .where((doc) => doc.expireBientot && !doc.estExpire)
+        .toList();
   }
 
   bool get hasDocumentsProblematiques {
@@ -460,8 +725,10 @@ class Vehicle {
       numeroMoteur: numeroMoteur ?? this.numeroMoteur,
       numeroChassis: numeroChassis ?? this.numeroChassis,
       dateDernierEntretien: dateDernierEntretien ?? this.dateDernierEntretien,
-      kilometrageProchainEntretien: kilometrageProchainEntretien ?? this.kilometrageProchainEntretien,
-      chauffeursAutorisesIds: chauffeursAutorisesIds ?? this.chauffeursAutorisesIds,
+      kilometrageProchainEntretien:
+          kilometrageProchainEntretien ?? this.kilometrageProchainEntretien,
+      chauffeursAutorisesIds:
+          chauffeursAutorisesIds ?? this.chauffeursAutorisesIds,
       documents: documents ?? this.documents,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -470,13 +737,7 @@ class Vehicle {
 }
 
 // Enums pour Vehicle
-enum TypeVehicule {
-  camion,
-  camionnette,
-  remorque,
-  tracteur,
-  voiture,
-}
+enum TypeVehicule { camion, camionnette, remorque, tracteur, voiture }
 
 enum TypeCarrosserie {
   plateau,
@@ -487,16 +748,13 @@ enum TypeCarrosserie {
   ampliroll,
 }
 
-enum DisponibiliteVehicule {
-  disponible,
-  enVoyage,
-  maintenance,
-  horsService,
-}
+enum DisponibiliteVehicule { disponible, enVoyage, maintenance, horsService }
 
 @JsonSerializable()
 class Chauffeur {
+  @JsonKey(fromJson: Vehicle._idFromJson)
   final int id;
+  @JsonKey(defaultValue: '')
   final String name;
   final String? email;
   final String? phone;
@@ -510,13 +768,16 @@ class Chauffeur {
     required this.documents,
   });
 
-  factory Chauffeur.fromJson(Map<String, dynamic> json) => _$ChauffeurFromJson(json);
+  factory Chauffeur.fromJson(Map<String, dynamic> json) =>
+      _$ChauffeurFromJson(json);
   Map<String, dynamic> toJson() => _$ChauffeurToJson(this);
 }
 
 @JsonSerializable()
 class Cargaison {
+  @JsonKey(fromJson: Vehicle._idFromJson)
   final int id;
+  @JsonKey(defaultValue: '')
   final String name;
   final String description;
   final double poidsTotal;
@@ -534,7 +795,8 @@ class Cargaison {
     this.instructionsSpeciales,
   });
 
-  factory Cargaison.fromJson(Map<String, dynamic> json) => _$CargaisonFromJson(json);
+  factory Cargaison.fromJson(Map<String, dynamic> json) =>
+      _$CargaisonFromJson(json);
   Map<String, dynamic> toJson() => _$CargaisonToJson(this);
 }
 
@@ -560,7 +822,8 @@ class ProduitCargaison {
     this.instructions,
   });
 
-  factory ProduitCargaison.fromJson(Map<String, dynamic> json) => _$ProduitCargaisonFromJson(json);
+  factory ProduitCargaison.fromJson(Map<String, dynamic> json) =>
+      _$ProduitCargaisonFromJson(json);
   Map<String, dynamic> toJson() => _$ProduitCargaisonToJson(this);
 
   double get quantiteRestante => quantitePrevue - quantiteDechargee;
@@ -616,7 +879,8 @@ class Chargement {
     this.observations,
   });
 
-  factory Chargement.fromJson(Map<String, dynamic> json) => _$ChargementFromJson(json);
+  factory Chargement.fromJson(Map<String, dynamic> json) =>
+      _$ChargementFromJson(json);
   Map<String, dynamic> toJson() => _$ChargementToJson(this);
 
   bool get estEnCours => status == 'en_cours';
@@ -662,7 +926,8 @@ class ProduitChargement {
     this.observations,
   });
 
-  factory ProduitChargement.fromJson(Map<String, dynamic> json) => _$ProduitChargementFromJson(json);
+  factory ProduitChargement.fromJson(Map<String, dynamic> json) =>
+      _$ProduitChargementFromJson(json);
   Map<String, dynamic> toJson() => _$ProduitChargementToJson(this);
 
   // Méthode copyWith pour ProduitChargement
@@ -709,7 +974,8 @@ class Dechargement {
     this.photoSignature,
   });
 
-  factory Dechargement.fromJson(Map<String, dynamic> json) => _$DechargementFromJson(json);
+  factory Dechargement.fromJson(Map<String, dynamic> json) =>
+      _$DechargementFromJson(json);
   Map<String, dynamic> toJson() => _$DechargementToJson(this);
 
   bool get estEnCours => status == 'en_cours';
@@ -736,7 +1002,8 @@ class ProduitDechargement {
     this.observations,
   });
 
-  factory ProduitDechargement.fromJson(Map<String, dynamic> json) => _$ProduitDechargementFromJson(json);
+  factory ProduitDechargement.fromJson(Map<String, dynamic> json) =>
+      _$ProduitDechargementFromJson(json);
   Map<String, dynamic> toJson() => _$ProduitDechargementToJson(this);
 }
 
@@ -758,7 +1025,8 @@ class Document {
     this.url,
   });
 
-  factory Document.fromJson(Map<String, dynamic> json) => _$DocumentFromJson(json);
+  factory Document.fromJson(Map<String, dynamic> json) =>
+      _$DocumentFromJson(json);
   Map<String, dynamic> toJson() => _$DocumentToJson(this);
 
   bool get estExpire => DateTime.now().isAfter(dateExpiration);
