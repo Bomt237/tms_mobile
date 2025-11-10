@@ -236,86 +236,143 @@ class SyncService {
     }
   }
 
-  /// Téléchargement complet des données
+  /// Téléchargement complet des données (séquentiel avec notification par modèle)
   Future<Map<String,String>> _downloadAllData() async {
     final results = <String,String>{};
-  debugPrint('📥 Téléchargement complet depuis Odoo...');
+    debugPrint('📥 Téléchargement complet depuis Odoo (séquentiel)...');
     
-    // 1. Télécharger les voyages et véhicules
+    // 1. Voyages
+    _notifySync(SyncEventType.progress, '📦 Téléchargement des voyages...');
     final voyageResult = await _downloadVoyagesAndVehicles();
     results['voyages'] = voyageResult['voyages'] ?? 'failed';
+    final voyageIds = voyageResult['voyageIds'] as List<int>? ?? [];
+    _notifySync(SyncEventType.progress, '✅ Voyages téléchargés: ${voyageIds.length}');
+
+    // 2. Véhicules
+    _notifySync(SyncEventType.progress, '🚗 Téléchargement des véhicules...');
     results['vehicles'] = voyageResult['vehicles'] ?? 'failed';
+    final vehicleIds = voyageResult['vehicleIds'] as List<int>? ?? [];
+    _notifySync(SyncEventType.progress, '✅ Véhicules téléchargés: ${vehicleIds.length}');
 
-    final voyageIds = voyageResult['voyageIds'] as List<int>?;
-    final vehicleIds = voyageResult['vehicleIds'] as List<int>?;
+    // 3. Réservations (plannings)
+    _notifySync(SyncEventType.progress, '📋 Téléchargement des réservations...');
+    results['reservations'] = await _downloadReservations();
+    _notifySync(SyncEventType.progress, '✅ Réservations téléchargées');
 
-    // 2. Télécharger les données dépendantes
-    if (voyageIds != null && voyageIds.isNotEmpty) {
-      results['reservations'] = await _downloadReservations();
+    // 4. Chargements
+    if (voyageIds.isNotEmpty) {
+      _notifySync(SyncEventType.progress, '📦 Téléchargement des chargements...');
       results['chargements'] = await _downloadChargements(voyageIds);
-      results['dechargements'] = await _downloadDechargements(voyageIds);
-    }
-    if (voyageIds != null || vehicleIds != null) {
-      results['documents'] = await _downloadDocuments(voyageIds: voyageIds, vehicleIds: vehicleIds);
+      _notifySync(SyncEventType.progress, '✅ Chargements téléchargés');
+    } else {
+      results['chargements'] = 'skipped';
     }
 
-    results['plannings'] = await _downloadPlannings();
+    // 5. Déchargements
+    if (voyageIds.isNotEmpty) {
+      _notifySync(SyncEventType.progress, '📤 Téléchargement des déchargements...');
+      results['dechargements'] = await _downloadDechargements(voyageIds);
+      _notifySync(SyncEventType.progress, '✅ Déchargements téléchargés');
+    } else {
+      results['dechargements'] = 'skipped';
+    }
+
+    // 6. Documents
+    if (voyageIds.isNotEmpty || vehicleIds.isNotEmpty) {
+      _notifySync(SyncEventType.progress, '📄 Téléchargement des documents...');
+      results['documents'] = await _downloadDocuments(voyageIds: voyageIds, vehicleIds: vehicleIds);
+      _notifySync(SyncEventType.progress, '✅ Documents téléchargés');
+    } else {
+      results['documents'] = 'skipped';
+    }
+
+    // 7. Incidents
+    _notifySync(SyncEventType.progress, '⚠️ Téléchargement des incidents...');
+    results['incidents'] = await _downloadIncidents();
+    _notifySync(SyncEventType.progress, '✅ Incidents téléchargés');
+
+    // 8. Dépenses
+    _notifySync(SyncEventType.progress, '💰 Téléchargement des dépenses...');
+    results['depenses'] = await _downloadDepenses();
+    _notifySync(SyncEventType.progress, '✅ Dépenses téléchargées');
+
     return results;
   }
 
-  /// Téléchargement incrémental
+  /// Téléchargement incrémental (séquentiel avec notification par modèle)
   Future<Map<String,String>> _downloadUpdatedData() async {
     final results = <String,String>{};
     try {
       // 1) Voyages (incrémental) + véhicules associés
+      _notifySync(SyncEventType.progress, '📦 Synchronisation des voyages...');
       final sinceVoyage = await _database.getMaxVoyageWriteDate();
       final vv = await _downloadVoyagesAndVehicles(since: sinceVoyage);
       results['voyages'] = vv['voyages'] ?? 'failed';
       results['vehicles'] = vv['vehicles'] ?? 'failed';
+      final voyageIds = vv['voyageIds'] as List<int>? ?? [];
+      final vehicleIds = vv['vehicleIds'] as List<int>? ?? [];
+      _notifySync(SyncEventType.progress, '✅ Voyages mis à jour: ${voyageIds.length}');
 
-      final voyageIds = vv['voyageIds'] as List<int>?;
       // 2) Réservations incrémentales
+      _notifySync(SyncEventType.progress, '📋 Synchronisation des réservations...');
       final sinceRes = await _database.getMaxReservationWriteDate();
       final reservations = await _odooService.getReservations(since: sinceRes);
       for (final reservation in reservations) {
         await _database.upsertReservationByServerId(reservation.toCompanion());
       }
       results['reservations'] = 'ok';
+      _notifySync(SyncEventType.progress, '✅ Réservations mises à jour: ${reservations.length}');
 
-      // 3) Chargements / Déchargements incrémentaux pour les voyages mis à jour
-      if (voyageIds != null && voyageIds.isNotEmpty) {
+      // 3) Chargements incrémentaux
+      if (voyageIds.isNotEmpty) {
+        _notifySync(SyncEventType.progress, '📦 Synchronisation des chargements...');
         final sinceCh = await _database.getMaxChargementWriteDate();
         final chargements = await _odooService.getChargements(voyageIds, since: sinceCh);
         for (final c in chargements) {
           await _database.upsertChargementByServerId(c.toCompanion());
         }
         results['chargements'] = 'ok';
+        _notifySync(SyncEventType.progress, '✅ Chargements mis à jour: ${chargements.length}');
+      } else {
+        results['chargements'] = 'skipped';
+      }
 
+      // 4) Déchargements incrémentaux
+      if (voyageIds.isNotEmpty) {
+        _notifySync(SyncEventType.progress, '📤 Synchronisation des déchargements...');
         final sinceDh = await _database.getMaxDechargementWriteDate();
         final dechargements = await _odooService.getDechargements(voyageIds, since: sinceDh);
         for (final d in dechargements) {
           await _database.upsertDechargementByServerId(d.toCompanion());
         }
         results['dechargements'] = 'ok';
+        _notifySync(SyncEventType.progress, '✅ Déchargements mis à jour: ${dechargements.length}');
       } else {
-        results['chargements'] = 'skipped';
         results['dechargements'] = 'skipped';
       }
 
-      // 4) Documents: pas de write_date fiable, mais on peut récupérer
-      // les documents associés aux voyages/véhicules mis à jour
-      final vehicleIds = vv['vehicleIds'] as List<int>?;
-      if ((voyageIds != null && voyageIds.isNotEmpty) || (vehicleIds != null && vehicleIds.isNotEmpty)) {
+      // 5) Documents
+      if (voyageIds.isNotEmpty || vehicleIds.isNotEmpty) {
+        _notifySync(SyncEventType.progress, '📄 Synchronisation des documents...');
         results['documents'] = await _downloadDocuments(
           voyageIds: voyageIds,
           vehicleIds: vehicleIds,
         );
+        _notifySync(SyncEventType.progress, '✅ Documents mis à jour');
       } else {
         results['documents'] = 'skipped';
       }
 
-      // 5) Plannings (placeholder)
-      results['plannings'] = await _downloadPlannings();
+      // 6) Incidents
+      _notifySync(SyncEventType.progress, '⚠️ Synchronisation des incidents...');
+      results['incidents'] = await _downloadIncidents();
+      _notifySync(SyncEventType.progress, '✅ Incidents mis à jour');
+
+      // 7) Dépenses
+      _notifySync(SyncEventType.progress, '💰 Synchronisation des dépenses...');
+      results['depenses'] = await _downloadDepenses();
+      _notifySync(SyncEventType.progress, '✅ Dépenses mises à jour');
+
     } catch (e, stack) {
       debugPrint('❌ Erreur téléchargement incrémental: $e');
       debugPrint(stack.toString());
@@ -434,7 +491,6 @@ class SyncService {
     }
   }
 
-  /// Téléchargement des documents
   Future<String> _downloadDocuments({List<int>? voyageIds, List<int>? vehicleIds}) async {
     try {
       final documents = await _odooService.getDocuments(voyageIds: voyageIds, vehicleIds: vehicleIds);
@@ -451,13 +507,35 @@ class SyncService {
     }
   }
 
-  Future<String> _downloadPlannings() async {
+  /// Téléchargement des incidents
+  Future<String> _downloadIncidents() async {
     try {
-      // Placeholder: real implementation fetch from Odoo
-      debugPrint('✅ Plannings téléchargés');
+      final incidents = await _odooService.getIncidents();
+      debugPrint('✅ ${incidents.length} incidents récupérés');
+      for (final incident in incidents) {
+        final companion = incident.toCompanion();
+        await _database.upsertIncidentByServerId(companion);
+      }
       return 'ok';
     } catch (e, stack) {
-      debugPrint('❌ Erreur lors du téléchargement des plannings: $e');
+      debugPrint('❌ Erreur lors du téléchargement des incidents: $e');
+      debugPrint(stack.toString());
+      return 'failed';
+    }
+  }
+
+  /// Téléchargement des dépenses
+  Future<String> _downloadDepenses() async {
+    try {
+      final depenses = await _odooService.getDepenses();
+      debugPrint('✅ ${depenses.length} dépenses récupérées');
+      for (final depense in depenses) {
+        final companion = depense.toCompanion();
+        await _database.upsertDepenseByServerId(companion);
+      }
+      return 'ok';
+    } catch (e, stack) {
+      debugPrint('❌ Erreur lors du téléchargement des dépenses: $e');
       debugPrint(stack.toString());
       return 'failed';
     }

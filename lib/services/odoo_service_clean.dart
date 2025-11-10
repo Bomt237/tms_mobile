@@ -1149,6 +1149,176 @@ class OdooService {
     }
   }
 
+  /// Récupérer les incidents depuis Odoo (sil.incident)
+  Future<List<Incident>> getIncidents({DateTime? since}) async {
+    if (!isAuthenticated) throw Exception('Non authentifié');
+
+    try {
+      final List<dynamic> domain = [];
+      if (since != null) {
+        domain.add(['write_date', '>=', _formatOdooDate(since)]);
+      }
+
+      final response = await http.post(
+        Uri.parse('$baseUrl/web/dataset/call_kw'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$_sessionId',
+        },
+        body: jsonEncode({
+          "jsonrpc": "2.0",
+          "method": "call",
+          "params": {
+            "model": "sil.incident",
+            "method": "search_read",
+            "args": [],
+            "kwargs": {
+              "domain": domain,
+              "fields": [
+                "id", "voyage_id", "vehicle_id", "chauffeur_id", "type_incident",
+                "gravite", "date_incident", "latitude", "longitude", "description",
+                "status", "write_date", "create_date",
+              ],
+              "order": "date_incident desc",
+            }
+          },
+          "id": 10
+        }),
+      ).timeout(const Duration(seconds: 20));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['result'] != null) {
+          final List<dynamic> records = data['result'];
+          return records.map((r) {
+            final voyageId = (r['voyage_id'] is List && (r['voyage_id'] as List).isNotEmpty)
+                ? (r['voyage_id'] as List)[0] as int?
+                : null;
+            final vehicleId = (r['vehicle_id'] is List && (r['vehicle_id'] as List).isNotEmpty)
+                ? (r['vehicle_id'] as List)[0] as int?
+                : null;
+            final dateIncidentStr = r['date_incident'];
+            final dateIncident = (dateIncidentStr != null && dateIncidentStr is String)
+                ? DateTime.tryParse(dateIncidentStr) ?? DateTime.now()
+                : DateTime.now();
+            final createDateStr = r['create_date'];
+            final createDate = (createDateStr != null && createDateStr is String)
+                ? DateTime.tryParse(createDateStr) ?? DateTime.now()
+                : DateTime.now();
+            final writeDateStr = r['write_date'];
+            final writeDate = (writeDateStr != null && writeDateStr is String)
+                ? DateTime.tryParse(writeDateStr) ?? DateTime.now()
+                : DateTime.now();
+
+            return Incident(
+              id: r['id'],
+              voyageId: voyageId,
+              vehicleId: vehicleId,
+              typeIncident: r['type_incident'] ?? 'autre',
+              gravite: r['gravite'] ?? 'faible',
+              dateIncident: dateIncident,
+              latitude: (r['latitude'] as num?)?.toDouble() ?? 0.0,
+              longitude: (r['longitude'] as num?)?.toDouble() ?? 0.0,
+              description: r['description'] ?? '',
+              status: r['status'] ?? 'en_attente',
+              createdAt: createDate,
+              updatedAt: writeDate,
+            );
+          }).toList();
+        }
+      }
+      return [];
+    } catch (e) {
+      print('❌ Erreur getIncidents: $e');
+      return [];
+    }
+  }
+
+  /// Récupérer les dépenses depuis Odoo (sil.depense)
+  Future<List<Depense>> getDepenses({DateTime? since}) async {
+    if (!isAuthenticated) throw Exception('Non authentifié');
+
+    try {
+      final List<dynamic> domain = [];
+      if (since != null) {
+        domain.add(['write_date', '>=', _formatOdooDate(since)]);
+      }
+
+      final response = await http.post(
+        Uri.parse('$baseUrl/web/dataset/call_kw'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$_sessionId',
+        },
+        body: jsonEncode({
+          "jsonrpc": "2.0",
+          "method": "call",
+          "params": {
+            "model": "sil.depense",
+            "method": "search_read",
+            "args": [],
+            "kwargs": {
+              "domain": domain,
+              "fields": [
+                "id", "voyage_id", "vehicle_id", "type_depense", "date_depense",
+                "montant_ht", "description", "status", "litre_carburant",
+                "odometre_carburant", "write_date", "create_date",
+              ],
+              "order": "date_depense desc",
+            }
+          },
+          "id": 11
+        }),
+      ).timeout(const Duration(seconds: 20));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['result'] != null) {
+          final List<dynamic> records = data['result'];
+          return records.map((r) {
+            final voyageId = (r['voyage_id'] is List && (r['voyage_id'] as List).isNotEmpty)
+                ? (r['voyage_id'] as List)[0] as int?
+                : null;
+            final vehicleId = (r['vehicle_id'] is List && (r['vehicle_id'] as List).isNotEmpty)
+                ? (r['vehicle_id'] as List)[0] as int?
+                : null;
+            final dateDepenseStr = r['date_depense'];
+            final dateDepense = (dateDepenseStr != null && dateDepenseStr is String)
+                ? DateTime.tryParse(dateDepenseStr) ?? DateTime.now()
+                : DateTime.now();
+            final createDateStr = r['create_date'];
+            final createDate = (createDateStr != null && createDateStr is String)
+                ? DateTime.tryParse(createDateStr) ?? DateTime.now()
+                : DateTime.now();
+            final writeDateStr = r['write_date'];
+            final writeDate = (writeDateStr != null && writeDateStr is String)
+                ? DateTime.tryParse(writeDateStr) ?? DateTime.now()
+                : DateTime.now();
+
+            return Depense(
+              id: r['id'],
+              voyageId: voyageId,
+              vehicleId: vehicleId,
+              typeDepense: r['type_depense'] ?? 'autre',
+              dateDepense: dateDepense,
+              montantHt: (r['montant_ht'] as num?)?.toDouble() ?? 0.0,
+              description: r['description'] ?? '',
+              litreCarburant: (r['litre_carburant'] as num?)?.toDouble(),
+              odometreCarburant: r['odometre_carburant'],
+              status: r['status'] ?? 'en_attente',
+              createdAt: createDate,
+              updatedAt: writeDate,
+            );
+          }).toList();
+        }
+      }
+      return [];
+    } catch (e) {
+      print('❌ Erreur getDepenses: $e');
+      return [];
+    }
+  }
+
   /// Récupérer les messages (mail.message) depuis Odoo.
   /// 
   /// Paramètres optionnels:

@@ -1,5 +1,7 @@
 import 'package:json_annotation/json_annotation.dart';
 import 'package:flutter/material.dart';
+import '../database/database.dart';
+import 'package:drift/drift.dart' hide JsonKey;
 
 part 'incident.g.dart';
 
@@ -66,6 +68,36 @@ class Incident {
 
   factory Incident.fromJson(Map<String, dynamic> json) => _$IncidentFromJson(json);
   Map<String, dynamic> toJson() => _$IncidentToJson(this);
+
+  IncidentsCompanion toCompanion() {
+    return IncidentsCompanion(
+      id: Value(id),
+      localUuid: Value(localUuid),
+      serverId: Value(serverId),
+      writeDate: Value(writeDate),
+      voyageId: Value(voyageId),
+      vehicleId: Value(vehicleId),
+      chauffeurId: const Value(null), // Not in model, but in DB
+      typeIncident: Value(typeIncident.name),
+      gravite: Value(gravite.name),
+      dateIncident: Value(dateIncident),
+      latitude: Value(latitude),
+      longitude: Value(longitude),
+      description: Value(description),
+      fichierPath: Value(fichierPath),
+      fichierUrl: Value(fichierUrl),
+      status: Value(status),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      lieuIncident: Value(lieuIncident),
+      observations: Value(observations),
+      notificationEnvoyee: Value(notificationEnvoyee),
+      synchronise: Value(synchronise),
+      photoPath: Value(photoPath),
+      videoPath: Value(videoPath),
+      active: Value(active),
+    );
+  }
 
   // Getters utilitaires
   bool get estLieeVoyage => voyageId != null;

@@ -1,5 +1,7 @@
 import 'package:json_annotation/json_annotation.dart';
 import 'package:flutter/material.dart';
+import '../database/database.dart';
+import 'package:drift/drift.dart' hide JsonKey;
 
 part 'depense.g.dart';
 
@@ -56,6 +58,33 @@ class Depense {
 
   factory Depense.fromJson(Map<String, dynamic> json) => _$DepenseFromJson(json);
   Map<String, dynamic> toJson() => _$DepenseToJson(this);
+
+  DepensesCompanion toCompanion() {
+    return DepensesCompanion(
+      id: Value(id),
+      localUuid: Value(localUuid),
+      serverId: Value(serverId),
+      writeDate: Value(writeDate),
+      voyageId: Value(voyageId),
+      vehicleId: Value(vehicleId),
+      typeDepense: Value(typeDepense.name),
+      dateDepense: Value(dateDepense),
+      montantHt: Value(montantHt),
+      montantTva: const Value(null), // Not in model, but in DB
+      montantTtc: const Value(null), // Not in model, but in DB
+      currencyId: const Value(null), // Not in model, but in DB
+      description: Value(description),
+      status: Value(status),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      litreCarburant: Value(litreCarburant),
+      odometreCarburant: Value(odometreCarburant),
+      observations: Value(observations),
+      synchronisee: Value(synchronisee),
+      photoPath: Value(photoPath),
+      active: Value(active),
+    );
+  }
 
   // Getters utilitaires
   bool get estLieeVoyage => voyageId != null;
