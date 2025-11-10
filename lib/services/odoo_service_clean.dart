@@ -540,6 +540,85 @@ class OdooService {
     }
   }
 
+  /// Récupérer l'email de l'utilisateur courant (res.users puis fallback res.partner)
+  Future<String?> getUserEmail() async {
+    if (!isAuthenticated || _userId == null) return null;
+    try {
+      // Lire res.users
+      final respUser = await http.post(
+        Uri.parse('$_baseUrl/web/dataset/call_kw'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$_sessionId',
+        },
+        body: jsonEncode({
+          'jsonrpc': '2.0',
+          'method': 'call',
+          'params': {
+            'model': 'res.users',
+            'method': 'read',
+            'args': [
+              [_userId],
+              ['email', 'partner_id'],
+            ],
+            'kwargs': {},
+          },
+          'id': 101,
+        }),
+      );
+      if (respUser.statusCode == 200) {
+        final data = jsonDecode(respUser.body);
+        if (data['result'] != null &&
+            data['result'] is List &&
+            data['result'].isNotEmpty) {
+          final u = data['result'][0];
+          final email = (u['email']?.toString() ?? '').trim();
+          if (email.isNotEmpty) return email;
+          final partner = u['partner_id'];
+          final pid = (partner is List && partner.isNotEmpty) ? partner[0] : null;
+          if (pid != null) {
+            // Lire res.partner
+            final respPartner = await http.post(
+              Uri.parse('$_baseUrl/web/dataset/call_kw'),
+              headers: {
+                'Content-Type': 'application/json',
+                'Cookie': 'session_id=$_sessionId',
+              },
+              body: jsonEncode({
+                'jsonrpc': '2.0',
+                'method': 'call',
+                'params': {
+                  'model': 'res.partner',
+                  'method': 'read',
+                  'args': [
+                    [pid],
+                    ['email'],
+                  ],
+                  'kwargs': {},
+                },
+                'id': 102,
+              }),
+            );
+            if (respPartner.statusCode == 200) {
+              final dp = jsonDecode(respPartner.body);
+              if (dp['result'] != null &&
+                  dp['result'] is List &&
+                  dp['result'].isNotEmpty) {
+                final p = dp['result'][0];
+                final pem = (p['email']?.toString() ?? '').trim();
+                if (pem.isNotEmpty) return pem;
+              }
+            }
+          }
+        }
+      }
+      return null;
+    } catch (e) {
+      print('⚠️ [getUserEmail] $e');
+      return null;
+    }
+  }
+
   String _formatOdooDate(DateTime dt) =>
       dt.toUtc().toIso8601String().replaceFirst('T', ' ').split('.').first;
 
@@ -1596,6 +1675,8 @@ class OdooService {
         searchDomain.add(['res_id', '=', resId]);
       }
 
+      print('[getMessages] Domaine: $searchDomain');
+
       final response = await http
           .post(
             Uri.parse('$baseUrl/web/dataset/call_kw'),
@@ -1611,7 +1692,7 @@ class OdooService {
                 "method": "search_read",
                 "args": [],
                 "kwargs": {
-                  "domain": [],
+                  "domain": searchDomain,
                   "fields": [
                     "id",
                     "author_id",
@@ -1637,9 +1718,13 @@ class OdooService {
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         if (data['result'] != null) {
-          return List<Map<String, dynamic>>.from(data['result']);
+          final List<Map<String, dynamic>> msgs =
+              List<Map<String, dynamic>>.from(data['result']);
+          print('[getMessages] ${msgs.length} message(s) récupéré(s)');
+          return msgs;
         }
       }
+      print('[getMessages] HTTP ${response.statusCode}: ${response.body}');
       return [];
     } catch (e) {
       print('❌ Erreur lors de la récupération des messages: $e');
@@ -1673,6 +1758,167 @@ class OdooService {
     if (!isAuthenticated) throw Exception('Non authentifié');
 
     try {
+      // Odoo attend un appel sur un recordset: args = [[resId]], kwargs sans res_id
+      final effectiveSubtype = subtypeXmlid ?? 'mail.mt_comment';
+      final htmlBody = body.trim().startsWith('<')
+          ? body
+          : '<p>${body.replaceAll('\n', '<br/>')}</p>';
+
+      // Préparer author/email
+      final authorPartnerId = await getUserPartnerId();
+      String? emailFrom = await getUserEmail();
+      bool _looksValidEmail(String? s) {
+        if (s == null) return false;
+        final v = s.trim();
+        if (v.isEmpty) return false;
+        final lower = v.toLowerCase();
+        if (lower == 'false' || lower == 'none' || lower == 'null' || lower == '0') {
+          return false;
+        }
+        return v.contains('@');
+      }
+      if (!_looksValidEmail(emailFrom)) {
+        // Fallback minimal si Odoo exige un email_from
+        final un = _username ?? 'mobile';
+        emailFrom = _looksValidEmail(un) ? un : 'mobile@tms.local';
+        print('[postMessage] fallback email_from=$emailFrom');
+      }
+
+      // Retry logic + follower fallback
+      const int maxRetries = 2;
+      int attempt = 0;
+      while (attempt <= maxRetries) {
+        attempt++;
+        final payload = {
+          "jsonrpc": "2.0",
+          "method": "call",
+          "params": {
+            "model": model,
+            "method": "message_post",
+            "args": [
+              [resId]
+            ],
+            "kwargs": {
+              "body": htmlBody,
+              "message_type": messageType,
+              "subtype_xmlid": effectiveSubtype,
+              if (authorPartnerId != null) "author_id": authorPartnerId,
+              if (_looksValidEmail(emailFrom)) "email_from": emailFrom,
+              if (partnerIds != null && partnerIds.isNotEmpty)
+                "partner_ids": partnerIds,
+              if (attachmentIds != null && attachmentIds.isNotEmpty)
+                "attachment_ids": attachmentIds,
+            },
+          },
+          "id": 9,
+        };
+
+        print(
+            '[postMessage] try#$attempt model=$model resId=$resId len=${body.length} payload=${jsonEncode(payload)}');
+
+        http.Response response;
+        try {
+          response = await http
+              .post(
+                Uri.parse('$baseUrl/web/dataset/call_kw'),
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Cookie': 'session_id=$_sessionId',
+                },
+                body: jsonEncode(payload),
+              )
+              .timeout(const Duration(seconds: 30));
+        } catch (e) {
+          print('[postMessage][NETWORK] tentative $attempt: $e');
+          if (attempt <= maxRetries) {
+            await Future.delayed(Duration(milliseconds: 400 * attempt));
+            continue;
+          }
+          return null;
+        }
+
+        if (response.statusCode == 200) {
+          final data = jsonDecode(response.body);
+          if (data['result'] != null) {
+            print('[postMessage] OK: ${response.body}');
+            return data['result'] as int?;
+          }
+          if (data['error'] != null) {
+            final err = data['error'];
+            final code = err['code'];
+            final name = err['data']?['name'] ?? err['message'];
+            final msg = (err['message'] ?? '').toString();
+            final debug = (err['data']?['debug'] ?? '').toString();
+            final help = (err['data']?['message'] ?? '').toString();
+            print('[postMessage][ERROR] code=$code name=$name');
+            print('[postMessage][ERROR] message=$msg');
+            if (help.isNotEmpty) {
+              print('[postMessage][ERROR] data.message=$help');
+            }
+            if (debug.isNotEmpty) {
+              print('[postMessage][TRACE FULL]\n$debug');
+            } else {
+              print('[postMessage][RAW ERROR] ${jsonEncode(err)}');
+            }
+
+            final lower = ('$name $msg $help').toLowerCase();
+            if (lower.contains('follower') || lower.contains('abonn') || lower.contains('suivre')) {
+              try {
+                final pid = await getUserPartnerId();
+                if (pid != null) {
+                  final subscribed = await subscribeToRecord(
+                    model: model,
+                    resId: resId,
+                    partnerIds: [pid],
+                  );
+                  print('[postMessage][SUBSCRIBE] $subscribed');
+                  if (subscribed && attempt <= maxRetries) {
+                    await Future.delayed(const Duration(milliseconds: 300));
+                    continue; // retry after subscribing
+                  }
+                }
+              } catch (e) {
+                print('[postMessage][SUBSCRIBE][ERROR] $e');
+              }
+            }
+          }
+        } else {
+          print('[postMessage] HTTP ${response.statusCode}: ${response.body}');
+        }
+
+        if (attempt <= maxRetries) {
+          await Future.delayed(Duration(milliseconds: 400 * attempt));
+        }
+      }
+
+      return null;
+    } catch (e) {
+      print('❌ Erreur lors de l\'envoi du message: $e');
+      return null;
+    }
+  }
+
+  /// S'abonner à un enregistrement (suivre) pour permettre message_post si requis
+  Future<bool> subscribeToRecord({
+    required String model,
+    required int resId,
+    required List<int> partnerIds,
+  }) async {
+    try {
+      final payload = {
+        "jsonrpc": "2.0",
+        "method": "call",
+        "params": {
+          "model": model,
+          "method": "message_subscribe",
+          "args": [
+            [resId]
+          ],
+          "kwargs": {"partner_ids": partnerIds},
+        },
+        "id": 12,
+      };
+      print('[subscribeToRecord] $payload');
       final response = await http
           .post(
             Uri.parse('$baseUrl/web/dataset/call_kw'),
@@ -1680,40 +1926,20 @@ class OdooService {
               'Content-Type': 'application/json',
               'Cookie': 'session_id=$_sessionId',
             },
-            body: jsonEncode({
-              "jsonrpc": "2.0",
-              "method": "call",
-              "params": {
-                "model": model,
-                "method": "message_post",
-                "args": [],
-                "kwargs": {
-                  "res_id": resId,
-                  "body": body,
-                  "message_type": messageType,
-                  if (subtypeXmlid != null) "subtype_xmlid": subtypeXmlid,
-                  if (partnerIds != null && partnerIds.isNotEmpty)
-                    "partner_ids": partnerIds,
-                  if (attachmentIds != null && attachmentIds.isNotEmpty)
-                    "attachment_ids": attachmentIds,
-                },
-              },
-              "id": 9,
-            }),
+            body: jsonEncode(payload),
           )
           .timeout(const Duration(seconds: 20));
-
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        if (data['result'] != null) {
-          // message_post retourne l'ID du message créé
-          return data['result'] as int?;
-        }
+        final ok = data['result'] != null;
+        print('[subscribeToRecord] result=$ok body=${response.body}');
+        return ok;
       }
-      return null;
+      print('[subscribeToRecord] HTTP ${response.statusCode}: ${response.body}');
+      return false;
     } catch (e) {
-      print('❌ Erreur lors de l\'envoi du message: $e');
-      return null;
+      print('[subscribeToRecord][ERROR] $e');
+      return false;
     }
   }
 }
