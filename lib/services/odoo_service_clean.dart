@@ -575,7 +575,9 @@ class OdooService {
           final email = (u['email']?.toString() ?? '').trim();
           if (email.isNotEmpty) return email;
           final partner = u['partner_id'];
-          final pid = (partner is List && partner.isNotEmpty) ? partner[0] : null;
+          final pid = (partner is List && partner.isNotEmpty)
+              ? partner[0]
+              : null;
           if (pid != null) {
             // Lire res.partner
             final respPartner = await http.post(
@@ -707,13 +709,13 @@ class OdooService {
                   'chauffeur_id',
                   'cargaison_id',
                 ];
+                // Conserver la structure Odoo [id, name] pour permettre au parser
+                // de récupérer correctement l'id ET le libellé.
                 for (final field in idNameFields) {
-                  if (cleanedRecord[field] is List &&
-                      (cleanedRecord[field] as List).isNotEmpty) {
-                    cleanedRecord[field] = (cleanedRecord[field] as List)[0]
-                        .toString();
-                  } else {
-                    cleanedRecord[field] = '';
+                  // Ne rien faire si c'est déjà une liste [id, name] ou un int
+                  // Si null/false, mettre à null pour laisser le parser gérer
+                  if (cleanedRecord[field] == false) {
+                    cleanedRecord[field] = null;
                   }
                 }
 
@@ -1772,11 +1774,15 @@ class OdooService {
         final v = s.trim();
         if (v.isEmpty) return false;
         final lower = v.toLowerCase();
-        if (lower == 'false' || lower == 'none' || lower == 'null' || lower == '0') {
+        if (lower == 'false' ||
+            lower == 'none' ||
+            lower == 'null' ||
+            lower == '0') {
           return false;
         }
         return v.contains('@');
       }
+
       if (!_looksValidEmail(emailFrom)) {
         // Fallback minimal si Odoo exige un email_from
         final un = _username ?? 'mobile';
@@ -1796,7 +1802,7 @@ class OdooService {
             "model": model,
             "method": "message_post",
             "args": [
-              [resId]
+              [resId],
             ],
             "kwargs": {
               "body": htmlBody,
@@ -1814,7 +1820,8 @@ class OdooService {
         };
 
         print(
-            '[postMessage] try#$attempt model=$model resId=$resId len=${body.length} payload=${jsonEncode(payload)}');
+          '[postMessage] try#$attempt model=$model resId=$resId len=${body.length} payload=${jsonEncode(payload)}',
+        );
 
         http.Response response;
         try {
@@ -1862,7 +1869,9 @@ class OdooService {
             }
 
             final lower = ('$name $msg $help').toLowerCase();
-            if (lower.contains('follower') || lower.contains('abonn') || lower.contains('suivre')) {
+            if (lower.contains('follower') ||
+                lower.contains('abonn') ||
+                lower.contains('suivre')) {
               try {
                 final pid = await getUserPartnerId();
                 if (pid != null) {
@@ -1912,7 +1921,7 @@ class OdooService {
           "model": model,
           "method": "message_subscribe",
           "args": [
-            [resId]
+            [resId],
           ],
           "kwargs": {"partner_ids": partnerIds},
         },
@@ -1935,7 +1944,9 @@ class OdooService {
         print('[subscribeToRecord] result=$ok body=${response.body}');
         return ok;
       }
-      print('[subscribeToRecord] HTTP ${response.statusCode}: ${response.body}');
+      print(
+        '[subscribeToRecord] HTTP ${response.statusCode}: ${response.body}',
+      );
       return false;
     } catch (e) {
       print('[subscribeToRecord][ERROR] $e');

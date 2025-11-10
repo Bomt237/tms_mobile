@@ -22,7 +22,7 @@ class VoyageDetailScreen extends StatefulWidget {
 class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
   late Voyage _voyage;
   int _currentTabIndex = 0;
-  bool _isNavigating = false; // Protection contre navigation multiple
+  bool _isNavigating = false;
 
   @override
   void initState() {
@@ -33,268 +33,464 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.grey[50],
       appBar: AppBar(
-        title: Text('Voyage: ${_voyage.name}'),
-        backgroundColor: AppTheme.primaryColor,
-        foregroundColor: Colors.white,
+        title: Text(
+          'Détails du Voyage',
+          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 18),
+        ),
+        backgroundColor: Colors.white,
+        foregroundColor: AppTheme.primaryColor,
+        elevation: 1,
         actions: [
           IconButton(
-            icon: Icon(Icons.share),
+            icon: Icon(Icons.share_outlined, size: 22),
             onPressed: () => _partagerVoyage(),
+            tooltip: 'Partager',
+          ),
+          IconButton(
+            icon: Icon(Icons.more_vert, size: 22),
+            onPressed: () => _showMoreOptions(),
+            tooltip: 'Options',
           ),
         ],
       ),
-      body: Column(
-        children: [
-          // En-tête du voyage avec statut
-          _buildVoyageHeader(),
-          
-          // Boutons d'action principaux
-          _buildActionButtons(),
-          
-          // Contenu des onglets
-          Expanded(
-            child: _buildTabContent(),
+      body: NestedScrollView(
+        headerSliverBuilder: (context, _) => [
+          SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [_buildModernHeader(), _buildModernActionButtons()],
+            ),
           ),
         ],
+        body: Column(
+          children: [
+            _buildTabIndicator(),
+            Expanded(child: _buildTabContent()),
+          ],
+        ),
       ),
-      bottomNavigationBar: _buildBottomTabs(),
     );
   }
 
-  // En-tête du voyage avec statut
-  Widget _buildVoyageHeader() {
+  // En-tête moderne avec gradient et design épuré
+  Widget _buildModernHeader() {
+    final statusColor = _getStatusColor(_voyage.status);
     return Container(
-      padding: EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: _getStatusColor(_voyage.status).withOpacity(0.1),
-        border: Border(
-          bottom: BorderSide(
-            color: _getStatusColor(_voyage.status).withOpacity(0.3),
-            width: 1,
-          ),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            AppTheme.primaryColor.withOpacity(0.9),
+            AppTheme.primaryColor.withOpacity(0.7),
+          ],
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: _getStatusColor(_voyage.status),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  _voyage.statusDisplay,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-              Spacer(),
-              if (_voyage.estEnRetard)
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Statut et badge retard
+            Row(
+              children: [
                 Container(
-                  padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
-                    color: Colors.red,
-                    borderRadius: BorderRadius.circular(12),
+                    color: Colors.white.withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(20),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                  child: Text(
+                    _voyage.statusDisplay.toUpperCase(),
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ),
+                SizedBox(width: 6),
+                if (_voyage.estEnRetard)
+                  Container(
+                    padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.red,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.schedule, color: Colors.white, size: 12),
+                        SizedBox(width: 3),
+                        Text(
+                          'RETARD',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 9,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+
+            SizedBox(height: 8),
+
+            // Itinéraire principal
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(Icons.place, color: statusColor, size: 18),
+                ),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(Icons.warning, color: Colors.white, size: 16),
-                      SizedBox(width: 4),
                       Text(
-                        'RETARD',
+                        '${_voyage.agenceDepart.name} → ${_voyage.agenceArrivee.name}',
                         style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
                           color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
+                          height: 1.3,
+                        ),
+                      ),
+                      SizedBox(height: 6),
+                      Text(
+                        _voyage.name,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: Colors.white.withOpacity(0.9),
                         ),
                       ),
                     ],
                   ),
                 ),
-            ],
-          ),
-          SizedBox(height: 12),
-          Text(
-            '${_voyage.agenceDepart.name} → ${_voyage.agenceArrivee.name}',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
+              ],
             ),
-          ),
-          SizedBox(height: 8),
-          Row(
-            children: [
-              Icon(Icons.schedule, size: 16, color: Colors.grey[600]),
-              SizedBox(width: 4),
-              Text(
-                'Départ: ${_formatDateTime(_voyage.dateDepartPrevue)}',
-                style: TextStyle(color: Colors.grey[600]),
-              ),
-              SizedBox(width: 16),
-              Icon(Icons.location_on, size: 16, color: Colors.grey[600]),
-              SizedBox(width: 4),
-              Text(
-                'Arrivée: ${_formatDateTime(_voyage.dateArriveePrevue)}',
-                style: TextStyle(color: Colors.grey[600]),
-              ),
-            ],
-          ),
-          if (_voyage.instructionsParticulieres != null) ...[
-            SizedBox(height: 8),
+
+            SizedBox(height: 12),
+
+            // Informations clés
             Container(
-              padding: EdgeInsets.all(8),
+              padding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: Colors.orange.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.orange.withOpacity(0.3)),
+                color: Colors.white.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(12),
               ),
               child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Icon(Icons.info, color: Colors.orange, size: 16),
-                  SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _voyage.instructionsParticulieres!,
-                      style: TextStyle(
-                        color: Colors.orange.shade800,
-                        fontSize: 12,
-                      ),
-                    ),
+                  _buildHeaderInfo(
+                    Icons.schedule,
+                    'Départ',
+                    _formatDateTime(_voyage.dateDepartPrevue),
                   ),
+                  _buildHeaderInfo(
+                    Icons.flag,
+                    'Arrivée',
+                    _formatDateTime(_voyage.dateArriveePrevue),
+                  ),
+                  if (_voyage.compteurDepart != null)
+                    _buildHeaderInfo(
+                      Icons.speed,
+                      'Odomètre',
+                      '${_voyage.compteurDepart} km',
+                    ),
                 ],
               ),
             ),
+
+            SizedBox(height: 10),
+
+            // Véhicule et chauffeur
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _buildModernChip(Icons.directions_car, _voyage.vehicle.name),
+                _buildModernChip(Icons.person, _voyage.chauffeur.name),
+                _buildModernChip(Icons.inventory_2, _voyage.cargaison.name),
+              ],
+            ),
+
+            // Instructions particulières
+            if (_voyage.instructionsParticulieres != null &&
+                _voyage.instructionsParticulieres!.trim().isNotEmpty) ...[
+              SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.amber.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.amber.withOpacity(0.3)),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.info_outline,
+                      color: Colors.amber[800],
+                      size: 18,
+                    ),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        _voyage.instructionsParticulieres!,
+                        style: TextStyle(
+                          color: Colors.amber[900],
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeaderInfo(IconData icon, String title, String value) {
+    return Column(
+      children: [
+        Icon(icon, color: Colors.white, size: 20),
+        SizedBox(height: 6),
+        Text(
+          title,
+          style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 11),
+        ),
+        SizedBox(height: 4),
+        Text(
+          value,
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // Boutons d'action modernes avec design matériel
+  Widget _buildModernActionButtons() {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      color: Colors.white,
+      child: Column(
+        children: [
+          // Boutons d'état principaux
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (_voyage.peutDemarrer)
+                _buildStatusButton(
+                  'DÉMARRER',
+                  Icons.play_arrow_rounded,
+                  Colors.green,
+                  _demarrerVoyage,
+                ),
+              if (_voyage.peutArriver)
+                _buildStatusButton(
+                  'ARRIVÉE',
+                  Icons.flag_rounded,
+                  Colors.blue,
+                  _arriveeDestination,
+                ),
+              if (_voyage.peutDemarrerRetour)
+                _buildStatusButton(
+                  'RETOUR',
+                  Icons.replay_rounded,
+                  Colors.orange,
+                  _demarrerRetour,
+                ),
+              if (_voyage.peutTerminer)
+                _buildStatusButton(
+                  'TERMINER',
+                  Icons.check_circle_rounded,
+                  Colors.red,
+                  _terminerMission,
+                ),
+            ],
+          ),
+
+          SizedBox(height: 12),
+
+          // Boutons d'action rapides
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 4),
+            child: Row(
+              children: [
+                _buildQuickAction(
+                  Icons.warning_amber_rounded,
+                  'Incident',
+                  Colors.orange,
+                  _signalerIncident,
+                ),
+                _buildQuickAction(
+                  Icons.attach_money_rounded,
+                  'Dépense',
+                  Colors.green,
+                  _nouvelleDepense,
+                ),
+                _buildQuickAction(
+                  Icons.map_rounded,
+                  'Carte',
+                  Colors.blue,
+                  _voirCarte,
+                ),
+                _buildQuickAction(
+                  Icons.photo_camera_rounded,
+                  'Photos',
+                  Colors.purple,
+                  _prendrePhotos,
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
 
-  // Boutons d'action principaux
-  Widget _buildActionButtons() {
-    return Container(
-      padding: EdgeInsets.all(16),
-      child: Column(
-        children: [
-          // Bouton DÉMARRER LE VOYAGE (Vert)
-          if (_voyage.peutDemarrer)
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: () => _demarrerVoyage(),
-                icon: Icon(Icons.play_arrow),
-                label: Text('DÉMARRER LE VOYAGE'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.green,
-                  foregroundColor: Colors.white,
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  textStyle: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-              ),
+  Widget _buildStatusButton(
+    String text,
+    IconData icon,
+    Color color,
+    VoidCallback onPressed,
+  ) {
+    return Material(
+      borderRadius: BorderRadius.circular(12),
+      elevation: 2,
+      child: Container(
+        width: 120,
+        child: ElevatedButton.icon(
+          onPressed: onPressed,
+          icon: Icon(icon, size: 18),
+          label: Text(
+            text,
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          ),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: color,
+            foregroundColor: Colors.white,
+            padding: EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
             ),
-          
-          // Bouton ARRIVÉE À DESTINATION (Gris)
-          if (_voyage.peutArriver)
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: () => _arriveeDestination(),
-                icon: Icon(Icons.location_on),
-                label: Text('ARRIVÉE À DESTINATION'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.grey,
-                  foregroundColor: Colors.white,
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  textStyle: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-              ),
-            ),
-          
-          // Bouton DÉMARRER LE RETOUR
-          if (_voyage.peutDemarrerRetour)
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: () => _demarrerRetour(),
-                icon: Icon(Icons.replay),
-                label: Text('DÉMARRER LE RETOUR'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.blue,
-                  foregroundColor: Colors.white,
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  textStyle: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-              ),
-            ),
-          
-          // Bouton TERMINER LA MISSION (Rouge)
-          if (_voyage.peutTerminer)
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: () => _terminerMission(),
-                icon: Icon(Icons.stop),
-                label: Text('TERMINER LA MISSION'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.red,
-                  foregroundColor: Colors.white,
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  textStyle: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-              ),
-            ),
-          
-          SizedBox(height: 16),
-          
-          // Boutons d'action secondaires
-          Row(
+            shadowColor: color.withOpacity(0.3),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuickAction(
+    IconData icon,
+    String label,
+    Color color,
+    VoidCallback onTap,
+  ) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          margin: EdgeInsets.symmetric(horizontal: 4),
+          padding: EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: color.withOpacity(0.05),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: color.withOpacity(0.1)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: () => _signalerIncident(),
-                  icon: Icon(Icons.warning),
-                  label: Text('Incident'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.orange,
-                    foregroundColor: Colors.white,
-                  ),
+              Container(
+                padding: EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.1),
+                  shape: BoxShape.circle,
                 ),
+                child: Icon(icon, color: color, size: 18),
               ),
-              SizedBox(width: 8),
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: () => _nouvelleDepense(),
-                  icon: Icon(Icons.add),
-                  label: Text('Dépense'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.green,
-                    foregroundColor: Colors.white,
-                  ),
-                ),
-              ),
-              SizedBox(width: 8),
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: () => _voirCarte(),
-                  icon: Icon(Icons.map),
-                  label: Text('Carte'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.blue,
-                    foregroundColor: Colors.white,
-                  ),
+              SizedBox(height: 5),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.grey[700],
                 ),
               ),
             ],
           ),
-        ],
+        ),
+      ),
+    );
+  }
+
+  // Indicateur d'onglets moderne
+  Widget _buildTabIndicator() {
+    return Container(
+      color: Colors.white,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 20),
+        child: Row(
+          children: [
+            _buildTabItem('Informations', 0),
+            _buildTabItem('Chargement', 1),
+            _buildTabItem('Déchargement', 2),
+            _buildTabItem('Documents', 3),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTabItem(String label, int index) {
+    bool isSelected = _currentTabIndex == index;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => _currentTabIndex = index),
+        child: Container(
+          padding: EdgeInsets.symmetric(vertical: 16),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: isSelected ? AppTheme.primaryColor : Colors.transparent,
+                width: 3,
+              ),
+            ),
+          ),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+              color: isSelected ? AppTheme.primaryColor : Colors.grey[600],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -315,128 +511,244 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
     }
   }
 
-  // Onglet Informations
+  // Onglet Informations moderne
   Widget _buildInformationsTab() {
     return SingleChildScrollView(
-      padding: EdgeInsets.all(16),
+      padding: EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Informations du véhicule
-          _buildInfoCard(
+          _buildModernInfoSection(
             title: 'Véhicule',
-            icon: Icons.directions_car,
-            content: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('${_voyage.vehicle.name} - ${_voyage.vehicle.licensePlate}'),
-                if (_voyage.vehicle.model != null)
-                  Text('Modèle: ${_voyage.vehicle.model}'),
-                if (_voyage.vehicle.brand != null)
-                  Text('Marque: ${_voyage.vehicle.brand}'),
-                if (_voyage.vehicle.odometer != null)
-                  Text('Odomètre: ${_voyage.vehicle.odometer} km'),
-              ],
-            ),
+            icon: Icons.directions_car_rounded,
+            children: [
+              _buildInfoRow('Nom', _voyage.vehicle.name),
+              if (_voyage.vehicle.licensePlate != null)
+                _buildInfoRow('Plaque', _voyage.vehicle.licensePlate!),
+              if (_voyage.vehicle.model != null)
+                _buildInfoRow('Modèle', _voyage.vehicle.model!),
+              if (_voyage.vehicle.brand != null)
+                _buildInfoRow('Marque', _voyage.vehicle.brand!),
+              if (_voyage.vehicle.odometer != null)
+                _buildInfoRow('Odomètre', '${_voyage.vehicle.odometer} km'),
+            ],
           ),
-          
-          SizedBox(height: 16),
-          
-          // Informations de la cargaison
-          _buildInfoCard(
+
+          SizedBox(height: 20),
+
+          _buildModernInfoSection(
             title: 'Cargaison',
-            icon: Icons.inventory,
-            content: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(_voyage.cargaison.description),
-                Text('Poids total: ${_voyage.cargaison.poidsTotal} kg'),
-                Text('Volume total: ${_voyage.cargaison.volumeTotal} m³'),
-                if (_voyage.cargaison.instructionsSpeciales != null) ...[
-                  SizedBox(height: 8),
-                  Container(
-                    padding: EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: Colors.blue.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      'Instructions: ${_voyage.cargaison.instructionsSpeciales}',
-                      style: TextStyle(
-                        color: Colors.blue.shade800,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                ],
+            icon: Icons.inventory_2_rounded,
+            children: [
+              _buildInfoRow('Description', _voyage.cargaison.description),
+              _buildInfoRow(
+                'Poids total',
+                '${_voyage.cargaison.poidsTotal} kg',
+              ),
+              _buildInfoRow(
+                'Volume total',
+                '${_voyage.cargaison.volumeTotal} m³',
+              ),
+              if (_voyage.cargaison.instructionsSpeciales != null) ...[
                 SizedBox(height: 8),
-                Text('Produits:', style: TextStyle(fontWeight: FontWeight.bold)),
-                ..._voyage.cargaison.produits.map((produit) => Padding(
-                  padding: EdgeInsets.only(left: 16, top: 4),
-                  child: Text(
-                    '• ${produit.name}: ${produit.quantitePrevue} ${produit.unite}',
+                Container(
+                  padding: EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.blue.withOpacity(0.05),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.blue.withOpacity(0.1)),
                   ),
-                )),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.info_outline, color: Colors.blue, size: 16),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _voyage.cargaison.instructionsSpeciales!,
+                          style: TextStyle(
+                            color: Colors.blue[800],
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
-            ),
+              SizedBox(height: 12),
+              Text(
+                'Produits:',
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: Colors.grey[700],
+                ),
+              ),
+              SizedBox(height: 8),
+              ..._voyage.cargaison.produits.map(
+                (produit) => Padding(
+                  padding: EdgeInsets.only(left: 8, bottom: 6),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: AppTheme.primaryColor,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          '${produit.name}: ${produit.quantitePrevue} ${produit.unite}',
+                          style: TextStyle(fontSize: 13),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
-          
-          SizedBox(height: 16),
-          
-          // Informations des agences
-          _buildInfoCard(
-            title: 'Agence de Départ',
-            icon: Icons.location_on,
-            content: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(_voyage.agenceDepart.name),
-                Text(_voyage.agenceDepart.adresse),
-                if (_voyage.agenceDepart.ville != null)
-                  Text(_voyage.agenceDepart.ville!),
-                if (_voyage.agenceDepart.contact != null)
-                  Text('Contact: ${_voyage.agenceDepart.contact}'),
-                if (_voyage.agenceDepart.telephone != null)
-                  Text('Tél: ${_voyage.agenceDepart.telephone}'),
-              ],
-            ),
+
+          SizedBox(height: 20),
+
+          Row(
+            children: [
+              Expanded(
+                child: _buildModernInfoSection(
+                  title: 'Agence Départ',
+                  icon: Icons.location_on_rounded,
+                  children: [
+                    _buildInfoRow('Nom', _voyage.agenceDepart.name),
+                    _buildInfoRow('Adresse', _voyage.agenceDepart.adresse),
+                    if (_voyage.agenceDepart.ville != null)
+                      _buildInfoRow('Ville', _voyage.agenceDepart.ville!),
+                    if (_voyage.agenceDepart.contact != null)
+                      _buildInfoRow('Contact', _voyage.agenceDepart.contact!),
+                    if (_voyage.agenceDepart.telephone != null)
+                      _buildInfoRow(
+                        'Téléphone',
+                        _voyage.agenceDepart.telephone!,
+                      ),
+                  ],
+                ),
+              ),
+              SizedBox(width: 12),
+              Expanded(
+                child: _buildModernInfoSection(
+                  title: 'Agence Arrivée',
+                  icon: Icons.flag_rounded,
+                  children: [
+                    _buildInfoRow('Nom', _voyage.agenceArrivee.name),
+                    _buildInfoRow('Adresse', _voyage.agenceArrivee.adresse),
+                    if (_voyage.agenceArrivee.ville != null)
+                      _buildInfoRow('Ville', _voyage.agenceArrivee.ville!),
+                    if (_voyage.agenceArrivee.contact != null)
+                      _buildInfoRow('Contact', _voyage.agenceArrivee.contact!),
+                    if (_voyage.agenceArrivee.telephone != null)
+                      _buildInfoRow(
+                        'Téléphone',
+                        _voyage.agenceArrivee.telephone!,
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          
-          SizedBox(height: 16),
-          
-          _buildInfoCard(
-            title: 'Agence d\'Arrivée',
-            icon: Icons.location_on,
-            content: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(_voyage.agenceArrivee.name),
-                Text(_voyage.agenceArrivee.adresse),
-                if (_voyage.agenceArrivee.ville != null)
-                  Text(_voyage.agenceArrivee.ville!),
-                if (_voyage.agenceArrivee.contact != null)
-                  Text('Contact: ${_voyage.agenceArrivee.contact}'),
-                if (_voyage.agenceArrivee.telephone != null)
-                  Text('Tél: ${_voyage.agenceArrivee.telephone}'),
-              ],
-            ),
-          ),
-          
-          SizedBox(height: 16),
-          
-          // Informations du chauffeur
-          _buildInfoCard(
+
+          SizedBox(height: 20),
+
+          _buildModernInfoSection(
             title: 'Chauffeur',
-            icon: Icons.person,
-            content: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            icon: Icons.person_rounded,
+            children: [
+              _buildInfoRow('Nom', _voyage.chauffeur.name),
+              if (_voyage.chauffeur.email != null)
+                _buildInfoRow('Email', _voyage.chauffeur.email!),
+              if (_voyage.chauffeur.phone != null)
+                _buildInfoRow('Téléphone', _voyage.chauffeur.phone!),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildModernInfoSection({
+    required String title,
+    required IconData icon,
+    required List<Widget> children,
+  }) {
+    return Material(
+      elevation: 1,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        width: double.infinity,
+        padding: EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                Text(_voyage.chauffeur.name),
-                if (_voyage.chauffeur.email != null)
-                  Text('Email: ${_voyage.chauffeur.email}'),
-                if (_voyage.chauffeur.phone != null)
-                  Text('Téléphone: ${_voyage.chauffeur.phone}'),
+                Container(
+                  padding: EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryColor.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(icon, color: AppTheme.primaryColor, size: 20),
+                ),
+                SizedBox(width: 12),
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey[800],
+                  ),
+                ),
               ],
+            ),
+            SizedBox(height: 16),
+            ...children,
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInfoRow(String label, String value) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 80,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: Colors.grey[600],
+              ),
+            ),
+          ),
+          SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w400,
+                color: Colors.grey[800],
+              ),
             ),
           ),
         ],
@@ -444,75 +756,89 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
     );
   }
 
-  // Onglet Chargement
+  // Onglets existants (conservés mais avec design cohérent)
   Widget _buildChargementTab() {
-    return ChargementScreen(voyage: _voyage);
+    return Material(
+      elevation: 0,
+      borderRadius: BorderRadius.circular(16),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: ChargementScreen(voyage: _voyage),
+      ),
+    );
   }
 
-  // Onglet Déchargement
   Widget _buildDechargementTab() {
-    return DechargementScreen(voyage: _voyage);
+    return Material(
+      elevation: 0,
+      borderRadius: BorderRadius.circular(16),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: DechargementScreen(voyage: _voyage),
+      ),
+    );
   }
 
-  // Onglet Documents
   Widget _buildDocumentsTab() {
     return SingleChildScrollView(
-      padding: EdgeInsets.all(16),
+      padding: EdgeInsets.all(20),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Documents du véhicule
-          _buildInfoCard(
+          _buildModernInfoSection(
             title: 'Documents du Véhicule',
-            icon: Icons.description,
-            content: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (_voyage.vehicle.documents.isEmpty)
-                  Text('Aucun document disponible')
-                else
-                  ..._voyage.vehicle.documents.map((doc) => _buildDocumentItem(doc)),
-              ],
-            ),
+            icon: Icons.description_rounded,
+            children: [
+              if (_voyage.vehicle.documents.isEmpty)
+                _buildEmptyState('Aucun document disponible')
+              else
+                ..._voyage.vehicle.documents.map(
+                  (doc) => _buildModernDocumentItem(doc),
+                ),
+            ],
           ),
-          
-          SizedBox(height: 16),
-          
-          // Documents du chauffeur
-          _buildInfoCard(
+
+          SizedBox(height: 20),
+
+          _buildModernInfoSection(
             title: 'Documents du Chauffeur',
-            icon: Icons.person_pin,
-            content: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (_voyage.chauffeur.documents.isEmpty)
-                  Text('Aucun document disponible')
-                else
-                  ..._voyage.chauffeur.documents.map((doc) => _buildDocumentItem(doc)),
-              ],
-            ),
+            icon: Icons.person_pin_rounded,
+            children: [
+              if (_voyage.chauffeur.documents.isEmpty)
+                _buildEmptyState('Aucun document disponible')
+              else
+                ..._voyage.chauffeur.documents.map(
+                  (doc) => _buildModernDocumentItem(doc),
+                ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  // Élément de document
-  Widget _buildDocumentItem(Document document) {
+  Widget _buildModernDocumentItem(Document document) {
+    final color = _getDocumentColor(document);
     return Container(
-      margin: EdgeInsets.only(bottom: 8),
-      padding: EdgeInsets.all(12),
+      margin: EdgeInsets.only(bottom: 12),
+      padding: EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: _getDocumentColor(document).withOpacity(0.1),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: _getDocumentColor(document).withOpacity(0.3)),
+        color: color.withOpacity(0.05),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withOpacity(0.2)),
       ),
       child: Row(
         children: [
-          Icon(
-            _getDocumentIcon(document.typeDocument),
-            color: _getDocumentColor(document),
-            size: 20,
+          Container(
+            padding: EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              _getDocumentIcon(document.typeDocument),
+              color: color,
+              size: 20,
+            ),
           ),
           SizedBox(width: 12),
           Expanded(
@@ -521,47 +847,36 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
               children: [
                 Text(
                   document.name,
-                  style: TextStyle(fontWeight: FontWeight.bold),
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
                 ),
+                SizedBox(height: 4),
                 Text(
                   'Type: ${document.typeDocument}',
                   style: TextStyle(fontSize: 12, color: Colors.grey[600]),
                 ),
+                SizedBox(height: 2),
                 Text(
                   'Expire: ${_formatDate(document.dateExpiration)}',
                   style: TextStyle(
                     fontSize: 12,
                     color: document.estExpire ? Colors.red : Colors.grey[600],
+                    fontWeight: document.estExpire
+                        ? FontWeight.w600
+                        : FontWeight.normal,
                   ),
                 ),
               ],
             ),
           ),
-          if (document.estExpire)
+          if (document.estExpire || document.expireBientot)
             Container(
-              padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              padding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
-                color: Colors.red,
-                borderRadius: BorderRadius.circular(12),
+                color: document.estExpire ? Colors.red : Colors.orange,
+                borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
-                'EXPIRÉ',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 10,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            )
-          else if (document.expireBientot)
-            Container(
-              padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: Colors.orange,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                'Bientôt expiré',
+                document.estExpire ? 'EXPIRÉ' : 'BIENTÔT',
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 10,
@@ -574,226 +889,135 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
     );
   }
 
-  // Navigation par onglets
-  Widget _buildBottomTabs() {
-    return BottomNavigationBar(
-      currentIndex: _currentTabIndex,
-      onTap: (index) {
-        setState(() {
-          _currentTabIndex = index;
-        });
-      },
-      type: BottomNavigationBarType.fixed,
-      selectedItemColor: AppTheme.primaryColor,
-      unselectedItemColor: Colors.grey,
-      items: [
-        BottomNavigationBarItem(
-          icon: Icon(Icons.info),
-          label: 'Informations',
-        ),
-        BottomNavigationBarItem(
-          icon: Icon(Icons.upload),
-          label: 'Chargement',
-        ),
-        BottomNavigationBarItem(
-          icon: Icon(Icons.download),
-          label: 'Déchargement',
-        ),
-        BottomNavigationBarItem(
-          icon: Icon(Icons.description),
-          label: 'Documents',
-        ),
-      ],
-    );
-  }
-
-  // Carte d'information
-  Widget _buildInfoCard({
-    required String title,
-    required IconData icon,
-    required Widget content,
-  }) {
-    return Card(
-      elevation: 2,
-      child: Padding(
-        padding: EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon, color: AppTheme.primaryColor),
-                SizedBox(width: 8),
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: 12),
-            content,
-          ],
-        ),
+  Widget _buildEmptyState(String message) {
+    return Container(
+      padding: EdgeInsets.symmetric(vertical: 40),
+      child: Column(
+        children: [
+          Icon(Icons.folder_open_rounded, color: Colors.grey[400], size: 48),
+          SizedBox(height: 12),
+          Text(
+            message,
+            style: TextStyle(color: Colors.grey[500], fontSize: 14),
+          ),
+        ],
       ),
     );
   }
 
-  // Méthodes d'action
-  void _demarrerVoyage() {
-    _showOdometerDialog(
-      title: 'Démarrer le Voyage',
-      message: 'Veuillez saisir l\'odomètre de départ',
-      onConfirm: (odometre) async {
-        try {
-          final provider = Provider.of<AppProvider>(context, listen: false);
-          await provider.startVoyage(_voyage.id, odometre);
-          
-          setState(() {
-            _voyage = provider.voyages.firstWhere((v) => v.id == _voyage.id);
-          });
-          
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('✅ Voyage démarré avec succès'),
-              backgroundColor: Colors.green,
+  Widget _buildModernChip(IconData icon, String label) {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.2),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: Colors.white),
+          SizedBox(width: 6),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              color: Colors.white,
+              fontWeight: FontWeight.w500,
             ),
-          );
-        } catch (e) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('❌ Erreur: $e'),
-              backgroundColor: Colors.red,
-            ),
-          );
-        }
-      },
+          ),
+        ],
+      ),
     );
   }
 
-  void _arriveeDestination() {
-    _showOdometerDialog(
-      title: 'Arrivée à Destination',
-      message: 'Veuillez saisir l\'odomètre d\'arrivée',
-      onConfirm: (odometre) async {
-        try {
-          final provider = Provider.of<AppProvider>(context, listen: false);
-          await provider.finishVoyage(_voyage.id, odometre);
-          
-          setState(() {
-            _voyage = provider.voyages.firstWhere((v) => v.id == _voyage.id);
-          });
-          
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('✅ Arrivée enregistrée avec succès'),
-              backgroundColor: Colors.green,
-            ),
-          );
-        } catch (e) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('❌ Erreur: $e'),
-              backgroundColor: Colors.red,
-            ),
-          );
-        }
-      },
-    );
-  }
+  // Méthodes d'action (conservées mais avec design amélioré)
+  void _demarrerVoyage() => _showModernOdometerDialog(
+    title: 'Démarrer le Voyage',
+    message: 'Saisissez l\'odomètre de départ pour commencer le voyage',
+    icon: Icons.play_arrow_rounded,
+    onConfirm: (odometre) async {
+      try {
+        final provider = Provider.of<AppProvider>(context, listen: false);
+        await provider.startVoyage(_voyage.id, odometre);
+        _updateVoyage();
+        _showSuccessSnackbar('Voyage démarré avec succès');
+      } catch (e) {
+        _showErrorSnackbar('Erreur: $e');
+      }
+    },
+  );
 
-  void _demarrerRetour() {
-    _showOdometerDialog(
-      title: 'Démarrer le Retour',
-      message: 'Veuillez saisir l\'odomètre de départ du retour',
-      onConfirm: (odometre) async {
-        try {
-          final provider = Provider.of<AppProvider>(context, listen: false);
-          await provider.startVoyage(_voyage.id, odometre);
-          
-          setState(() {
-            _voyage = provider.voyages.firstWhere((v) => v.id == _voyage.id);
-          });
-          
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('✅ Retour démarré avec succès'),
-              backgroundColor: Colors.green,
-            ),
-          );
-        } catch (e) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('❌ Erreur: $e'),
-              backgroundColor: Colors.red,
-            ),
-          );
-        }
-      },
-    );
-  }
+  void _arriveeDestination() => _showModernOdometerDialog(
+    title: 'Arrivée à Destination',
+    message: 'Saisissez l\'odomètre d\'arrivée',
+    icon: Icons.flag_rounded,
+    onConfirm: (odometre) async {
+      try {
+        final provider = Provider.of<AppProvider>(context, listen: false);
+        await provider.finishVoyage(_voyage.id, odometre);
+        _updateVoyage();
+        _showSuccessSnackbar('Arrivée enregistrée avec succès');
+      } catch (e) {
+        _showErrorSnackbar('Erreur: $e');
+      }
+    },
+  );
 
-  void _terminerMission() {
-    _showOdometerDialog(
-      title: 'Terminer la Mission',
-      message: 'Veuillez saisir l\'odomètre final',
-      onConfirm: (odometre) async {
-        try {
-          final provider = Provider.of<AppProvider>(context, listen: false);
-          await provider.finishVoyage(_voyage.id, odometre);
-          
-          setState(() {
-            _voyage = provider.voyages.firstWhere((v) => v.id == _voyage.id);
-          });
-          
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('✅ Mission terminée avec succès'),
-              backgroundColor: Colors.green,
-            ),
-          );
-        } catch (e) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('❌ Erreur: $e'),
-              backgroundColor: Colors.red,
-            ),
-          );
-        }
-      },
-    );
-  }
+  void _demarrerRetour() => _showModernOdometerDialog(
+    title: 'Démarrer le Retour',
+    message: 'Saisissez l\'odomètre de départ du retour',
+    icon: Icons.replay_rounded,
+    onConfirm: (odometre) async {
+      try {
+        final provider = Provider.of<AppProvider>(context, listen: false);
+        await provider.startVoyage(_voyage.id, odometre);
+        _updateVoyage();
+        _showSuccessSnackbar('Retour démarré avec succès');
+      } catch (e) {
+        _showErrorSnackbar('Erreur: $e');
+      }
+    },
+  );
+
+  void _terminerMission() => _showModernOdometerDialog(
+    title: 'Terminer la Mission',
+    message: 'Saisissez l\'odomètre final',
+    icon: Icons.check_circle_rounded,
+    onConfirm: (odometre) async {
+      try {
+        final provider = Provider.of<AppProvider>(context, listen: false);
+        await provider.finishVoyage(_voyage.id, odometre);
+        _updateVoyage();
+        _showSuccessSnackbar('Mission terminée avec succès');
+      } catch (e) {
+        _showErrorSnackbar('Erreur: $e');
+      }
+    },
+  );
 
   void _signalerIncident() {
     if (_isNavigating) return;
     _isNavigating = true;
-    
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => IncidentScreen(voyage: _voyage),
-      ),
+      MaterialPageRoute(builder: (context) => IncidentScreen(voyage: _voyage)),
     ).then((_) => _isNavigating = false);
   }
 
   void _nouvelleDepense() {
     if (_isNavigating) return;
     _isNavigating = true;
-    
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => DepenseScreen(voyage: _voyage),
-      ),
+      MaterialPageRoute(builder: (context) => DepenseScreen(voyage: _voyage)),
     ).then((_) => _isNavigating = false);
   }
 
   void _voirCarte() {
     if (_isNavigating) return;
-    
-    if (_voyage.agenceArrivee.latitude != null && _voyage.agenceArrivee.longitude != null) {
+
+    if (_voyage.agenceArrivee.latitude != null &&
+        _voyage.agenceArrivee.longitude != null) {
       _isNavigating = true;
       Navigator.push(
         context,
@@ -809,121 +1033,291 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
         ),
       ).then((_) => _isNavigating = false);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('❌ Coordonnées GPS de destination non disponibles'),
-          backgroundColor: Colors.orange,
-        ),
-      );
+      _showWarningSnackbar('Coordonnées GPS de destination non disponibles');
     }
   }
 
+  void _prendrePhotos() {
+    // Implémentation pour prendre des photos
+    _showInfoSnackbar('Fonctionnalité photo bientôt disponible');
+  }
+
+  void _showMoreOptions() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) => Padding(
+        padding: EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.grey[300],
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            SizedBox(height: 20),
+            _buildMenuOption(Icons.history, 'Historique', () {}),
+            _buildMenuOption(Icons.print, 'Imprimer', () {}),
+            _buildMenuOption(Icons.archive, 'Archiver', () {}),
+            _buildMenuOption(Icons.notifications, 'Notifications', () {}),
+            _buildMenuOption(Icons.help, 'Aide', () {}),
+            SizedBox(height: 20),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMenuOption(IconData icon, String label, VoidCallback onTap) {
+    return ListTile(
+      leading: Icon(icon, color: AppTheme.primaryColor),
+      title: Text(label, style: TextStyle(fontWeight: FontWeight.w500)),
+      onTap: () {
+        Navigator.pop(context);
+        onTap();
+      },
+    );
+  }
+
+  void _showModernOdometerDialog({
+    required String title,
+    required String message,
+    required IconData icon,
+    required Function(int) onConfirm,
+  }) {
+    final odometreController = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (context) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppTheme.primaryColor.withOpacity(0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, color: AppTheme.primaryColor, size: 30),
+              ),
+              SizedBox(height: 16),
+              Text(
+                title,
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+              ),
+              SizedBox(height: 8),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.grey[600], fontSize: 14),
+              ),
+              SizedBox(height: 20),
+              TextField(
+                controller: odometreController,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: 'Odomètre (km)',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  prefixIcon: Icon(Icons.speed_rounded),
+                ),
+              ),
+              SizedBox(height: 24),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(context),
+                      style: OutlinedButton.styleFrom(
+                        padding: EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: Text('Annuler'),
+                    ),
+                  ),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () {
+                        final odometre = int.tryParse(odometreController.text);
+                        if (odometre != null) {
+                          Navigator.pop(context);
+                          onConfirm(odometre);
+                        }
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.primaryColor,
+                        padding: EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: Text('Confirmer'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _partagerVoyage() {
-    final String details = '''
+    final String details =
+        '''
 📦 Voyage: ${_voyage.name}
 🚀 Départ: ${_voyage.agenceDepart.name}
 📍 Arrivée: ${_voyage.agenceArrivee.name}
 📅 Date: ${_formatDateTime(_voyage.dateDepartPrevue)}
 📊 Statut: ${_voyage.statusDisplay}
     ''';
-    
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Row(
-          children: [
-            Icon(Icons.share, color: AppTheme.primaryColor),
-            SizedBox(width: 8),
-            Text('Partager le voyage'),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Détails du voyage:'),
-            SizedBox(height: 8),
-            Container(
-              padding: EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.grey[100],
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(details),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text('Annuler'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context);
-              // Copier dans le presse-papier
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('✅ Détails copiés dans le presse-papier'),
-                  backgroundColor: Colors.green,
-                ),
-              );
-            },
-            child: Text('Copier'),
-          ),
-        ],
-      ),
-    );
-  }
 
-  // Dialog de saisie d'odomètre
-  void _showOdometerDialog({
-    required String title,
-    required String message,
-    required Function(int) onConfirm,
-  }) {
-    final odometreController = TextEditingController();
-    
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(message),
-            SizedBox(height: 16),
-            TextField(
-              controller: odometreController,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                labelText: 'Odomètre (km)',
-                border: OutlineInputBorder(),
+      builder: (context) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.share_rounded, size: 40, color: AppTheme.primaryColor),
+              SizedBox(height: 16),
+              Text(
+                'Partager le voyage',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
               ),
-            ),
-          ],
+              SizedBox(height: 16),
+              Container(
+                padding: EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.grey[50],
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(details, style: TextStyle(fontSize: 13)),
+              ),
+              SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: Text('Annuler'),
+                    ),
+                  ),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        _showSuccessSnackbar(
+                          'Détails copiés dans le presse-papier',
+                        );
+                      },
+                      child: Text('Copier'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text('Annuler'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final odometre = int.tryParse(odometreController.text);
-              if (odometre != null) {
-                Navigator.pop(context);
-                onConfirm(odometre);
-              }
-            },
-            child: Text('Confirmer'),
-          ),
-        ],
       ),
     );
   }
 
   // Méthodes utilitaires
+  void _updateVoyage() {
+    final provider = Provider.of<AppProvider>(context, listen: false);
+    setState(() {
+      _voyage = provider.voyages.firstWhere((v) => v.id == _voyage.id);
+    });
+  }
+
+  void _showSuccessSnackbar(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            Icon(Icons.check_circle, color: Colors.white, size: 20),
+            SizedBox(width: 8),
+            Expanded(child: Text(message)),
+          ],
+        ),
+        backgroundColor: Colors.green,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
+  }
+
+  void _showErrorSnackbar(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            Icon(Icons.error, color: Colors.white, size: 20),
+            SizedBox(width: 8),
+            Expanded(child: Text(message)),
+          ],
+        ),
+        backgroundColor: Colors.red,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
+  }
+
+  void _showWarningSnackbar(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            Icon(Icons.warning, color: Colors.white, size: 20),
+            SizedBox(width: 8),
+            Expanded(child: Text(message)),
+          ],
+        ),
+        backgroundColor: Colors.orange,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
+  }
+
+  void _showInfoSnackbar(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            Icon(Icons.info, color: Colors.white, size: 20),
+            SizedBox(width: 8),
+            Expanded(child: Text(message)),
+          ],
+        ),
+        backgroundColor: Colors.blue,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
+  }
+
   String _formatDateTime(DateTime dateTime) {
     return '${dateTime.day}/${dateTime.month}/${dateTime.year} à ${dateTime.hour}:${dateTime.minute.toString().padLeft(2, '0')}';
   }
@@ -956,15 +1350,15 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
   IconData _getDocumentIcon(String typeDocument) {
     switch (typeDocument.toLowerCase()) {
       case 'assurance':
-        return Icons.security;
+        return Icons.security_rounded;
       case 'permis':
-        return Icons.drive_file_rename_outline;
+        return Icons.badge_rounded;
       case 'carte_grise':
-        return Icons.description;
+        return Icons.description_rounded;
       case 'controle_technique':
-        return Icons.build;
+        return Icons.build_rounded;
       default:
-        return Icons.description;
+        return Icons.description_rounded;
     }
   }
 }
