@@ -788,7 +788,7 @@ class OdooService {
           'jsonrpc': '2.0',
           'method': 'call',
           'params': {
-            'model': 'fleet.vehicle.documents',
+            'model': 'sil.document',
             'method': 'search_read',
             'args': [],
             'kwargs': {
@@ -833,15 +833,15 @@ class OdooService {
           'jsonrpc': '2.0',
           'method': 'call',
           'params': {
-            'model': 'hr.employee.documents',
+            'model': 'sil.document',
             'method': 'search_read',
             'args': [],
             'kwargs': {
-              'domain': [['employee_id', '=', driverId]],
+              'domain': [['partner_id', '=', driverId]],
               'fields': [
                 'id', 'name', 'type_document', 'status', 'date_emission',
                 'date_expiration', 'delais_alert', 'is_blocking',
-                'fichier_path', 'nom_fichier'
+                'autorite_id', 'nom_fichier', 'description'
               ],
             },
           },

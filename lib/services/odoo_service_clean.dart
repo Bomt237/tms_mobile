@@ -294,7 +294,7 @@ class OdooService {
           await _fetchAndCacheFullName();
           // récupérer et stocker le partner_id (non bloquant)
           try {
-            _partnerId = await _getUserPartnerId();
+            _partnerId = await getUserPartnerId();
           } catch (e) {
             print('⚠️ [authenticate] Impossible de récupérer le partner_id: $e');
           }
@@ -469,7 +469,7 @@ class OdooService {
   }
 
   /// Récupérer le partner_id de l'utilisateur
-  Future<int?> _getUserPartnerId() async {
+  Future<int?> getUserPartnerId() async {
     if (!isAuthenticated) throw Exception('Non authentifié');
 
     try {
@@ -544,9 +544,7 @@ class OdooService {
                   "method": "search_read", // La méthode Odoo à appeler
                   "args": [],
                   "kwargs": {
-                    "domain": [
-                      if (since != null) ["write_date", ">", _formatOdooDate(since)]
-                    ],
+                    "domain": [],
                     "fields": [
                       "id", "name", "status", "date_depart_prevue", "date_arrivee_prevue",
                       "date_depart_reelle", "date_arrivee_reelle", "compteur_depart",
@@ -613,22 +611,17 @@ class OdooService {
             "method": "search_read",
             "args": [],
             "kwargs": {
-              "domain": [
-                ['chauffeur_id.user_id', '=', _userId],
-                if (since != null) ['write_date', '>', _formatOdooDate(since)]
-              ],
+              "domain": [],
               "fields": [
-                "id",
-                "name",
-                "status",
-                "voyage_id",
-                // Champs additionnels potentiels si UI planning future:
-                // "date_debut", "date_fin", "planning_priority", "notes_planification"
+                "id", "name", "status", "date_debut", "date_fin",
+                "vehicle_id", "chauffeur_id", "convoyeur_ids", "cargaison_id", 
+                "agence_depart_ids", "agence_arrivee_ids", "contact_arrivee_ids", "contact_depart_ids"
               ],
+              "order": "date_debut desc"
             }
           },
           "id": 3
-        }),
+    }),
       ).timeout(const Duration(seconds: 20));
 
       if (response.statusCode == 200) {
@@ -664,14 +657,15 @@ class OdooService {
             "method": "search_read",
             "args": [],
             "kwargs": {
-              "domain": [
-                ['voyage_id', 'in', voyageIds],
-                if (since != null) ['write_date', '>', _formatOdooDate(since)]
+              "domain": [],
+              "fields": [
+                "id", "name", "voyage_id", "agence_id", "date_chargement",
+                "responsable_magasin", "poids_total", "volume_total", "odometre_depart"
               ],
-              "fields": ["id", "produit", "quantite", "date_chargement", "lieu", "voyage_id"],
+              "order": "date_chargement desc"
             }
           },
-          "id": 4
+          "id": 5
         }),
       ).timeout(const Duration(seconds: 20));
 
@@ -701,22 +695,23 @@ class OdooService {
           'Cookie': 'session_id=$_sessionId',
         },
         body: jsonEncode({
-          "jsonrpc": "2.0",
-          "method": "call",
-          "params": {
-            "model": "sil.dechargement",
-            "method": "search_read",
-            "args": [],
-            "kwargs": {
-              "domain": [
-                ['voyage_id', 'in', voyageIds],
-                if (since != null) ['write_date', '>', _formatOdooDate(since)]
-              ],
-              "fields": ["id", "produit", "quantite", "date_dechargement", "lieu", "voyage_id"],
-            }
-          },
-          "id": 5
-        }),
+                "jsonrpc": "2.0",
+                "method": "call",
+                "params": {
+                  "model": "sil.dechargement",
+                  "method": "search_read",
+                  "args": [],
+                  "kwargs": {
+                    "domain": [],
+                    "fields": [
+                      "id", "name", "voyage_id", "agence_id", "date_dechargement",
+                      "responsable_magasin", "poids_total", "volume_total", "odometre_arrivee"
+                    ],
+                    "order": "date_dechargement desc"
+                  }
+            },
+            "id": 6
+          }),
       ).timeout(const Duration(seconds: 20));
 
       if (response.statusCode == 200) {
@@ -737,7 +732,7 @@ class OdooService {
   Future<List<VehicleDocument>> getDocuments({List<int>? voyageIds, List<int>? vehicleIds}) async {
     if (!isAuthenticated) return [];
     
-    final partnerId = await _getUserPartnerId();
+    final partnerId = await getUserPartnerId();
     if (partnerId == null) return [];
 
     // Construire un domaine dynamique
@@ -981,7 +976,7 @@ class OdooService {
     }
     try {
       // Récupérer d'abord le partner_id
-      final partnerId = await _getUserPartnerId();
+      final partnerId = await getUserPartnerId();
       if (partnerId == null) {
         print('⚠️ Impossible de récupérer le partner_id de l\'utilisateur');
         return [];
@@ -998,7 +993,7 @@ class OdooService {
           'jsonrpc': '2.0',
           'method': 'call',
           'params': {
-            'model': 'sil.planning',
+            'model': 'sil.reservation',
             'method': 'search_read',
             'args': [],
             'kwargs': {
@@ -1041,7 +1036,7 @@ class OdooService {
           'jsonrpc': '2.0',
           'method': 'call',
           'params': {
-            'model': 'sil.planning',
+            'model': 'sil.reservation',
             'method': 'write',
             'args': [[planningId], {
               'status': 'en_cours',
@@ -1121,22 +1116,23 @@ class OdooService {
           'Cookie': 'session_id=$_sessionId',
         },
         body: jsonEncode({
-          "jsonrpc": "2.0",
-          "method": "call",
-          "params": {
-            "model": "fleet.vehicle",
-            "method": "search_read",
-            "args": [],
-            "kwargs": {
-              "domain": [['id', 'in', vehicleIds]],
-              "fields": [
-                "id", "name", "license_plate", "model_id", "brand_id", 
-                "compteur", "compteur_unit", "image_128"
-              ],
-            }
-          },
-          "id": 7
-        }),
+              "jsonrpc": "2.0",
+              "method": "call",
+              "params": {
+                "model": "fleet.vehicle",
+                "method": "search_read",
+                "args": [],
+                "kwargs": {
+                  "domain": [],
+                  "fields": [
+                    "id", "name", "license_plate", "model_id", "driver_id",
+                    "odometer", "manager_id", "type_vehicule"
+            ],
+            "order": "name asc"
+          }
+        },
+        "id": 7
+      }),
       ).timeout(const Duration(seconds: 20));
 
       if (response.statusCode == 200) {
@@ -1150,6 +1146,158 @@ class OdooService {
     } catch (e) {
       print('❌ Erreur lors de la récupération des véhicules: $e');
       return [];
+    }
+  }
+
+  /// Récupérer les messages (mail.message) depuis Odoo.
+  /// 
+  /// Paramètres optionnels:
+  /// - [since]: ne récupérer que les messages créés/modifiés après cette date
+  /// - [partnerId]: filtrer par partner_id (expéditeur ou destinataire)
+  /// - [modelName]: filtrer par modèle (ex: 'sil.voyage', 'res.partner')
+  /// - [resId]: filtrer par res_id (ID de l'enregistrement lié)
+  /// - [domain]: domaine Odoo personnalisé pour filtrage avancé
+  /// 
+  /// Retourne une liste de maps contenant les champs: id, author_id, body, date,
+  /// model, res_id, subtype_id, message_type, record_name, etc.
+  Future<List<Map<String, dynamic>>> getMessages({
+    DateTime? since,
+    int? partnerId,
+    String? modelName,
+    int? resId,
+    List<dynamic>? domain,
+  }) async {
+    if (!isAuthenticated) throw Exception('Non authentifié');
+
+    try {
+      // Construire le domaine de recherche
+      final List<dynamic> searchDomain = domain ?? [];
+      
+      if (since != null) {
+        searchDomain.add(['date', '>=', _formatOdooDate(since)]);
+      }
+      if (partnerId != null) {
+        searchDomain.add(['author_id', '=', partnerId]);
+      }
+      if (modelName != null) {
+        searchDomain.add(['model', '=', modelName]);
+      }
+      if (resId != null) {
+        searchDomain.add(['res_id', '=', resId]);
+      }
+
+      final response = await http.post(
+        Uri.parse('$baseUrl/web/dataset/call_kw'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$_sessionId',
+        },
+        body: jsonEncode({
+          "jsonrpc": "2.0",
+          "method": "call",
+          "params": {
+            "model": "mail.message",
+            "method": "search_read",
+            "args": [],
+            "kwargs": {
+              "domain": [],
+              "fields": [
+                "id",
+                "author_id",
+                "body",
+                "date",
+                "model",
+                "res_id",
+                "subtype_id",
+                "message_type",
+                "record_name",
+                "email_from",
+                "partner_ids",
+                "attachment_ids",
+              ],
+              "order": "date desc",
+            }
+          },
+          "id": 8
+        }),
+      ).timeout(const Duration(seconds: 20));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['result'] != null) {
+          return List<Map<String, dynamic>>.from(data['result']);
+        }
+      }
+      return [];
+    } catch (e) {
+      print('❌ Erreur lors de la récupération des messages: $e');
+      return [];
+    }
+  }
+
+  /// Poster un message (mail.message) dans Odoo.
+  /// 
+  /// Utilise la méthode `message_post` sur le modèle/enregistrement cible.
+  /// 
+  /// Paramètres:
+  /// - [model]: le modèle Odoo cible (ex: 'sil.voyage', 'res.partner')
+  /// - [resId]: l'ID de l'enregistrement cible
+  /// - [body]: le contenu HTML ou texte du message
+  /// - [messageType]: type de message ('comment', 'notification', 'email')
+  /// - [subtypeXmlid]: sous-type du message (ex: 'mail.mt_comment', 'mail.mt_note')
+  /// - [partnerIds]: liste des partner_ids à notifier
+  /// - [attachmentIds]: liste des attachment_ids à joindre
+  /// 
+  /// Retourne l'ID du message créé ou null en cas d'échec.
+  Future<int?> postMessage({
+    required String model,
+    required int resId,
+    required String body,
+    String messageType = 'comment',
+    String? subtypeXmlid,
+    List<int>? partnerIds,
+    List<int>? attachmentIds,
+  }) async {
+    if (!isAuthenticated) throw Exception('Non authentifié');
+
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/web/dataset/call_kw'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$_sessionId',
+        },
+        body: jsonEncode({
+          "jsonrpc": "2.0",
+          "method": "call",
+          "params": {
+            "model": model,
+            "method": "message_post",
+            "args": [],
+            "kwargs": {
+              "res_id": resId,
+              "body": body,
+              "message_type": messageType,
+              if (subtypeXmlid != null) "subtype_xmlid": subtypeXmlid,
+              if (partnerIds != null && partnerIds.isNotEmpty) "partner_ids": partnerIds,
+              if (attachmentIds != null && attachmentIds.isNotEmpty) "attachment_ids": attachmentIds,
+            }
+          },
+          "id": 9
+        }),
+      ).timeout(const Duration(seconds: 20));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['result'] != null) {
+          // message_post retourne l'ID du message créé
+          return data['result'] as int?;
+        }
+      }
+      return null;
+    } catch (e) {
+      print('❌ Erreur lors de l\'envoi du message: $e');
+      return null;
     }
   }
 }

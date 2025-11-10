@@ -82,6 +82,9 @@ class _PlanningScreenState extends State<PlanningScreen> with TickerProviderStat
   }
 
   Widget _buildPlanningList(AppProvider provider, {required String filter}) {
+    // Debug: afficher le nombre total de plannings et le filtre appliqué
+    // ignore: avoid_print
+    print('🔎 [UI] Plannings disponibles: ${provider.plannings.length} | filtre=$filter');
     List<Planning> plannings = _getFilteredPlannings(provider.plannings, filter);
     
     if (plannings.isEmpty) {

@@ -979,6 +979,55 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Section "Alertes et Notifications"
   Widget _buildAlertsSection(AppProvider provider) {
+    final items = <Widget>[];
+    if (provider.expiredDocCount > 0) {
+      items.add(_buildAlertItem(
+        icon: Icons.assignment_late,
+        title: 'Documents expirés',
+        message: '${provider.expiredDocCount} document(s) expiré(s) à régulariser',
+        color: Colors.red,
+        isUrgent: true,
+      ));
+    }
+    if (provider.expiringDocCount > 0) {
+      items.add(_buildAlertItem(
+        icon: Icons.assignment,
+        title: 'Documents expirant bientôt',
+        message: '${provider.expiringDocCount} document(s) expirent sous 30 jours',
+        color: Colors.orange,
+        isUrgent: false,
+      ));
+    }
+    if (provider.pendingSyncCount > 0) {
+      items.add(_buildAlertItem(
+        icon: Icons.sync_problem,
+        title: 'Synchronisation en attente',
+        message: '${provider.pendingSyncCount} élément(s) à synchroniser',
+        color: Colors.blue,
+        isUrgent: false,
+      ));
+    }
+    if (items.isEmpty) {
+      items.add(
+        Container(
+          margin: EdgeInsets.only(top: 4),
+          padding: EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.green.withOpacity(0.06),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: Colors.green.withOpacity(0.25)),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.check_circle, color: Colors.green),
+              SizedBox(width: 8),
+              Expanded(child: Text('Aucune alerte pour le moment', style: TextStyle(color: Colors.green[800]))),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Card(
       elevation: 2,
       child: Padding(
@@ -994,40 +1043,25 @@ class _HomeScreenState extends State<HomeScreen> {
                   size: 24,
                 ),
                 SizedBox(width: 12),
-                Text(
-                  'Alertes et Notifications',
-                  style: AppTheme.subheadingStyle.copyWith(
-                    fontWeight: FontWeight.bold,
+                Expanded(
+                  child: Text(
+                    'Alertes et Notifications',
+                    style: AppTheme.subheadingStyle.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
+                IconButton(
+                  tooltip: 'Rafraîchir',
+                  onPressed: () {
+                    Provider.of<AppProvider>(context, listen: false).refreshDashboardMetrics();
+                  },
+                  icon: Icon(Icons.refresh),
+                )
               ],
             ),
             SizedBox(height: 16),
-            
-            // Alertes de documents
-            _buildAlertItem(
-              icon: Icons.drive_file_rename_outline,
-              title: 'Permis de conduire',
-              message: 'Expire dans 30 jours',
-              color: Colors.orange,
-              isUrgent: false,
-            ),
-            
-            _buildAlertItem(
-              icon: Icons.security,
-              title: 'Assurance véhicule',
-              message: 'LT 123 AB expire la semaine prochaine',
-              color: Colors.red,
-              isUrgent: true,
-            ),
-            
-            _buildAlertItem(
-              icon: Icons.message,
-              title: 'Service logistique',
-              message: 'Nouveau message reçu',
-              color: Colors.blue,
-              isUrgent: false,
-            ),
+            ...items,
           ],
         ),
       ),
@@ -1103,6 +1137,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Section Statistiques
   Widget _buildStatisticsSection(AppProvider provider) {
+    final planned = provider.voyages.where((v) => v.status == 'planifie').length;
+    final inProgress = provider.voyages.where((v) => v.status == 'en_cours').length;
+    final reservations = provider.reservations.length;
+
     return Card(
       elevation: 2,
       child: Padding(
@@ -1111,39 +1149,38 @@ class _HomeScreenState extends State<HomeScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Statistiques du Mois',
+              'Indicateurs clés',
               style: AppTheme.subheadingStyle.copyWith(
                 fontWeight: FontWeight.bold,
               ),
             ),
             SizedBox(height: 16),
-            
             Row(
               children: [
                 Expanded(
                   child: _buildStatCard(
-                    icon: Icons.route,
-                    title: 'Voyages',
-                    value: '${provider.voyages.length}',
+                    icon: Icons.schedule,
+                    title: 'Voyages planifiés',
+                    value: '$planned',
                     color: Colors.blue,
                   ),
                 ),
                 SizedBox(width: 16),
                 Expanded(
                   child: _buildStatCard(
-                    icon: Icons.attach_money,
-                    title: 'Dépenses',
-                    value: '${provider.expenses.length}',
+                    icon: Icons.play_arrow,
+                    title: 'En cours',
+                    value: '$inProgress',
                     color: Colors.green,
                   ),
                 ),
                 SizedBox(width: 16),
                 Expanded(
                   child: _buildStatCard(
-                    icon: Icons.warning,
-                    title: 'Incidents',
-                    value: '${provider.incidents.length}',
-                    color: Colors.orange,
+                    icon: Icons.calendar_month,
+                    title: 'Réservations',
+                    value: '$reservations',
+                    color: Colors.purple,
                   ),
                 ),
               ],
@@ -1283,6 +1320,11 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildVoyagesTab() {
     return Consumer<AppProvider>(
       builder: (context, provider, child) {
+        // Debug: afficher le nombre de voyages chargés depuis la DB
+        // S'exécute à chaque rebuild, mais utile pour diagnostic ponctuel
+        // Vous pouvez commenter après vérification
+        // ignore: avoid_print
+        print('🔎 [UI] Voyages affichés: ${provider.voyages.length}');
         if (provider.isLoading) {
           return Center(child: CircularProgressIndicator());
         }
@@ -1317,53 +1359,58 @@ class _HomeScreenState extends State<HomeScreen> {
           );
         }
 
-        return ListView.builder(
-          padding: EdgeInsets.all(16),
-          itemCount: provider.voyages.length,
-          itemBuilder: (context, index) {
-            final voyage = provider.voyages[index];
-            return Card(
-              margin: EdgeInsets.only(bottom: 16),
-              child: ListTile(
-                contentPadding: EdgeInsets.all(16),
-                leading: CircleAvatar(
-                  backgroundColor: _getStatusColor(voyage.status),
-                  child: Icon(
-                    _getStatusIcon(voyage.status),
-                    color: Colors.white,
-                  ),
-                ),
-                title: Text(
-                  voyage.name,
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(height: 8),
-                    Text('${voyage.agenceDepart.name} → ${voyage.agenceArrivee.name}'),
-                    Text('Départ: ${_formatDateTime(voyage.dateDepartPrevue)}'),
-                    Text('Statut: ${_getStatusText(voyage.status)}'),
-                    if (voyage.writeDate != null)
-                      Text('MàJ: ${_formatTimestamp(voyage.writeDate!)}', style: TextStyle(fontSize: 11, color: Colors.grey[600])),
-                    if (provider.reservations.where((r) => r.voyageId == voyage.id).isNotEmpty)
-                      Text('Reservations liées: ${provider.reservations.where((r) => r.voyageId == voyage.id).length}', style: TextStyle(fontSize: 11, color: Colors.blueGrey[700])),
-                  ],
-                ),
-                trailing: Icon(Icons.arrow_forward_ios),
-                onTap: () {
-                  if (_isNavigating) return;
-                  _isNavigating = true;
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => VoyageDetailScreen(voyage: voyage),
-                    ),
-                  ).then((_) => _isNavigating = false);
-                },
-              ),
-            );
+        return RefreshIndicator(
+          onRefresh: () async {
+            await SyncService().performFullSync();
           },
+          child: ListView.builder(
+            padding: EdgeInsets.all(16),
+            itemCount: provider.voyages.length,
+            itemBuilder: (context, index) {
+              final voyage = provider.voyages[index];
+              return Card(
+                margin: EdgeInsets.only(bottom: 16),
+                child: ListTile(
+                  contentPadding: EdgeInsets.all(16),
+                  leading: CircleAvatar(
+                    backgroundColor: _getStatusColor(voyage.status),
+                    child: Icon(
+                      _getStatusIcon(voyage.status),
+                      color: Colors.white,
+                    ),
+                  ),
+                  title: Text(
+                    voyage.name,
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(height: 8),
+                      Text('${voyage.agenceDepart.name} → ${voyage.agenceArrivee.name}'),
+                      Text('Départ: ${_formatDateTime(voyage.dateDepartPrevue)}'),
+                      Text('Statut: ${_getStatusText(voyage.status)}'),
+                      if (voyage.writeDate != null)
+                        Text('MàJ: ${_formatTimestamp(voyage.writeDate!)}', style: TextStyle(fontSize: 11, color: Colors.grey[600])),
+                      if (provider.reservations.where((r) => r.voyageId == voyage.id).isNotEmpty)
+                        Text('Reservations liées: ${provider.reservations.where((r) => r.voyageId == voyage.id).length}', style: TextStyle(fontSize: 11, color: Colors.blueGrey[700])),
+                    ],
+                  ),
+                  trailing: Icon(Icons.arrow_forward_ios),
+                  onTap: () {
+                    if (_isNavigating) return;
+                    _isNavigating = true;
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => VoyageDetailScreen(voyage: voyage),
+                      ),
+                    ).then((_) => _isNavigating = false);
+                  },
+                ),
+              );
+            },
+          ),
         );
       },
     );
@@ -1665,6 +1712,9 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildPlanningTab() {
     return Consumer<AppProvider>(
       builder: (context, provider, child) {
+        // Debug: afficher le nombre de réservations/plannings simples chargés
+        // ignore: avoid_print
+        print('🔎 [UI] Réservations affichées: ${provider.reservations.length}');
         final reservations = provider.reservations;
 
         if (reservations.isEmpty) {

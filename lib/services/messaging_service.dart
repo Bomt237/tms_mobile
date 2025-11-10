@@ -136,10 +136,25 @@ class MessagingService {
   /// Envoyer un message à Odoo
   Future<bool> _sendMessageToOdoo(Message message) async {
     try {
-      // TODO: Implémenter l'envoi via l'API Odoo
-      // Utiliser le modèle mail.message d'Odoo
-      print('📤 Message envoyé à Odoo');
-      return true;
+      if (!_odooService.isAuthenticated) {
+        print('⚠️ Non authentifié, message non envoyé à Odoo');
+        return false;
+      }
+
+      // Poster le message sur le modèle sil.voyage
+      final messageId = await _odooService.postMessage(
+        model: 'sil.voyage',
+        resId: message.voyageId,
+        body: message.contenu,
+        messageType: 'comment',
+        subtypeXmlid: 'mail.mt_comment',
+      );
+
+      if (messageId != null) {
+        print('📤 Message envoyé à Odoo (ID: $messageId)');
+        return true;
+      }
+      return false;
     } catch (e) {
       print('❌ Erreur lors de l\'envoi à Odoo: $e');
       return false;
@@ -149,10 +164,35 @@ class MessagingService {
   /// Envoyer une alerte de détresse à Odoo
   Future<bool> _sendDistressToOdoo(Message message, double latitude, double longitude) async {
     try {
-      // TODO: Implémenter l'envoi d'alerte de détresse
-      // Créer un sil.incident avec gravité élevée
-      print('🚨 Alerte de détresse envoyée à Odoo');
-      return true;
+      if (!_odooService.isAuthenticated) {
+        print('⚠️ Non authentifié, alerte de détresse non envoyée');
+        return false;
+      }
+
+      // Créer un incident avec gravité élevée
+      final body = '''
+🚨 ALERTE DE DÉTRESSE 🚨
+
+${message.contenu}
+
+📍 Position GPS: $latitude, $longitude
+⏰ Heure: ${message.timestamp.toIso8601String()}
+👤 Chauffeur: ${message.expediteurNom}
+''';
+
+      final messageId = await _odooService.postMessage(
+        model: 'sil.voyage',
+        resId: message.voyageId,
+        body: body,
+        messageType: 'notification',
+        subtypeXmlid: 'mail.mt_comment', // Utiliser un sous-type approprié pour les alertes
+      );
+
+      if (messageId != null) {
+        print('🚨 Alerte de détresse envoyée à Odoo (ID: $messageId)');
+        return true;
+      }
+      return false;
     } catch (e) {
       print('❌ Erreur lors de l\'envoi de l\'alerte: $e');
       return false;
@@ -264,9 +304,58 @@ class MessagingService {
     if (!_odooService.isAuthenticated) return;
 
     try {
-      // TODO: Récupérer les nouveaux messages depuis Odoo
-      // Mettre à jour la liste locale
-      print('🔄 Synchronisation des messages');
+      // Récupérer les messages depuis Odoo
+      // Filtrer sur les messages liés au modèle sil.voyage
+      // et appartenant au chauffeur actuel (via partnerId)
+      
+      final partnerId = await _odooService.getUserPartnerId();
+      if (partnerId == null) {
+        print('⚠️ Impossible de récupérer le partner_id, synchronisation annulée');
+        return;
+      }
+
+      // Récupérer la date du dernier message local pour synchronisation incrémentale
+      DateTime? lastMessageDate;
+      if (_messages.isNotEmpty) {
+        _messages.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+        lastMessageDate = _messages.first.timestamp;
+      }
+
+      final odooMessages = await _odooService.getMessages(
+        modelName: 'sil.voyage',
+        since: lastMessageDate,
+        // On peut aussi filtrer par partnerId si nécessaire
+      );
+
+      // Convertir et ajouter les nouveaux messages
+      for (final odooMsg in odooMessages) {
+        // Vérifier si le message n'existe pas déjà localement
+        final existingIndex = _messages.indexWhere((m) {
+          // Utiliser l'ID Odoo comme référence
+          return m.id == (odooMsg['id'] as int);
+        });
+
+        if (existingIndex == -1) {
+          // Nouveau message, l'ajouter
+          final message = Message(
+            id: odooMsg['id'] as int,
+            voyageId: odooMsg['res_id'] as int? ?? 0,
+            expediteurId: (odooMsg['author_id'] as List?)?.first as int? ?? 0,
+            expediteurNom: (odooMsg['author_id'] as List?)?.last as String? ?? 'Inconnu',
+            contenu: odooMsg['body'] as String? ?? '',
+            timestamp: DateTime.parse(odooMsg['date'] as String? ?? DateTime.now().toIso8601String()),
+            type: TypeMessage.interne,
+            synchronise: true,
+            lu: false,
+          );
+
+          _messages.add(message);
+          await _saveMessageLocally(message);
+          _messageController.add(message);
+        }
+      }
+
+      print('🔄 Synchronisation des messages: ${odooMessages.length} nouveaux messages');
     } catch (e) {
       print('❌ Erreur lors de la synchronisation: $e');
     }

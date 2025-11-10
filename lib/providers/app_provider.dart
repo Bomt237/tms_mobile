@@ -10,6 +10,7 @@ import '../services/odoo_service_clean.dart';
 import '../database/database.dart';
 import '../models/reservation.dart';
 import '../services/sync_service.dart';
+// Drift helpers not needed directly here after refactor
 // LocationService import removed from provider since it was unused here.
 
 class AppProvider extends ChangeNotifier {
@@ -38,6 +39,10 @@ class AppProvider extends ChangeNotifier {
   List<Incident> _incidents = [];
   Voyage? _currentVoyage;
   DateTime? _lastSyncAt; // Horodatage de la dernière synchronisation réussie
+  // Metrics tableau de bord
+  int _expiredDocCount = 0;
+  int _expiringDocCount = 0;
+  int _pendingSyncCount = 0;
 
   // File d'attente hors ligne
   List<Map<String, dynamic>> _offlineQueue = [];
@@ -69,6 +74,9 @@ class AppProvider extends ChangeNotifier {
   List<Map<String, dynamic>> get offlineQueue => _offlineQueue;
   List<Planning> get plannings => _plannings;
   DateTime? get lastSyncAt => _lastSyncAt;
+  int get expiredDocCount => _expiredDocCount;
+  int get expiringDocCount => _expiringDocCount;
+  int get pendingSyncCount => _pendingSyncCount;
 
   // Expose sync metadata for UI (freshness badges, sorting, etc.)
   int? get currentVoyageServerId => _currentVoyage?.serverId;
@@ -165,6 +173,17 @@ class AppProvider extends ChangeNotifier {
         // Les listeners seront notifiés à la fin de chaque chargement.
         unawaited(loadReservations());
         unawaited(_loadVoyages()); // Rafraîchir la liste des voyages depuis Odoo après sync.
+        unawaited(refreshDashboardMetrics());
+        unawaited(_loadPlannings());
+        // Dump rapide des stats DB après sync pour debug
+        unawaited(() async {
+          try {
+            final stats = await AppDatabase().getDatabaseStatistics();
+            debugPrint('📊 [SYNC COMPLETED] DB stats: $stats');
+          } catch (e) {
+            debugPrint('⚠️ Stats DB indisponibles: $e');
+          }
+        }());
         notifyListeners();
       }
     });
@@ -204,6 +223,11 @@ class AppProvider extends ChangeNotifier {
         synchronise: r.synchronise,
         voyageId: r.voyageId ?? 0,
       )).toList();
+      debugPrint('📥 [DB LOAD] Réservations chargées: ${_reservations.length}');
+      // Unification: construire la vue "plannings" à partir des réservations (même dataset)
+      _plannings = rows.map(_mapPlanningFromReservationRow).toList()
+        ..sort((a, b) => a.dateDebut.compareTo(b.dateDebut));
+      debugPrint('📦 [UNIFIED] Plannings dérivés des réservations: ${_plannings.length}');
       notifyListeners();
     } catch (e) {
       debugPrint('❌ Erreur chargement réservations locales: $e');
@@ -222,6 +246,8 @@ class AppProvider extends ChangeNotifier {
       await _loadVoyages();
       await _loadExpenses();
       await _loadIncidents();
+      await loadReservations(); // Ajout pour précharger le planning simple
+      await _loadPlannings(); // Ajout pour précharger les plannings complexes
       
       // Démarrer le suivi GPS
       // await _locationService.startTracking();
@@ -254,13 +280,21 @@ class AppProvider extends ChangeNotifier {
     try {
       // Charger depuis la base locale (source de vérité après sync)
       final db = AppDatabase();
-      final rows = await db.select(db.voyages).get();
+      final q = db.select(db.voyages);
+      final did = driverId;
+      if (did != null) {
+        q.where((tbl) => tbl.chauffeurId.equals(did));
+      }
+      final rows = await q.get();
       if (rows.isNotEmpty) {
         // Récupérer les véhicules associés pour enrichir les objets
         final vehicleIds = rows.map((r) => r.vehicleId).toSet().toList();
         final vehicleRows = await (db.select(db.vehicles)..where((tbl) => tbl.id.isIn(vehicleIds))).get();
         final vehicleMap = {for (final v in vehicleRows) v.id: v};
-        _voyages = rows.map((r) => _mapVoyageRowToModel(r, vehicleMap[r.vehicleId])).toList();
+        _voyages = rows
+            .map((r) => _mapVoyageRowToModel(r, vehicleMap[r.vehicleId]))
+            .toList()
+          ..sort((a, b) => a.dateDepartPrevue.compareTo(b.dateDepartPrevue));
       } else if (_isAuthenticated) {
         // Fallback bootstrap: si aucune donnée locale, récupérer une première snapshot depuis Odoo
         final remoteVoyages = await _odooService.getVoyages();
@@ -273,7 +307,10 @@ class AppProvider extends ChangeNotifier {
         _voyages = _getOfflineVoyages();
       }
       if (_voyages.isNotEmpty) { _setCurrentVoyage(_voyages.first); }
+      debugPrint('📥 [DB LOAD] Voyages chargés: ${_voyages.length} (ex: ${_voyages.take(3).map((v) => v.name).join(', ')})');
       notifyListeners();
+      // rafraîchir les métriques liées au véhicule courant
+      unawaited(refreshDashboardMetrics());
     } catch (e) {
       _setError(e.toString());
     }
@@ -735,15 +772,8 @@ class AppProvider extends ChangeNotifier {
       if (_isConnected) {
         final success = await _odooService.startPlanning(planningId);
         if (success) {
-          // Mettre à jour le planning local
-          final index = _plannings.indexWhere((p) => p.id == planningId);
-          if (index != -1) {
-            _plannings[index] = _plannings[index].copyWith(
-              status: StatusPlanning.enCours,
-              dateDebut: DateTime.now(),
-            );
-            notifyListeners();
-          }
+          // Unification: recharger les réservations pour refléter le nouveau statut
+          await loadReservations();
         }
       } else {
         // Mode hors ligne - ajouter à la file d'attente
@@ -752,7 +782,29 @@ class AppProvider extends ChangeNotifier {
           'planningId': planningId,
           'timestamp': DateTime.now(),
         });
-        notifyListeners();
+        // Mettre à jour l'état local en attendant la sync
+        final idx = _reservations.indexWhere((r) => r.id == planningId);
+        if (idx != -1) {
+          final r = _reservations[idx];
+          _reservations[idx] = Reservation(
+            id: r.id,
+            name: r.name,
+            status: 'en_cours',
+            localUuid: r.localUuid,
+            serverId: r.serverId,
+            writeDate: DateTime.now(),
+            notes: r.notes,
+            notesPlanification: r.notesPlanification,
+            active: r.active,
+            synchronise: r.synchronise,
+            voyageId: r.voyageId,
+          );
+          // Recalculer la vue planning
+          _plannings = _plannings.map((p) => p.id == planningId
+              ? p.copyWith(status: StatusPlanning.enCours, dateDebut: DateTime.now())
+              : p).toList();
+          notifyListeners();
+        }
       }
     } catch (e) {
       print(
@@ -765,23 +817,11 @@ class AppProvider extends ChangeNotifier {
     }
   }
 
-  // Chargement des plannings
+  // Chargement des plannings (alias des réservations)
   Future<void> _loadPlannings() async {
-    try {
-      if (_isConnected) {
-        final List<dynamic> planningsData = await _odooService.getPlannings();
-        _plannings = planningsData.map((data) => Planning.fromJson(data as Map<String, dynamic>)).toList();
-      } else {
-        // Mode hors ligne - charger les données locales
-        _plannings = [];
-      }
-      notifyListeners();
-    } catch (e) {
-      print(
-          'Erreur lors du chargement des plannings. Erreur: $e'
-      );
-      _setError(e.toString());
-    }
+    // Les plannings et réservations sont identiques côté données.
+    // On recharge les réservations et on dérive la vue planning.
+    await loadReservations();
   }
 
   // Méthodes utilitaires
@@ -803,6 +843,38 @@ class AppProvider extends ChangeNotifier {
   void _setCurrentVoyage(Voyage voyage) {
     _currentVoyage = voyage;
     notifyListeners();
+  }
+
+  /// Rafraîchit les métriques du tableau de bord (documents & queue)
+  Future<void> refreshDashboardMetrics() async {
+    try {
+      final db = AppDatabase();
+      final vehicleId = _currentVoyage?.vehicle.id ?? _user['vehicle_id'];
+      if (vehicleId == null) {
+        _expiredDocCount = 0;
+        _expiringDocCount = 0;
+      } else {
+        final now = DateTime.now();
+        final soon = now.add(const Duration(days: 30));
+        final allDocs = await (db.select(db.documents)
+              ..where((d) => d.active.equals(true))
+              ..where((d) => d.vehicleId.equals(vehicleId)))
+            .get();
+        _expiredDocCount = allDocs.where((d) => d.dateExpiration.isBefore(now)).length;
+        _expiringDocCount = allDocs.where((d) => !d.dateExpiration.isBefore(now) && d.dateExpiration.isBefore(soon)).length;
+      }
+
+      // Pending sync items via SyncService statistics
+      try {
+        final stats = await SyncService().getSyncStatistics();
+        _pendingSyncCount = stats.pendingSyncItems;
+      } catch (_) {
+        // laisser la valeur précédente si indisponible
+      }
+      notifyListeners();
+    } catch (e) {
+      debugPrint('❌ Erreur refreshDashboardMetrics: $e');
+    }
   }
 
   Voyage _mapVoyageRowToModel(VoyageData r, VehicleData? v) {
@@ -857,6 +929,74 @@ class AppProvider extends ChangeNotifier {
       longitudeDepart: r.longitudeDepart,
       latitudeArrivee: r.latitudeArrivee,
       longitudeArrivee: r.longitudeArrivee,
+    );
+  }
+
+  Planning _mapPlanningFromReservationRow(ReservationData r) {
+    // Status mapping from string to enum
+    StatusPlanning status;
+    switch ((r.status).toLowerCase()) {
+      case 'en_cours':
+      case 'encours':
+        status = StatusPlanning.enCours; break;
+      case 'termine': status = StatusPlanning.termine; break;
+      case 'annule': status = StatusPlanning.annule; break;
+      case 'suspendu': status = StatusPlanning.suspendu; break;
+      case 'planifie':
+      default: status = StatusPlanning.planifie; break;
+    }
+
+    // Priority
+    final prioStr = (r.planningPriority ?? 'normale').toLowerCase();
+    final priority = prioStr == 'urgente'
+        ? PrioritePlanning.urgente
+        : prioStr == 'haute'
+            ? PrioritePlanning.haute
+            : PrioritePlanning.normale;
+
+    // Activité
+    final actStr = (r.activiteType ?? 'transport').toLowerCase();
+    final activite = actStr == 'maintenance'
+        ? TypeActivite.maintenance
+        : actStr == 'formation'
+            ? TypeActivite.formation
+            : actStr == 'inspection'
+                ? TypeActivite.inspection
+                : actStr == 'autre'
+                    ? TypeActivite.autre
+                    : TypeActivite.transport;
+
+    // Dates et durée: si null, fallback sur writeDate ou maintenant
+    final now = DateTime.now();
+    final dDebut = r.dateDebut ?? r.writeDate ?? now;
+    final dFin = r.dateFin ?? dDebut.add(const Duration(hours: 1));
+    final duree = r.dureeHeures ?? dFin.difference(dDebut).inMinutes / 60.0;
+
+    return Planning(
+      id: r.id,
+      name: r.name,
+      status: status,
+      dateDebut: dDebut,
+      dateFin: dFin,
+      dureeHeures: duree,
+      vehicleId: r.vehicleId ?? 0,
+      chauffeurId: r.chauffeurId ?? (driverId ?? 0),
+      convoyeurIds: const [],
+      cargaisonId: r.cargaisonId,
+      voyageId: r.voyageId ?? 0,
+      activiteType: activite,
+      agenceDepartIds: const [],
+      zoneDepartIds: const [],
+      agenceArriveeIds: const [],
+      zoneArriveeIds: const [],
+      motif: r.motif,
+      notes: r.notes,
+      planningPriority: priority,
+      notesPlanification: r.notesPlanification,
+      slaDelaiAffectation: r.revenuPrevisionnelMission, // pas de champ dédié, placeholder
+      createdAt: r.writeDate ?? dDebut,
+      updatedAt: r.writeDate ?? dDebut,
+      synchronise: r.synchronise,
     );
   }
 

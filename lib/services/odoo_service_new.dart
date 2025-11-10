@@ -176,7 +176,7 @@ class OdooService {
           'jsonrpc': '2.0',
           'method': 'call',
           'params': {
-            'model': 'sil.planning',
+            'model': 'sil.reservation',
             'method': 'search_read',
             'args': [],
             'kwargs': {
@@ -219,7 +219,7 @@ class OdooService {
           'jsonrpc': '2.0',
           'method': 'call',
           'params': {
-            'model': 'sil.planning',
+            'model': 'sil.reservation',
             'method': 'write',
             'args': [[planningId], {
               'status': 'en_cours',
