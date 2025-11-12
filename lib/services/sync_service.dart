@@ -549,6 +549,25 @@ class SyncService {
           return await _odooService.createIncident(Incident.fromJson(data));
         case 'depense':
           return await _odooService.createDepense(Depense.fromJson(data));
+        case 'chargement':
+          return await _odooService.createChargement(
+            voyageId: data['voyage_id'],
+            produit: data['produit'],
+            quantite: (data['quantite'] as num).toDouble(),
+            date: DateTime.parse(data['date']),
+            lieu: data['lieu'],
+            notes: data['notes'],
+            odometre: data['odometre'],
+          );
+        case 'dechargement':
+          return await _odooService.createDechargement(
+            voyageId: data['voyage_id'],
+            produit: data['produit'],
+            quantite: (data['quantite'] as num).toDouble(),
+            date: DateTime.parse(data['date']),
+            lieu: data['lieu'],
+            notes: data['notes'],
+          );
         default:
           debugPrint('⚠️ Modèle non supporté: ${item.modelName}');
           return false;

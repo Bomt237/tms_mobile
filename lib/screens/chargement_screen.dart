@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../models/voyage.dart';
 import '../utils/app_theme.dart';
+import '../database/database.dart';
+import 'package:drift/drift.dart' hide Column;
+import '../services/sync_service.dart';
 
 class ChargementScreen extends StatefulWidget {
   final Voyage voyage;
@@ -16,25 +19,39 @@ class _ChargementScreenState extends State<ChargementScreen> {
   bool _isLoading = false;
   final _observationsController = TextEditingController();
   final _odometreController = TextEditingController();
+  final AppDatabase _db = AppDatabase();
+  List<ChargementData> _items = [];
 
   @override
   void initState() {
     super.initState();
     // Récupérer le chargement existant ou en créer un nouveau
-    _chargement = widget.voyage.chargements.isNotEmpty 
-        ? widget.voyage.chargements.first 
+    _chargement = widget.voyage.chargements.isNotEmpty
+        ? widget.voyage.chargements.first
         : Chargement(
             id: 0,
             status: 'en_attente',
-            produits: widget.voyage.cargaison.produits.map((produit) => 
-              ProduitChargement(
-                id: produit.id,
-                name: produit.name,
-                quantitePrevue: produit.quantitePrevue,
-                unite: produit.unite,
-              )
-            ).toList(),
+            produits: widget.voyage.cargaison.produits
+                .map(
+                  (produit) => ProduitChargement(
+                    id: produit.id,
+                    name: produit.name,
+                    quantitePrevue: produit.quantitePrevue,
+                    unite: produit.unite,
+                  ),
+                )
+                .toList(),
           );
+    _loadLocalItems();
+  }
+
+  Future<void> _loadLocalItems() async {
+    final list =
+        await (_db.select(_db.chargements)
+              ..where((t) => t.voyageId.equals(widget.voyage.id))
+              ..orderBy([(t) => OrderingTerm.desc(t.dateChargement)]))
+            .get();
+    setState(() => _items = list);
   }
 
   @override
@@ -46,29 +63,34 @@ class _ChargementScreenState extends State<ChargementScreen> {
         children: [
           // En-tête du chargement
           _buildChargementHeader(),
-          
+
           SizedBox(height: 16),
-          
+
+          // Liste des chargements saisis
+          _buildLocalChargementsList(),
+
+          SizedBox(height: 16),
+
           // Statut du chargement
           _buildStatusCard(),
-          
+
           SizedBox(height: 16),
-          
+
           // Liste des produits à charger
           _buildProduitsList(),
-          
+
           SizedBox(height: 16),
-          
+
           // Observations
           _buildObservationsCard(),
-          
+
           SizedBox(height: 16),
-          
+
           // Odomètre
           _buildOdometerCard(),
-          
+
           SizedBox(height: 24),
-          
+
           // Boutons d'action
           _buildActionButtons(),
         ],
@@ -97,11 +119,7 @@ class _ChargementScreenState extends State<ChargementScreen> {
           children: [
             Row(
               children: [
-                Icon(
-                  Icons.upload,
-                  color: AppTheme.primaryColor,
-                  size: 32,
-                ),
+                Icon(Icons.upload, color: AppTheme.primaryColor, size: 32),
                 SizedBox(width: 16),
                 Expanded(
                   child: Column(
@@ -117,10 +135,7 @@ class _ChargementScreenState extends State<ChargementScreen> {
                       ),
                       Text(
                         'Voyage: ${widget.voyage.name}',
-                        style: TextStyle(
-                          fontSize: 16,
-                          color: Colors.grey[600],
-                        ),
+                        style: TextStyle(fontSize: 16, color: Colors.grey[600]),
                       ),
                     ],
                   ),
@@ -167,10 +182,7 @@ class _ChargementScreenState extends State<ChargementScreen> {
           children: [
             Text(
               'Statut du Chargement',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             SizedBox(height: 16),
             Row(
@@ -224,14 +236,13 @@ class _ChargementScreenState extends State<ChargementScreen> {
                 SizedBox(width: 8),
                 Text(
                   'Produits à Charger',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
                 Spacer(),
                 TextButton.icon(
-                  onPressed: _chargement.status == 'en_attente' ? _toutCharger : null,
+                  onPressed: _chargement.status == 'en_attente'
+                      ? _toutCharger
+                      : null,
                   icon: Icon(Icons.check_circle),
                   label: Text('Tout charger'),
                   style: TextButton.styleFrom(
@@ -241,7 +252,9 @@ class _ChargementScreenState extends State<ChargementScreen> {
               ],
             ),
             SizedBox(height: 16),
-            ..._chargement.produits.map((produit) => _buildProduitItem(produit)),
+            ..._chargement.produits.map(
+              (produit) => _buildProduitItem(produit),
+            ),
           ],
         ),
       ),
@@ -266,10 +279,7 @@ class _ChargementScreenState extends State<ChargementScreen> {
               Expanded(
                 child: Text(
                   produit.name,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                 ),
               ),
               if (_chargement.status == 'en_attente')
@@ -367,10 +377,7 @@ class _ChargementScreenState extends State<ChargementScreen> {
           children: [
             Text(
               'Observations',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             SizedBox(height: 16),
             TextField(
@@ -403,10 +410,7 @@ class _ChargementScreenState extends State<ChargementScreen> {
           children: [
             Text(
               'Odomètre',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             SizedBox(height: 16),
             TextField(
@@ -450,7 +454,7 @@ class _ChargementScreenState extends State<ChargementScreen> {
               ),
             ),
           ),
-        
+
         // Bouton Terminer le Chargement
         if (_chargement.status == 'en_cours')
           SizedBox(
@@ -467,7 +471,7 @@ class _ChargementScreenState extends State<ChargementScreen> {
               ),
             ),
           ),
-        
+
         // Bouton Modifier le Chargement
         if (_chargement.status == 'termine')
           SizedBox(
@@ -485,6 +489,151 @@ class _ChargementScreenState extends State<ChargementScreen> {
             ),
           ),
       ],
+    );
+  }
+
+  Widget _buildLocalChargementsList() {
+    return Card(
+      child: Padding(
+        padding: EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.list_alt, color: AppTheme.primaryColor),
+                SizedBox(width: 8),
+                Text(
+                  'Chargements saisis',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+                Spacer(),
+                TextButton.icon(
+                  onPressed: _showAddChargementDialog,
+                  icon: Icon(Icons.add),
+                  label: Text('Ajouter'),
+                ),
+              ],
+            ),
+            SizedBox(height: 12),
+            if (_items.isEmpty)
+              _buildEmptyState('Aucun chargement saisi pour ce voyage')
+            else
+              ..._items.map(
+                (e) => ListTile(
+                  leading: Icon(Icons.upload, color: AppTheme.primaryColor),
+                  title: Text(e.produit),
+                  subtitle: Text(
+                    '${e.quantite} • ${e.lieu} • ${_formatDateTime(e.dateChargement)}',
+                  ),
+                  trailing: e.synchronise
+                      ? Icon(Icons.cloud_done, color: Colors.green)
+                      : Icon(Icons.cloud_upload, color: Colors.orange),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showAddChargementDialog() {
+    final quantiteCtrl = TextEditingController();
+    final lieuCtrl = TextEditingController(
+      text: widget.voyage.agenceDepart.name,
+    );
+    final notesCtrl = TextEditingController();
+    final odometreCtrl = TextEditingController();
+    DateTime date = DateTime.now();
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Nouveau chargement'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(height: 8),
+              TextField(
+                controller: quantiteCtrl,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(labelText: 'Quantité'),
+              ),
+              SizedBox(height: 8),
+              TextField(
+                controller: lieuCtrl,
+                decoration: InputDecoration(labelText: 'Lieu'),
+              ),
+              SizedBox(height: 8),
+              TextField(
+                controller: notesCtrl,
+                decoration: InputDecoration(labelText: 'Note / Désignation'),
+              ),
+              SizedBox(height: 8),
+              TextField(
+                controller: odometreCtrl,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(labelText: 'Odomètre (km)'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text('Annuler'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final produit = notesCtrl.text.trim();
+              final q =
+                  double.tryParse(
+                    quantiteCtrl.text.trim() == ''
+                        ? '0'
+                        : quantiteCtrl.text.trim(),
+                  ) ??
+                  0;
+              final odo = int.tryParse(odometreCtrl.text.trim());
+              if (produit.isEmpty || q <= 0) return;
+              final rowId = await _db
+                  .into(_db.chargements)
+                  .insert(
+                    ChargementsCompanion(
+                      voyageId: Value(widget.voyage.id),
+                      produit: Value(produit),
+                      quantite: Value(q),
+                      dateChargement: Value(date),
+                      lieu: Value(lieuCtrl.text.trim()),
+                      notes: Value(notesCtrl.text.trim()),
+                      synchronise: const Value(false),
+                    ),
+                  );
+              // Ajouter à la queue de sync
+              await SyncService().addToSyncQueue(
+                modelName: 'chargement',
+                recordId: rowId,
+                operation: 'create',
+                data: {
+                  'voyage_id': widget.voyage.id,
+                  'produit': produit,
+                  'quantite': q,
+                  'date': date.toIso8601String(),
+                  'lieu': lieuCtrl.text.trim(),
+                  'notes': notesCtrl.text.trim(),
+                  'odometre': odo,
+                },
+              );
+              Navigator.pop(context);
+              await _loadLocalItems();
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Chargement ajouté (hors ligne)')),
+              );
+            },
+            child: Text('Enregistrer'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -507,7 +656,7 @@ class _ChargementScreenState extends State<ChargementScreen> {
     try {
       // TODO: Implémenter la logique de démarrage du chargement
       await Future.delayed(Duration(seconds: 2)); // Simulation
-      
+
       setState(() {
         _chargement = _chargement.copyWith(
           status: 'en_cours',
@@ -528,10 +677,7 @@ class _ChargementScreenState extends State<ChargementScreen> {
         _isLoading = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Erreur: $e'),
-          backgroundColor: Colors.red,
-        ),
+        SnackBar(content: Text('Erreur: $e'), backgroundColor: Colors.red),
       );
     }
   }
@@ -544,7 +690,7 @@ class _ChargementScreenState extends State<ChargementScreen> {
     try {
       // TODO: Implémenter la logique de fin du chargement
       await Future.delayed(Duration(seconds: 2)); // Simulation
-      
+
       setState(() {
         _chargement = _chargement.copyWith(
           status: 'termine',
@@ -564,10 +710,7 @@ class _ChargementScreenState extends State<ChargementScreen> {
         _isLoading = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Erreur: $e'),
-          backgroundColor: Colors.red,
-        ),
+        SnackBar(content: Text('Erreur: $e'), backgroundColor: Colors.red),
       );
     }
   }
@@ -584,12 +727,10 @@ class _ChargementScreenState extends State<ChargementScreen> {
   void _toutCharger() {
     setState(() {
       for (var produit in _chargement.produits) {
-        produit = produit.copyWith(
-          quantiteChargee: produit.quantitePrevue,
-        );
+        produit = produit.copyWith(quantiteChargee: produit.quantitePrevue);
       }
     });
-    
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text('Toutes les quantités ont été définies au maximum'),
@@ -602,7 +743,7 @@ class _ChargementScreenState extends State<ChargementScreen> {
     final quantiteController = TextEditingController(
       text: produit.quantiteChargee.toString(),
     );
-    
+
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -648,6 +789,15 @@ class _ChargementScreenState extends State<ChargementScreen> {
   // Méthodes utilitaires
   String _formatDateTime(DateTime dateTime) {
     return '${dateTime.day}/${dateTime.month}/${dateTime.year} à ${dateTime.hour}:${dateTime.minute.toString().padLeft(2, '0')}';
+  }
+
+  Widget _buildEmptyState(String message) {
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.all(12),
+        child: Text(message, style: TextStyle(color: Colors.grey)),
+      ),
+    );
   }
 
   Color _getStatusColor(String status) {

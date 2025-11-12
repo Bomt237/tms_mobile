@@ -83,6 +83,106 @@ class OdooService {
     }
   }
 
+  /// Créer un enregistrement de chargement minimal dans Odoo
+  Future<bool> createChargement({
+    required int voyageId,
+    required String produit,
+    required double quantite,
+    required DateTime date,
+    String? lieu,
+    String? notes,
+    int? odometre,
+  }) async {
+    if (!isAuthenticated) throw Exception('Non authentifié');
+    try {
+      final payload = {
+        'jsonrpc': '2.0',
+        'method': 'call',
+        'params': {
+          'model': 'sil.chargement',
+          'method': 'create',
+          'args': [
+            {
+              'voyage_id': voyageId,
+              'name': produit,
+              'date_chargement': date.toIso8601String(),
+              'poids_total': quantite,
+              'description': notes,
+              'lieu': lieu,
+              if (odometre != null) 'odometre_depart': odometre,
+            },
+          ],
+        },
+        'id': 1,
+      };
+      final resp = await http.post(
+        Uri.parse('$_baseUrl/web/dataset/call_kw'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$_sessionId',
+        },
+        body: jsonEncode(payload),
+      );
+      if (resp.statusCode == 200) {
+        final data = jsonDecode(resp.body);
+        return data['result'] != null;
+      }
+      return false;
+    } catch (e) {
+      print('[createChargement] ❌ $e');
+      return false;
+    }
+  }
+
+  /// Créer un enregistrement de déchargement minimal dans Odoo
+  Future<bool> createDechargement({
+    required int voyageId,
+    required String produit,
+    required double quantite,
+    required DateTime date,
+    String? lieu,
+    String? notes,
+  }) async {
+    if (!isAuthenticated) throw Exception('Non authentifié');
+    try {
+      final payload = {
+        'jsonrpc': '2.0',
+        'method': 'call',
+        'params': {
+          'model': 'sil.dechargement',
+          'method': 'create',
+          'args': [
+            {
+              'voyage_id': voyageId,
+              'name': produit,
+              'date_dechargement': date.toIso8601String(),
+              'poids_total': quantite,
+              'description': notes,
+              'lieu': lieu,
+            },
+          ],
+        },
+        'id': 1,
+      };
+      final resp = await http.post(
+        Uri.parse('$_baseUrl/web/dataset/call_kw'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$_sessionId',
+        },
+        body: jsonEncode(payload),
+      );
+      if (resp.statusCode == 200) {
+        final data = jsonDecode(resp.body);
+        return data['result'] != null;
+      }
+      return false;
+    } catch (e) {
+      print('[createDechargement] ❌ $e');
+      return false;
+    }
+  }
+
   /// Configurer le client depuis les préférences
   Future<void> configureFromPrefs() async {
     try {

@@ -1349,53 +1349,50 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Tab 3: Actions
   Widget _buildActionsTab() {
-    return Padding(
+    return ListView(
       padding: EdgeInsets.all(16.0),
-      child: Column(
-        children: [
-          _buildActionCard(
-            icon: Icons.add_circle,
-            title: 'Nouvelle Dépense',
-            subtitle: 'Enregistrer une dépense de voyage',
-            onTap: () => _navigateToDepense(),
-            color: Colors.green,
-          ),
-          SizedBox(height: 16),
-          _buildActionCard(
-            icon: Icons.warning,
-            title: 'Signaler un Incident',
-            subtitle: 'Déclarer un problème sur la route',
-            onTap: () => _navigateToIncident(),
-            color: Colors.orange,
-          ),
-          SizedBox(height: 16),
-          _buildActionCard(
-            icon: Icons.location_on,
-            title: 'Position GPS',
-            subtitle: 'Voir ma position actuelle',
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => MapsNavigationScreen(),
-                ),
-              );
-            },
-            color: Colors.blue,
-          ),
-          SizedBox(height: 16),
-          _buildActionCard(
-            icon: Icons.settings,
-            title: 'Paramètres',
-            subtitle: 'Configurer l\'application',
-            onTap: () => _navigateToSettingsScreen(),
-            color: Colors.grey,
-          ),
-
-          SizedBox(height: 20),
-
-          // Card: Synchronisation manuelle + logs
-          Card(
+      children: [
+        _buildActionCard(
+          icon: Icons.add_circle,
+          title: 'Nouvelle Dépense',
+          subtitle: 'Enregistrer une dépense de voyage',
+          onTap: () => _navigateToDepense(),
+          color: Colors.green,
+        ),
+        SizedBox(height: 12),
+        _buildActionCard(
+          icon: Icons.warning,
+          title: 'Signaler un Incident',
+          subtitle: 'Déclarer un problème sur la route',
+          onTap: () => _navigateToIncident(),
+          color: Colors.orange,
+        ),
+        SizedBox(height: 12),
+        _buildActionCard(
+          icon: Icons.location_on,
+          title: 'Position GPS',
+          subtitle: 'Voir ma position actuelle',
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => MapsNavigationScreen(),
+              ),
+            );
+          },
+          color: Colors.blue,
+        ),
+        SizedBox(height: 12),
+        _buildActionCard(
+          icon: Icons.settings,
+          title: 'Paramètres',
+          subtitle: 'Configurer l\'application',
+          onTap: () => _navigateToSettingsScreen(),
+          color: Colors.grey,
+        ),
+        SizedBox(height: 16),
+        // Card: Synchronisation manuelle + logs
+        Card(
             elevation: 2,
             child: Padding(
               padding: EdgeInsets.all(16),
@@ -1567,8 +1564,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ),
-        ],
-      ),
+      ],
     );
   }
 

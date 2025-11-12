@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 
 class AppTheme {
   // Couleurs principales
-  static const Color primaryColor = Color(0xFF1976D2);
-  static const Color primaryDarkColor = Color(0xFF1565C0);
-  static const Color accentColor = Color(0xFFFF9800);
+  static const Color primaryColor = Color(0xFF028639); // vert
+  static const Color primaryDarkColor = Color(0xFF016C2D);
+  static const Color accentColor = Color(0xFF011F79); // bleu
   static const Color successColor = Color(0xFF4CAF50);
   static const Color warningColor = Color(0xFFFF9800);
   static const Color errorColor = Color(0xFFF44336);
@@ -34,9 +34,13 @@ class AppTheme {
       colorScheme: ColorScheme.fromSeed(
         seedColor: primaryColor,
         brightness: Brightness.light,
+      ).copyWith(
+        primary: primaryColor,
+        secondary: accentColor,
+        tertiary: accentColor,
       ),
       primaryColor: primaryColor,
-      primarySwatch: Colors.blue,
+      // primarySwatch deprecated with Material3; rely on colorScheme
       scaffoldBackgroundColor: backgroundColor,
       cardColor: cardColor,
       appBarTheme: AppBarTheme(
@@ -192,9 +196,13 @@ class AppTheme {
       colorScheme: ColorScheme.fromSeed(
         seedColor: primaryColor,
         brightness: Brightness.dark,
+      ).copyWith(
+        primary: primaryColor,
+        secondary: accentColor,
+        tertiary: accentColor,
       ),
       primaryColor: primaryColor,
-      primarySwatch: Colors.blue,
+      // primarySwatch deprecated with Material3; rely on colorScheme
       scaffoldBackgroundColor: Color(0xFF121212),
       cardColor: Color(0xFF1E1E1E),
       appBarTheme: AppBarTheme(

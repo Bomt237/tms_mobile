@@ -108,10 +108,20 @@ class _SplashScreenState extends State<SplashScreen>
                               ),
                             ],
                           ),
-                          child: Icon(
-                            Icons.local_shipping,
-                            size: 80,
-                            color: Theme.of(context).primaryColor,
+                          clipBehavior: Clip.antiAlias,
+                          child: Padding(
+                            padding: EdgeInsets.all(10),
+                            child: Image.asset(
+                              'assets/images/logo.png',
+                              fit: BoxFit.contain,
+                              errorBuilder: (context, error, stack) {
+                                return Icon(
+                                  Icons.local_shipping,
+                                  size: 80,
+                                  color: Theme.of(context).primaryColor,
+                                );
+                              },
+                            ),
                           ),
                         ),
                         SizedBox(height: 30),

@@ -75,15 +75,33 @@ class _LoginScreenState extends State<LoginScreen> {
     return Column(
       children: [
         Container(
-          padding: EdgeInsets.all(16),
+          width: 100,
+          height: 100,
           decoration: BoxDecoration(
-            color: AppTheme.primaryColor.withOpacity(0.1),
-            shape: BoxShape.circle,
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black12,
+                blurRadius: 8,
+                offset: Offset(0, 4),
+              ),
+            ],
           ),
-          child: Icon(
-            Icons.local_shipping,
-            size: 64,
-            color: AppTheme.primaryColor,
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+            padding: EdgeInsets.all(10),
+            child: Image.asset(
+              'assets/images/logo.png',
+              fit: BoxFit.contain,
+              errorBuilder: (context, error, stack) {
+                return Icon(
+                  Icons.local_shipping,
+                  size: 64,
+                  color: AppTheme.primaryColor,
+                );
+              },
+            ),
           ),
         ),
         SizedBox(height: 16),

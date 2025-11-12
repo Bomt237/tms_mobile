@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../models/voyage.dart';
 import '../utils/app_theme.dart';
+import '../database/database.dart';
+import 'package:drift/drift.dart' hide Column;
+import '../services/sync_service.dart';
 
 class DechargementScreen extends StatefulWidget {
   final Voyage voyage;
@@ -13,6 +16,22 @@ class DechargementScreen extends StatefulWidget {
 
 class _DechargementScreenState extends State<DechargementScreen> {
   bool _isCompleted = false;
+  final AppDatabase _db = AppDatabase();
+  List<DechargementData> _items = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLocalItems();
+  }
+
+  Future<void> _loadLocalItems() async {
+    final list = await (_db.select(_db.dechargements)
+          ..where((t) => t.voyageId.equals(widget.voyage.id))
+          ..orderBy([(t) => OrderingTerm.desc(t.dateDechargement)]))
+        .get();
+    setState(() => _items = list);
+  }
   
   @override
   Widget build(BuildContext context) {
@@ -50,6 +69,8 @@ class _DechargementScreenState extends State<DechargementScreen> {
               ),
             ),
           ),
+          SizedBox(height: 16),
+          _buildLocalDechargementsList(),
           SizedBox(height: 16),
           Card(
             child: Padding(
@@ -117,8 +138,141 @@ class _DechargementScreenState extends State<DechargementScreen> {
               child: Text('Confirmer le déchargement'),
             ),
           ),
+          SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _showAddDechargementDialog,
+              icon: Icon(Icons.add),
+              label: Text('Ajouter un déchargement'),
+            ),
+          ),
         ],
       ),
     );
+  }
+
+  Widget _buildLocalDechargementsList() {
+    return Card(
+      child: Padding(
+        padding: EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.list_alt, color: AppTheme.primaryColor),
+                SizedBox(width: 8),
+                Text('Déchargements saisis',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                Spacer(),
+                TextButton.icon(
+                  onPressed: _showAddDechargementDialog,
+                  icon: Icon(Icons.add),
+                  label: Text('Ajouter'),
+                )
+              ],
+            ),
+            SizedBox(height: 12),
+            if (_items.isEmpty)
+              Center(child: Text('Aucun déchargement saisi', style: TextStyle(color: Colors.grey)))
+            else
+              ..._items.map((e) => ListTile(
+                    leading: Icon(Icons.download, color: AppTheme.primaryColor),
+                    title: Text(e.produit),
+                    subtitle: Text(
+                        '${e.quantite} • ${e.lieu} • ${_formatDateTime(e.dateDechargement)}'),
+                    trailing: e.synchronise
+                        ? Icon(Icons.cloud_done, color: Colors.green)
+                        : Icon(Icons.cloud_upload, color: Colors.orange),
+                  )),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showAddDechargementDialog() {
+    final produitCtrl = TextEditingController();
+    final quantiteCtrl = TextEditingController();
+    final lieuCtrl = TextEditingController(text: widget.voyage.agenceArrivee.name);
+    final notesCtrl = TextEditingController();
+    DateTime date = DateTime.now();
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Nouveau déchargement'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: produitCtrl,
+                decoration: InputDecoration(labelText: 'Produit'),
+              ),
+              SizedBox(height: 8),
+              TextField(
+                controller: quantiteCtrl,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(labelText: 'Quantité'),
+              ),
+              SizedBox(height: 8),
+              TextField(
+                controller: lieuCtrl,
+                decoration: InputDecoration(labelText: 'Lieu'),
+              ),
+              SizedBox(height: 8),
+              TextField(
+                controller: notesCtrl,
+                decoration: InputDecoration(labelText: 'Notes'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text('Annuler')),
+          ElevatedButton(
+            onPressed: () async {
+              final produit = produitCtrl.text.trim();
+              final q = double.tryParse(quantiteCtrl.text.trim() == '' ? '0' : quantiteCtrl.text.trim()) ?? 0;
+              if (produit.isEmpty || q <= 0) return;
+              final rowId = await _db.into(_db.dechargements).insert(DechargementsCompanion(
+                    voyageId: Value(widget.voyage.id),
+                    produit: Value(produit),
+                    quantite: Value(q),
+                    dateDechargement: Value(date),
+                    lieu: Value(lieuCtrl.text.trim()),
+                    notes: Value(notesCtrl.text.trim()),
+                    synchronise: const Value(false),
+                  ));
+              await SyncService().addToSyncQueue(
+                modelName: 'dechargement',
+                recordId: rowId,
+                operation: 'create',
+                data: {
+                  'voyage_id': widget.voyage.id,
+                  'produit': produit,
+                  'quantite': q,
+                  'date': date.toIso8601String(),
+                  'lieu': lieuCtrl.text.trim(),
+                  'notes': notesCtrl.text.trim(),
+                },
+              );
+              Navigator.pop(context);
+              await _loadLocalItems();
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Déchargement ajouté (hors ligne)')),
+              );
+            },
+            child: Text('Enregistrer'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatDateTime(DateTime dateTime) {
+    return '${dateTime.day}/${dateTime.month}/${dateTime.year} à ${dateTime.hour}:${dateTime.minute.toString().padLeft(2, '0')}';
   }
 }
