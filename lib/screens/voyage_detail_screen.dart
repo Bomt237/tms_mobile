@@ -41,7 +41,11 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
       appBar: AppBar(
         title: Text(
           'Détails du Voyage',
-          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 18),
+          style: TextStyle(
+            fontWeight: FontWeight.w600,
+            fontSize: 18,
+            color: Theme.of(context).textTheme.titleLarge?.color,
+          ),
         ),
         backgroundColor: Colors.white,
         foregroundColor: AppTheme.primaryColor,
@@ -317,40 +321,41 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
       color: Colors.white,
       child: Column(
         children: [
-          // Boutons d'état principaux
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (_voyage.peutDemarrer)
-                _buildStatusButton(
+          // Bouton d'état principal (un seul visible selon le statut)
+          Builder(
+            builder: (context) {
+              if (_voyage.peutDemarrer) {
+                return _buildPrimaryStatusButton(
                   'DÉMARRER',
                   Icons.play_arrow_rounded,
                   Colors.green,
                   _demarrerVoyage,
-                ),
-              if (_voyage.peutArriver)
-                _buildStatusButton(
+                );
+              } else if (_voyage.peutArriver) {
+                return _buildPrimaryStatusButton(
                   'ARRIVÉE',
                   Icons.flag_rounded,
                   Colors.blue,
                   _arriveeDestination,
-                ),
-              if (_voyage.peutDemarrerRetour)
-                _buildStatusButton(
+                );
+              } else if (_voyage.peutDemarrerRetour) {
+                return _buildPrimaryStatusButton(
                   'RETOUR',
                   Icons.replay_rounded,
                   Colors.orange,
                   _demarrerRetour,
-                ),
-              if (_voyage.peutTerminer)
-                _buildStatusButton(
+                );
+              } else if (_voyage.peutTerminer) {
+                return _buildPrimaryStatusButton(
                   'TERMINER',
                   Icons.check_circle_rounded,
                   Colors.red,
                   _terminerMission,
-                ),
-            ],
+                );
+              } else {
+                return SizedBox.shrink();
+              }
+            },
           ),
 
           SizedBox(height: 12),
@@ -419,6 +424,38 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
             ),
             shadowColor: color.withOpacity(0.3),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPrimaryStatusButton(
+    String text,
+    IconData icon,
+    Color color,
+    VoidCallback onPressed,
+  ) {
+    return SizedBox(
+      width: double.infinity,
+      child: ElevatedButton.icon(
+        onPressed: onPressed,
+        icon: Icon(icon, size: 22),
+        label: Padding(
+          padding: EdgeInsets.symmetric(vertical: 6),
+          child: Text(
+            text,
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          ),
+        ),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: color,
+          foregroundColor: Colors.white,
+          padding: EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          shadowColor: color.withOpacity(0.3),
+          elevation: 3,
         ),
       ),
     );
@@ -1344,10 +1381,12 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
     title: 'Arrivée à Destination',
     message: 'Saisissez l\'odomètre d\'arrivée',
     icon: Icons.flag_rounded,
+    confirmLabel: 'Terminée',
     onConfirm: (odometre) async {
       try {
         final provider = Provider.of<AppProvider>(context, listen: false);
-        await provider.finishVoyage(_voyage.id, odometre);
+        // Respecte le workflow Odoo: passe à "arrivee" au clic Arrivée
+        await provider.arriveeVoyage(_voyage.id, odometre);
         _updateVoyage();
         _showSuccessSnackbar('Arrivée enregistrée avec succès');
       } catch (e) {
@@ -1356,26 +1395,22 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
     },
   );
 
-  void _demarrerRetour() => _showModernOdometerDialog(
-    title: 'Démarrer le Retour',
-    message: 'Saisissez l\'odomètre de départ du retour',
-    icon: Icons.replay_rounded,
-    onConfirm: (odometre) async {
-      try {
-        final provider = Provider.of<AppProvider>(context, listen: false);
-        await provider.startVoyage(_voyage.id, odometre);
-        _updateVoyage();
-        _showSuccessSnackbar('Retour démarré avec succès');
-      } catch (e) {
-        _showErrorSnackbar('Erreur: $e');
-      }
-    },
-  );
+  void _demarrerRetour() async {
+    try {
+      final provider = Provider.of<AppProvider>(context, listen: false);
+      await provider.retourVoyage(_voyage.id);
+      _updateVoyage();
+      _showSuccessSnackbar('Retour démarré avec succès');
+    } catch (e) {
+      _showErrorSnackbar('Erreur: $e');
+    }
+  }
 
   void _terminerMission() => _showModernOdometerDialog(
     title: 'Terminer la Mission',
     message: 'Saisissez l\'odomètre final',
     icon: Icons.check_circle_rounded,
+    confirmLabel: 'Terminée',
     onConfirm: (odometre) async {
       try {
         final provider = Provider.of<AppProvider>(context, listen: false);
@@ -1483,6 +1518,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
     required String title,
     required String message,
     required IconData icon,
+    String confirmLabel = 'Confirmer',
     required Function(int) onConfirm,
   }) {
     final odometreController = TextEditingController();
@@ -1559,7 +1595,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                       ),
-                      child: Text('Confirmer'),
+                      child: Text(confirmLabel),
                     ),
                   ),
                 ],

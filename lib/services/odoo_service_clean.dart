@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -211,9 +212,9 @@ class OdooService {
               vals['agence_id'] == 0) {
             final int arriveeId = vRow.agenceArriveeId;
             final int departId = vRow.agenceDepartId;
-            vals['agence_id'] = (arriveeId != 0 && arriveeId != null)
+            vals['agence_id'] = (arriveeId != 0)
                 ? arriveeId
-                : ((departId != 0 && departId != null) ? departId : null);
+                : ((departId != 0) ? departId : null);
           }
           vals['cargaison_id'] = vRow.cargaisonId;
         }
@@ -1961,13 +1962,641 @@ class OdooService {
     try {
       print("[finishVoyage] Session id $_sessionId");
       print("[finishVoyage] User id $_userId");
-      final response = await http.post(
-        Uri.parse('$_baseUrl/web/dataset/call_kw'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Cookie': 'session_id=$_sessionId',
+      print(
+        "[finishVoyage] Voyage ID: $voyageId, Odomètre retour: $compteurRetour",
+      );
+
+      // 1) appeler l'action serveur assurant la transition correcte (si elle existe)
+      // Note: action_terminer pourrait ne pas exister, on essaie d'abord avec write directement
+      final dateArrivee = DateFormat(
+        'yyyy-MM-dd HH:mm:ss',
+      ).format(DateTime.now());
+      final writeVals = <String, dynamic>{
+        'status': 'termine',
+        'date_arrivee_reelle': dateArrivee,
+        'compteur_retour': compteurRetour,
+      };
+
+      final writePayload = {
+        'jsonrpc': '2.0',
+        'method': 'call',
+        'params': {
+          'model': 'sil.voyage',
+          'method': 'write',
+          'args': [
+            [voyageId],
+            writeVals,
+          ],
+          'kwargs': {},
         },
-        body: jsonEncode({
+        'id': 5,
+      };
+      print('[finishVoyage] Appel write...');
+      print('[finishVoyage] Payload: ${jsonEncode(writePayload)}');
+      print('[finishVoyage] URL: $_baseUrl/web/dataset/call_kw');
+
+      http.Response respWrite;
+      try {
+        print('[finishVoyage] ⏳ Envoi de la requête HTTP...');
+        respWrite = await http
+            .post(
+              Uri.parse('$_baseUrl/web/dataset/call_kw'),
+              headers: {
+                'Content-Type': 'application/json',
+                'Cookie': 'session_id=$_sessionId',
+              },
+              body: jsonEncode(writePayload),
+            )
+            .timeout(const Duration(seconds: 30));
+        print('[finishVoyage] ✅ Réponse HTTP reçue');
+      } catch (e, stackTrace) {
+        print('[finishVoyage] ❌ Erreur lors de l\'appel HTTP: $e');
+        print('[finishVoyage] Type d\'erreur: ${e.runtimeType}');
+        print('[finishVoyage] StackTrace: $stackTrace');
+        if (e is TimeoutException) {
+          print('[finishVoyage] ⏱️ Timeout après 30 secondes');
+        } else if (e.toString().contains('ClientException') ||
+            e.toString().contains('Connection closed')) {
+          print('[finishVoyage] 🔌 Connection fermée pendant la réception');
+        }
+        return false;
+      }
+
+      print('[finishVoyage] HTTP Status: ${respWrite.statusCode}');
+      print('[finishVoyage] Response headers: ${respWrite.headers}');
+      print('[finishVoyage] Response body length: ${respWrite.body.length}');
+
+      if (respWrite.statusCode == 200) {
+        try {
+          final writeData = jsonDecode(respWrite.body);
+          print('[finishVoyage] Response data: ${jsonEncode(writeData)}');
+          if (writeData['error'] != null) {
+            final error = writeData['error'];
+            print('[finishVoyage] ❌ Erreur Odoo détectée');
+            print('[finishVoyage] Code: ${error['code']}');
+            print('[finishVoyage] Message: ${error['message']}');
+
+            // Extraire le message d'erreur détaillé si disponible
+            if (error['data'] != null) {
+              final data = error['data'];
+              print('[finishVoyage] Type d\'erreur: ${data['name']}');
+              if (data['message'] != null) {
+                print(
+                  '[finishVoyage] 📝 Message d\'erreur Odoo: ${data['message']}',
+                );
+              }
+              if (data['debug'] != null) {
+                final debug = data['debug'] as String;
+                final lines = debug.split('\n');
+                if (lines.isNotEmpty) {
+                  final lastLine = lines.last.trim();
+                  if (lastLine.isNotEmpty && !lastLine.startsWith('File')) {
+                    print(
+                      '[finishVoyage] 📝 Dernière ligne traceback: $lastLine',
+                    );
+                  }
+                }
+                print('[finishVoyage] 🔍 Debug (premières lignes):');
+                for (int i = 0; i < lines.length && i < 20; i++) {
+                  print('[finishVoyage]   ${lines[i]}');
+                }
+              }
+            }
+            return false;
+          }
+          final result = writeData['result'] == true;
+          print('[finishVoyage] ✅ write réussi, result: $result');
+          return result;
+        } catch (e) {
+          print('[finishVoyage] ⚠️ Erreur parsing response: $e');
+          print('[finishVoyage] Raw body: ${respWrite.body}');
+          return false;
+        }
+      } else {
+        print('[finishVoyage] ❌ Status code non-200: ${respWrite.statusCode}');
+        print('[finishVoyage] Response body: ${respWrite.body}');
+        return false;
+      }
+    } catch (e, stackTrace) {
+      print('[finishVoyage] ❌ Erreur lors de la finalisation du voyage: $e');
+      print('[finishVoyage] StackTrace: $stackTrace');
+      return false;
+    }
+  }
+
+  /// Marquer l'arrivée d'un voyage (status: arrivee) puis mettre à jour l'odomètre
+  Future<bool> arriveeVoyage(int voyageId, int odometreArrivee) async {
+    if (!isAuthenticated) throw Exception('Non authentifié');
+    if (_userId == null) {
+      print(
+        '❌ [arriveeVoyage] userId est null, impossible de marquer l\'arrivée',
+      );
+      throw Exception('userId non défini');
+    }
+    try {
+      print("[arriveeVoyage] Session id $_sessionId");
+      print("[arriveeVoyage] User id $_userId");
+      print("[arriveeVoyage] Voyage ID: $voyageId, Odomètre: $odometreArrivee");
+
+      // 1) appeler l'action serveur assurant la transition correcte
+      final actionPayload = {
+        'jsonrpc': '2.0',
+        'method': 'call',
+        'params': {
+          'model': 'sil.voyage',
+          'method': 'action_arrivee',
+          'args': [
+            [voyageId],
+          ],
+          'kwargs': {},
+        },
+        'id': 1,
+      };
+      print('[arriveeVoyage][1] Appel action_arrivee...');
+      print('[arriveeVoyage][1] Payload: ${jsonEncode(actionPayload)}');
+      print('[arriveeVoyage][1] URL: $_baseUrl/web/dataset/call_kw');
+
+      http.Response? respAction;
+      bool httpError = false;
+      try {
+        print('[arriveeVoyage][1] ⏳ Envoi de la requête HTTP...');
+        respAction = await http
+            .post(
+              Uri.parse('$_baseUrl/web/dataset/call_kw'),
+              headers: {
+                'Content-Type': 'application/json',
+                'Cookie': 'session_id=$_sessionId',
+              },
+              body: jsonEncode(actionPayload),
+            )
+            .timeout(const Duration(seconds: 30));
+        print('[arriveeVoyage][1] ✅ Réponse HTTP reçue');
+      } catch (e, stackTrace) {
+        print('[arriveeVoyage][1] ❌ Erreur lors de l\'appel HTTP: $e');
+        print('[arriveeVoyage][1] Type d\'erreur: ${e.runtimeType}');
+        print('[arriveeVoyage][1] StackTrace: $stackTrace');
+        httpError = true;
+        if (e is TimeoutException) {
+          print('[arriveeVoyage][1] ⏱️ Timeout après 30 secondes');
+          print(
+            '[arriveeVoyage][1] ⚠️ On continue avec le write malgré le timeout',
+          );
+        } else if (e.toString().contains('ClientException') ||
+            e.toString().contains('Connection closed')) {
+          print('[arriveeVoyage][1] 🔌 Connection fermée pendant la réception');
+          print(
+            '[arriveeVoyage][1] ⚠️ On continue avec le write malgré la fermeture de connexion',
+          );
+        } else {
+          // Pour les autres erreurs, on relance l'exception
+          rethrow;
+        }
+      }
+
+      // Si erreur HTTP, on passe directement au write
+      if (httpError) {
+        print(
+          '[arriveeVoyage][1] ⚠️ Erreur HTTP, on passe directement au write',
+        );
+        // On saute le traitement de la réponse et on continue avec le write
+        // actionArriveeSuccess restera false
+      } else {
+        print('[arriveeVoyage][1] HTTP Status: ${respAction!.statusCode}');
+        print('[arriveeVoyage][1] Response headers: ${respAction.headers}');
+        print(
+          '[arriveeVoyage][1] Response body length: ${respAction.body.length}',
+        );
+
+        if (respAction.statusCode != 200) {
+          print(
+            '[arriveeVoyage][1] ❌ Status code non-200: ${respAction.statusCode}',
+          );
+          print('[arriveeVoyage][1] Response body: ${respAction.body}');
+          // On continue quand même avec le write
+          print(
+            '[arriveeVoyage][1] ⚠️ On continue avec le write malgré le status code non-200',
+          );
+        }
+      }
+
+      bool actionArriveeSuccess = false;
+      if (!httpError && respAction != null) {
+        try {
+          final actionData = jsonDecode(respAction.body);
+          print('[arriveeVoyage][1] Response data: ${jsonEncode(actionData)}');
+          if (actionData['error'] != null) {
+            final error = actionData['error'];
+            print('[arriveeVoyage][1] ❌ Erreur Odoo détectée');
+            print('[arriveeVoyage][1] Code: ${error['code']}');
+            print('[arriveeVoyage][1] Message: ${error['message']}');
+
+            // Extraire le message d'erreur détaillé si disponible
+            String? errorMessage;
+            if (error['data'] != null) {
+              final data = error['data'];
+              print('[arriveeVoyage][1] Type d\'erreur: ${data['name']}');
+              if (data['message'] != null) {
+                errorMessage = data['message'] as String;
+                print(
+                  '[arriveeVoyage][1] 📝 Message d\'erreur Odoo: $errorMessage',
+                );
+              }
+              if (data['debug'] != null) {
+                final debug = data['debug'] as String;
+                // Extraire la dernière ligne du traceback qui contient souvent le message
+                final lines = debug.split('\n');
+                if (lines.isNotEmpty) {
+                  final lastLine = lines.last.trim();
+                  if (lastLine.isNotEmpty && !lastLine.startsWith('File')) {
+                    print(
+                      '[arriveeVoyage][1] 📝 Dernière ligne traceback: $lastLine',
+                    );
+                  }
+                }
+                // Afficher les 20 premières lignes du debug pour voir le contexte
+                print('[arriveeVoyage][1] 🔍 Debug (premières lignes):');
+                for (int i = 0; i < lines.length && i < 20; i++) {
+                  print('[arriveeVoyage][1]   ${lines[i]}');
+                }
+              }
+            }
+
+            // Détecter les erreurs non-critiques (email manquant, colonne manquante, etc.)
+            bool isNonCriticalError = false;
+            if (errorMessage != null) {
+              // Erreur d'email manquant
+              if (errorMessage.contains('adresse e-mail') &&
+                  errorMessage.contains('expéditeur')) {
+                print(
+                  '[arriveeVoyage][1] ⚠️ Erreur email non-critique, on continue avec le write',
+                );
+                isNonCriticalError = true;
+              }
+              // Erreur de colonne manquante dans la base de données
+              else if (errorMessage.contains('does not exist') ||
+                  errorMessage.contains('UndefinedColumn') ||
+                  (errorMessage.contains('column') &&
+                      errorMessage.contains('does not exist'))) {
+                print(
+                  '[arriveeVoyage][1] ⚠️ Erreur de colonne manquante non-critique, on continue avec le write',
+                );
+                isNonCriticalError = true;
+              }
+            }
+            // Vérifier aussi le type d'erreur (psycopg2.errors.UndefinedColumn)
+            if (!isNonCriticalError && error['data'] != null) {
+              final data = error['data'];
+              final errorName = data['name'] as String?;
+              if (errorName != null &&
+                  (errorName.contains('UndefinedColumn') ||
+                      errorName.contains('psycopg2'))) {
+                print(
+                  '[arriveeVoyage][1] ⚠️ Erreur de base de données non-critique, on continue avec le write',
+                );
+                isNonCriticalError = true;
+              }
+            }
+
+            if (isNonCriticalError) {
+              actionArriveeSuccess =
+                  false; // On marque comme échec mais on continue
+            } else {
+              // Pour les autres erreurs, on arrête
+              print(
+                '[arriveeVoyage][1] ❌ Erreur critique, arrêt de la procédure',
+              );
+              return false;
+            }
+          } else {
+            actionArriveeSuccess = true;
+            print('[arriveeVoyage][1] ✅ action_arrivee réussie');
+          }
+        } catch (e) {
+          print('[arriveeVoyage][1] ⚠️ Erreur parsing response: $e');
+          print('[arriveeVoyage][1] Raw body: ${respAction.body}');
+          // En cas d'erreur de parsing, on continue quand même avec le write
+          actionArriveeSuccess = false;
+        }
+      }
+
+      // 2) mettre à jour les champs informatifs (odomètre/date si besoin)
+      // On continue même si action_arrivee a échoué (erreur email non-critique)
+      if (!actionArriveeSuccess) {
+        print(
+          '[arriveeVoyage] ⚠️ action_arrivee a échoué, mais on continue avec le write pour mettre à jour le statut',
+        );
+      }
+      final dateArrivee = DateFormat(
+        'yyyy-MM-dd HH:mm:ss',
+      ).format(DateTime.now());
+      final writeVals = <String, dynamic>{
+        'date_arrivee_reelle': dateArrivee,
+        'compteur_retour': odometreArrivee,
+      };
+
+      // Si action_arrivee a échoué, on essaie de mettre à jour le statut directement
+      if (!actionArriveeSuccess) {
+        writeVals['status'] = 'arrivee';
+        print(
+          '[arriveeVoyage][2] ⚠️ Ajout du statut "arrivee" dans le write car action_arrivee a échoué',
+        );
+      }
+
+      final writePayload = {
+        'jsonrpc': '2.0',
+        'method': 'call',
+        'params': {
+          'model': 'sil.voyage',
+          'method': 'write',
+          'args': [
+            [voyageId],
+            writeVals,
+          ],
+          'kwargs': {},
+        },
+        'id': 2,
+      };
+      print('[arriveeVoyage][2] Appel write...');
+      print('[arriveeVoyage][2] Payload: ${jsonEncode(writePayload)}');
+      print('[arriveeVoyage][2] URL: $_baseUrl/web/dataset/call_kw');
+
+      http.Response? respWrite;
+      try {
+        print('[arriveeVoyage][2] ⏳ Envoi de la requête HTTP...');
+        respWrite = await http
+            .post(
+              Uri.parse('$_baseUrl/web/dataset/call_kw'),
+              headers: {
+                'Content-Type': 'application/json',
+                'Cookie': 'session_id=$_sessionId',
+              },
+              body: jsonEncode(writePayload),
+            )
+            .timeout(const Duration(seconds: 30));
+        print('[arriveeVoyage][2] ✅ Réponse HTTP reçue');
+      } catch (e, stackTrace) {
+        print('[arriveeVoyage][2] ❌ Erreur lors de l\'appel HTTP: $e');
+        print('[arriveeVoyage][2] Type d\'erreur: ${e.runtimeType}');
+        print('[arriveeVoyage][2] StackTrace: $stackTrace');
+        if (e is TimeoutException) {
+          print('[arriveeVoyage][2] ⏱️ Timeout après 30 secondes');
+        } else if (e.toString().contains('ClientException') ||
+            e.toString().contains('Connection closed')) {
+          print('[arriveeVoyage][2] 🔌 Connection fermée pendant la réception');
+        }
+        rethrow;
+      }
+
+      print('[arriveeVoyage][2] HTTP Status: ${respWrite.statusCode}');
+      print('[arriveeVoyage][2] Response headers: ${respWrite.headers}');
+      print(
+        '[arriveeVoyage][2] Response body length: ${respWrite.body.length}',
+      );
+
+      if (respWrite.statusCode == 200) {
+        try {
+          final writeData = jsonDecode(respWrite.body);
+          print('[arriveeVoyage][2] Response data: ${jsonEncode(writeData)}');
+          if (writeData['error'] != null) {
+            final error = writeData['error'];
+            print('[arriveeVoyage][2] ❌ Erreur Odoo détectée');
+            print('[arriveeVoyage][2] Code: ${error['code']}');
+            print('[arriveeVoyage][2] Message: ${error['message']}');
+
+            // Extraire le message d'erreur détaillé si disponible
+            if (error['data'] != null) {
+              final data = error['data'];
+              print('[arriveeVoyage][2] Type d\'erreur: ${data['name']}');
+              if (data['message'] != null) {
+                print(
+                  '[arriveeVoyage][2] 📝 Message d\'erreur Odoo: ${data['message']}',
+                );
+              }
+              if (data['debug'] != null) {
+                final debug = data['debug'] as String;
+                final lines = debug.split('\n');
+                if (lines.isNotEmpty) {
+                  final lastLine = lines.last.trim();
+                  if (lastLine.isNotEmpty && !lastLine.startsWith('File')) {
+                    print(
+                      '[arriveeVoyage][2] 📝 Dernière ligne traceback: $lastLine',
+                    );
+                  }
+                }
+                print('[arriveeVoyage][2] 🔍 Debug (premières lignes):');
+                for (int i = 0; i < lines.length && i < 20; i++) {
+                  print('[arriveeVoyage][2]   ${lines[i]}');
+                }
+              }
+            }
+            return false;
+          }
+          final result = writeData['result'] == true;
+          print('[arriveeVoyage][2] ✅ write réussi, result: $result');
+          return result;
+        } catch (e) {
+          print('[arriveeVoyage][2] ⚠️ Erreur parsing response: $e');
+          print('[arriveeVoyage][2] Raw body: ${respWrite.body}');
+          return false;
+        }
+      } else {
+        print(
+          '[arriveeVoyage][2] ❌ Status code non-200: ${respWrite.statusCode}',
+        );
+        print('[arriveeVoyage][2] Response body: ${respWrite.body}');
+        return false;
+      }
+    } catch (e, stackTrace) {
+      print('[arriveeVoyage] ❌ Erreur lors du passage à l\'arrivée: $e');
+      print('[arriveeVoyage] StackTrace: $stackTrace');
+      if (e is TimeoutException) {
+        print('[arriveeVoyage] ⏱️ TimeoutException: ${e.message}');
+      } else if (e.toString().contains('ClientException') ||
+          e.toString().contains('Connection closed')) {
+        print('[arriveeVoyage] 🔌 ClientException/Connection closed détecté');
+        print('[arriveeVoyage] Type d\'erreur: ${e.runtimeType}');
+      }
+      return false;
+    }
+  }
+
+  /// Passer un voyage en retour
+  Future<bool> retourVoyage(int voyageId) async {
+    if (!isAuthenticated) throw Exception('Non authentifié');
+    if (_userId == null) {
+      print(
+        '❌ [retourVoyage] userId est null, impossible de marquer le retour',
+      );
+      throw Exception('userId non défini');
+    }
+    try {
+      print("[retourVoyage] Session id $_sessionId");
+      print("[retourVoyage] User id $_userId");
+      print("[retourVoyage] Voyage ID: $voyageId");
+
+      // 1) appeler l'action serveur assurant la transition correcte
+      final actionPayload = {
+        'jsonrpc': '2.0',
+        'method': 'call',
+        'params': {
+          'model': 'sil.voyage',
+          'method': 'action_retour',
+          'args': [
+            [voyageId],
+          ],
+          'kwargs': {},
+        },
+        'id': 3,
+      };
+      print('[retourVoyage][1] Appel action_retour...');
+      print('[retourVoyage][1] Payload: ${jsonEncode(actionPayload)}');
+      print('[retourVoyage][1] URL: $_baseUrl/web/dataset/call_kw');
+
+      http.Response? respAction;
+      bool httpError = false;
+      try {
+        print('[retourVoyage][1] ⏳ Envoi de la requête HTTP...');
+        respAction = await http
+            .post(
+              Uri.parse('$_baseUrl/web/dataset/call_kw'),
+              headers: {
+                'Content-Type': 'application/json',
+                'Cookie': 'session_id=$_sessionId',
+              },
+              body: jsonEncode(actionPayload),
+            )
+            .timeout(const Duration(seconds: 30));
+        print('[retourVoyage][1] ✅ Réponse HTTP reçue');
+      } catch (e, stackTrace) {
+        print('[retourVoyage][1] ❌ Erreur lors de l\'appel HTTP: $e');
+        print('[retourVoyage][1] Type d\'erreur: ${e.runtimeType}');
+        print('[retourVoyage][1] StackTrace: $stackTrace');
+        httpError = true;
+        if (e is TimeoutException) {
+          print('[retourVoyage][1] ⏱️ Timeout après 30 secondes');
+          print(
+            '[retourVoyage][1] ⚠️ On continue avec le write malgré le timeout',
+          );
+        } else if (e.toString().contains('ClientException') ||
+            e.toString().contains('Connection closed')) {
+          print('[retourVoyage][1] 🔌 Connection fermée pendant la réception');
+          print(
+            '[retourVoyage][1] ⚠️ On continue avec le write malgré la fermeture de connexion',
+          );
+        } else {
+          rethrow;
+        }
+      }
+
+      // Si erreur HTTP, on passe directement au write
+      if (httpError) {
+        print(
+          '[retourVoyage][1] ⚠️ Erreur HTTP, on passe directement au write',
+        );
+      } else {
+        print('[retourVoyage][1] HTTP Status: ${respAction!.statusCode}');
+        print('[retourVoyage][1] Response headers: ${respAction.headers}');
+        print(
+          '[retourVoyage][1] Response body length: ${respAction.body.length}',
+        );
+
+        if (respAction.statusCode != 200) {
+          print(
+            '[retourVoyage][1] ❌ Status code non-200: ${respAction.statusCode}',
+          );
+          print('[retourVoyage][1] Response body: ${respAction.body}');
+          print(
+            '[retourVoyage][1] ⚠️ On continue avec le write malgré le status code non-200',
+          );
+        }
+      }
+
+      bool actionRetourSuccess = false;
+      if (!httpError && respAction != null) {
+        try {
+          final actionData = jsonDecode(respAction.body);
+          print('[retourVoyage][1] Response data: ${jsonEncode(actionData)}');
+          if (actionData['error'] != null) {
+            final error = actionData['error'];
+            print('[retourVoyage][1] ❌ Erreur Odoo détectée');
+            print('[retourVoyage][1] Code: ${error['code']}');
+            print('[retourVoyage][1] Message: ${error['message']}');
+
+            String? errorMessage;
+            if (error['data'] != null) {
+              final data = error['data'];
+              print('[retourVoyage][1] Type d\'erreur: ${data['name']}');
+              if (data['message'] != null) {
+                errorMessage = data['message'] as String;
+                print(
+                  '[retourVoyage][1] 📝 Message d\'erreur Odoo: $errorMessage',
+                );
+              }
+            }
+
+            // Détecter les erreurs non-critiques (email manquant, colonne manquante, etc.)
+            bool isNonCriticalError = false;
+            if (errorMessage != null) {
+              // Erreur d'email manquant
+              if (errorMessage.contains('adresse e-mail') &&
+                  errorMessage.contains('expéditeur')) {
+                print(
+                  '[retourVoyage][1] ⚠️ Erreur email non-critique, on continue avec le write',
+                );
+                isNonCriticalError = true;
+              }
+              // Erreur de colonne manquante dans la base de données
+              else if (errorMessage.contains('does not exist') ||
+                  errorMessage.contains('UndefinedColumn') ||
+                  (errorMessage.contains('column') &&
+                      errorMessage.contains('does not exist'))) {
+                print(
+                  '[retourVoyage][1] ⚠️ Erreur de colonne manquante non-critique, on continue avec le write',
+                );
+                isNonCriticalError = true;
+              }
+            }
+            // Vérifier aussi le type d'erreur (psycopg2.errors.UndefinedColumn)
+            if (!isNonCriticalError && error['data'] != null) {
+              final data = error['data'];
+              final errorName = data['name'] as String?;
+              if (errorName != null &&
+                  (errorName.contains('UndefinedColumn') ||
+                      errorName.contains('psycopg2'))) {
+                print(
+                  '[retourVoyage][1] ⚠️ Erreur de base de données non-critique, on continue avec le write',
+                );
+                isNonCriticalError = true;
+              }
+            }
+
+            if (isNonCriticalError) {
+              actionRetourSuccess = false;
+            } else {
+              print(
+                '[retourVoyage][1] ❌ Erreur critique, arrêt de la procédure',
+              );
+              return false;
+            }
+          } else {
+            actionRetourSuccess = true;
+            print('[retourVoyage][1] ✅ action_retour réussie');
+          }
+        } catch (e) {
+          print('[retourVoyage][1] ⚠️ Erreur parsing response: $e');
+          print('[retourVoyage][1] Raw body: ${respAction.body}');
+          actionRetourSuccess = false;
+        }
+      }
+
+      // 2) mettre à jour le statut si action_retour a échoué
+      if (!actionRetourSuccess) {
+        print(
+          '[retourVoyage] ⚠️ action_retour a échoué, mais on continue avec le write pour mettre à jour le statut',
+        );
+        final writeVals = <String, dynamic>{'status': 'retour'};
+
+        final writePayload = {
           'jsonrpc': '2.0',
           'method': 'call',
           'params': {
@@ -1975,24 +2604,65 @@ class OdooService {
             'method': 'write',
             'args': [
               [voyageId],
-              {
-                'status': 'termine',
-                'date_arrivee_reelle': DateTime.now().toIso8601String(),
-                'compteur_retour': compteurRetour,
-              },
+              writeVals,
             ],
+            'kwargs': {},
           },
-          'id': 1,
-        }),
-      );
+          'id': 4,
+        };
+        print('[retourVoyage][2] Appel write...');
+        print('[retourVoyage][2] Payload: ${jsonEncode(writePayload)}');
+        print('[retourVoyage][2] URL: $_baseUrl/web/dataset/call_kw');
 
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        return data['result'] == true;
+        http.Response respWrite;
+        try {
+          print('[retourVoyage][2] ⏳ Envoi de la requête HTTP...');
+          respWrite = await http
+              .post(
+                Uri.parse('$_baseUrl/web/dataset/call_kw'),
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Cookie': 'session_id=$_sessionId',
+                },
+                body: jsonEncode(writePayload),
+              )
+              .timeout(const Duration(seconds: 30));
+          print('[retourVoyage][2] ✅ Réponse HTTP reçue');
+        } catch (e, stackTrace) {
+          print('[retourVoyage][2] ❌ Erreur lors de l\'appel HTTP: $e');
+          print('[retourVoyage][2] Type d\'erreur: ${e.runtimeType}');
+          print('[retourVoyage][2] StackTrace: $stackTrace');
+          return false;
+        }
+
+        print('[retourVoyage][2] HTTP Status: ${respWrite.statusCode}');
+        if (respWrite.statusCode == 200) {
+          try {
+            final writeData = jsonDecode(respWrite.body);
+            print('[retourVoyage][2] Response data: ${jsonEncode(writeData)}');
+            if (writeData['error'] != null) {
+              print('[retourVoyage][2] ❌ Erreur Odoo: ${writeData['error']}');
+              return false;
+            }
+            final result = writeData['result'] == true;
+            print('[retourVoyage][2] ✅ write réussi, result: $result');
+            return result;
+          } catch (e) {
+            print('[retourVoyage][2] ⚠️ Erreur parsing response: $e');
+            return false;
+          }
+        } else {
+          print(
+            '[retourVoyage][2] ❌ Status code non-200: ${respWrite.statusCode}',
+          );
+          return false;
+        }
       }
-      return false;
-    } catch (e) {
-      print('[finishVoyage] ❌ Erreur lors de la finalisation du voyage: $e');
+
+      return actionRetourSuccess;
+    } catch (e, stackTrace) {
+      print('[retourVoyage] ❌ Erreur lors du passage au retour: $e');
+      print('[retourVoyage] StackTrace: $stackTrace');
       return false;
     }
   }

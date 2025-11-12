@@ -378,6 +378,8 @@ class Voyage {
   // Getters utilitaires
   bool get isPlanifie => status == 'planifie';
   bool get isEnCours => status == 'en_cours';
+  bool get isArrivee => status == 'arrivee';
+  bool get isRetour => status == 'retour';
   bool get isTermine => status == 'termine';
   bool get isEnChargement => chargements.any((c) => c.estEnCours);
   bool get isEnDechargement => dechargements.any((d) => d.estEnCours);
@@ -389,7 +391,9 @@ class Voyage {
         return 'Planifié';
       case 'en_cours':
         return 'En cours';
-      case 'en_retour':
+      case 'arrivee':
+        return 'Arrivée';
+      case 'retour':
         return 'En retour';
       case 'termine':
         return 'Terminé';
@@ -399,9 +403,9 @@ class Voyage {
   }
 
   bool get peutDemarrer => isPlanifie;
-  bool get peutArriver => isEnCours && !isEnRetour;
-  bool get peutDemarrerRetour => isEnCours && !isEnRetour;
-  bool get peutTerminer => isEnRetour;
+  bool get peutArriver => isEnCours;
+  bool get peutDemarrerRetour => isArrivee;
+  bool get peutTerminer => isRetour;
   bool get peutCharger => isEnCours && !isEnRetour;
   bool get peutDecharger => isEnCours && !isEnRetour;
 

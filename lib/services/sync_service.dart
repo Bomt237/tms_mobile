@@ -145,10 +145,55 @@ class SyncService {
       // Re-télécharger le voyage ciblé
       try {
         debugPrint('📥 [syncVoyage] Téléchargement du voyage #$voyageId…');
+        
+        // Récupérer le voyage local avant de télécharger depuis Odoo
+        final localVoyageData = await _database.getVoyageById(voyageId);
+        
         final v = await _odooService.getVoyageById(voyageId);
         if (v != null) {
-          await _saveVoyagesToDb([v]);
-          debugPrint('✅ [syncVoyage] Voyage #$voyageId mis à jour');
+          // Si le voyage local existe et a un statut plus avancé, préserver le statut local
+          if (localVoyageData != null) {
+            final localStatus = localVoyageData.status;
+            final remoteStatus = v.status;
+            
+            // Ordre de progression du workflow: planifie < en_cours < arrivee < retour < termine
+            final statusOrder = {
+              'planifie': 0,
+              'en_cours': 1,
+              'encours': 1,
+              'arrivee': 2,
+              'retour': 3,
+              'termine': 4,
+              'annule': -1,
+            };
+            
+            final localOrder = statusOrder[localStatus] ?? 0;
+            final remoteOrder = statusOrder[remoteStatus] ?? 0;
+            
+            // Si le statut local est plus avancé, préserver le statut local et les champs associés
+            if (localOrder > remoteOrder && localOrder > 0) {
+              debugPrint('🔄 [syncVoyage] Préservation du statut local: $localStatus (vs $remoteStatus)');
+              
+              // Créer un voyage fusionné avec le statut local mais les autres champs depuis Odoo
+              final mergedVoyage = v.copyWith(
+                status: localStatus,
+                // Préserver aussi les dates et compteurs locaux si le statut est plus avancé
+                dateArriveeReelle: localVoyageData.dateArriveeReelle ?? v.dateArriveeReelle,
+                compteurRetour: localVoyageData.compteurRetour ?? v.compteurRetour,
+              );
+              
+              await _saveVoyagesToDb([mergedVoyage]);
+              debugPrint('✅ [syncVoyage] Voyage #$voyageId mis à jour (statut local préservé)');
+            } else {
+              // Sinon, utiliser les données d'Odoo
+              await _saveVoyagesToDb([v]);
+              debugPrint('✅ [syncVoyage] Voyage #$voyageId mis à jour');
+            }
+          } else {
+            // Pas de voyage local, utiliser directement les données d'Odoo
+            await _saveVoyagesToDb([v]);
+            debugPrint('✅ [syncVoyage] Voyage #$voyageId mis à jour');
+          }
         } else {
           debugPrint('ℹ️ [syncVoyage] Voyage #$voyageId introuvable côté serveur');
         }
