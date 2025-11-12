@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:drift/drift.dart' hide Column;
+import 'package:tms_mobile/services/sync_service.dart';
 import '../models/voyage.dart';
 import '../providers/app_provider.dart';
 import '../utils/app_theme.dart';
@@ -937,7 +939,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
     final telCtrl = TextEditingController();
     final lieuCtrl = TextEditingController();
     final obsCtrl = TextEditingController();
-    final satisfactionCtrl = TextEditingController();
+    String? satisfactionCode;
     DateTime dateLivraison = DateTime.now();
 
     showDialog(
@@ -971,11 +973,27 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
                 decoration: InputDecoration(labelText: 'Lieu'),
               ),
               SizedBox(height: 8),
-              TextField(
-                controller: satisfactionCtrl,
-                decoration: InputDecoration(
-                  labelText: 'Satisfaction (ex: satisfait)',
-                ),
+              DropdownButtonFormField<String>(
+                value: satisfactionCode,
+                decoration: InputDecoration(labelText: 'Satisfaction'),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'tres_satisfait',
+                    child: Text('Très Satisfait'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'satisfait',
+                    child: Text('Satisfait'),
+                  ),
+                  DropdownMenuItem(value: 'neutre', child: Text('Neutre')),
+                  DropdownMenuItem(
+                    value: 'insatisfait',
+                    child: Text('Insatisfait'),
+                  ),
+                ],
+                onChanged: (v) {
+                  satisfactionCode = v;
+                },
               ),
               SizedBox(height: 8),
               TextField(
@@ -993,36 +1011,77 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
           ElevatedButton(
             onPressed: () async {
               final contactId = int.tryParse(contactIdCtrl.text.trim());
-              if (contactId == null) return;
-              final ok = await OdooService().createFeedback(
-                voyageId: _voyage.id,
-                contactId: contactId,
-                nom: nomCtrl.text.trim().isEmpty ? null : nomCtrl.text.trim(),
-                telephone: telCtrl.text.trim().isEmpty
-                    ? null
-                    : telCtrl.text.trim(),
-                lieu: lieuCtrl.text.trim().isEmpty
-                    ? null
-                    : lieuCtrl.text.trim(),
-                satisfaction: satisfactionCtrl.text.trim().isEmpty
-                    ? null
-                    : satisfactionCtrl.text.trim(),
-                observation: obsCtrl.text.trim().isEmpty
-                    ? null
-                    : obsCtrl.text.trim(),
-                dateLivraison: dateLivraison,
-              );
-              Navigator.pop(context);
-              setState(() {});
-              if (ok != null) {
-                ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(SnackBar(content: Text('Feedback créé')));
-              } else {
+              if (contactId == null) {
+                debugPrint(
+                  '[Feedback] Enregistrement annulé: contactId invalide',
+                );
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Échec création feedback')),
+                  SnackBar(
+                    content: Text(
+                      'Veuillez saisir un ID contact valide (nombre).',
+                    ),
+                  ),
+                );
+                return;
+              }
+              try {
+                final db = SyncService().database;
+                // Insert local feedback (offline)
+                final String sql =
+                    'INSERT INTO feedbacks (voyage_id, contact_id, nom, telephone, lieu, observation, date_livraison, satisfaction, synchronise) '
+                    'VALUES (?, ?, ?, ?, ?, ?, ${dateLivraison != null ? '?' : 'NULL'}, ${satisfactionCode != null ? '?' : 'NULL'}, ?)';
+
+                final rowId = await db.customInsert(
+                  sql,
+                  variables: <Variable<Object>>[
+                    Variable<Object>(_voyage.id),
+                    Variable<Object>(contactId),
+                    Variable<Object>(
+                      nomCtrl.text.trim().isEmpty ? '' : nomCtrl.text.trim(),
+                    ),
+                    Variable<Object>(
+                      telCtrl.text.trim().isEmpty ? '' : telCtrl.text.trim(),
+                    ),
+                    Variable<Object>(
+                      lieuCtrl.text.trim().isEmpty ? '' : lieuCtrl.text.trim(),
+                    ),
+                    Variable<Object>(
+                      obsCtrl.text.trim().isEmpty ? '' : obsCtrl.text.trim(),
+                    ),
+                    if (dateLivraison != null) Variable<Object>(dateLivraison),
+                    if (satisfactionCode != null)
+                      Variable<Object>(satisfactionCode),
+                    const Variable<Object>(false),
+                  ],
+                );
+                // Enqueue sync to Odoo
+                await SyncService().addToSyncQueue(
+                  modelName: 'feedback',
+                  recordId: rowId,
+                  operation: 'create',
+                  data: {
+                    'voyage_id': _voyage.id,
+                    'contact_id': contactId,
+                    'nom': nomCtrl.text.trim(),
+                    'telephone': telCtrl.text.trim(),
+                    'lieu': lieuCtrl.text.trim(),
+                    'observation': obsCtrl.text.trim(),
+                    'date_livraison': dateLivraison.toIso8601String(),
+                    'satisfaction': satisfactionCode,
+                  },
+                );
+                // Trigger targeted sync
+                await SyncService().syncVoyage(_voyage.id);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Feedback enregistré hors ligne')),
+                );
+              } catch (e) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Erreur enregistrement local: $e')),
                 );
               }
+              Navigator.pop(context);
+              setState(() {});
             },
             child: Text('Enregistrer'),
           ),
