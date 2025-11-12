@@ -1345,7 +1345,7 @@ class OdooService {
 
   Future<int?> createFeedback({
     required int voyageId,
-    required int contactId,
+    int? contactId,
     String? nom,
     String? telephone,
     String? lieu,
@@ -1357,7 +1357,7 @@ class OdooService {
     try {
       final vals = <String, dynamic>{
         'voyage_id': voyageId,
-        'contact_id': contactId,
+        if (contactId != null && contactId > 0) 'contact_id': contactId,
         if (nom != null && nom.isNotEmpty) 'nom': nom,
         if (telephone != null && telephone.isNotEmpty) 'telephone': telephone,
         if (lieu != null && lieu.isNotEmpty) 'lieu': lieu,

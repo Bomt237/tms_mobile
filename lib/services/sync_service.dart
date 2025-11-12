@@ -675,11 +675,14 @@ class SyncService {
         case 'feedback':
           debugPrint('➡️ Envoi feedback…');
           final int? voyageId = data['voyage_id'];
-          final int? contactId = data['contact_id'];
-          if (voyageId == null || contactId == null) {
-            debugPrint('❌ feedback voyage_id/contact_id manquant');
+          if (voyageId == null) {
+            debugPrint('❌ feedback voyage_id manquant');
             return false;
           }
+          int? contactId = data['contact_id'];
+          // Si non fourni par l'UI, essayer d'utiliser le partner_id de la session
+          contactId ??= _odooService.partnerId;
+          contactId ??= await _odooService.getUserPartnerId();
           final createdId = await _odooService.createFeedback(
             voyageId: voyageId,
             contactId: contactId,

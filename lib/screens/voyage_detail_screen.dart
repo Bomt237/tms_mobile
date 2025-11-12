@@ -934,7 +934,6 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
   }
 
   void _showAddFeedbackDialog() {
-    final contactIdCtrl = TextEditingController();
     final nomCtrl = TextEditingController();
     final telCtrl = TextEditingController();
     final lieuCtrl = TextEditingController();
@@ -950,14 +949,6 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(
-                controller: contactIdCtrl,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: 'Contact ID (res.partner)',
-                ),
-              ),
-              SizedBox(height: 8),
               TextField(
                 controller: nomCtrl,
                 decoration: InputDecoration(labelText: 'Nom'),
@@ -1010,20 +1001,6 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
           ),
           ElevatedButton(
             onPressed: () async {
-              final contactId = int.tryParse(contactIdCtrl.text.trim());
-              if (contactId == null) {
-                debugPrint(
-                  '[Feedback] Enregistrement annulé: contactId invalide',
-                );
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      'Veuillez saisir un ID contact valide (nombre).',
-                    ),
-                  ),
-                );
-                return;
-              }
               try {
                 final db = SyncService().database;
                 // Insert local feedback (offline)
@@ -1035,7 +1012,9 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
                   sql,
                   variables: <Variable<Object>>[
                     Variable<Object>(_voyage.id),
-                    Variable<Object>(contactId),
+                    Variable<Object>(
+                      0,
+                    ), // plus de Contact ID: on met 0 en local
                     Variable<Object>(
                       nomCtrl.text.trim().isEmpty ? '' : nomCtrl.text.trim(),
                     ),
@@ -1061,7 +1040,6 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
                   operation: 'create',
                   data: {
                     'voyage_id': _voyage.id,
-                    'contact_id': contactId,
                     'nom': nomCtrl.text.trim(),
                     'telephone': telCtrl.text.trim(),
                     'lieu': lieuCtrl.text.trim(),
