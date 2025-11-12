@@ -9,6 +9,7 @@ import 'dechargement_screen.dart';
 import 'depense_screen.dart';
 import 'incident_screen.dart';
 import 'maps_navigation_screen.dart';
+import '../services/odoo_service_clean.dart';
 
 class VoyageDetailScreen extends StatefulWidget {
   final Voyage voyage;
@@ -459,7 +460,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
             _buildTabItem('Informations', 0),
             _buildTabItem('Chargement', 1),
             _buildTabItem('Déchargement', 2),
-            _buildTabItem('Documents', 3),
+            _buildTabItem('Feedback', 3),
           ],
         ),
       ),
@@ -505,7 +506,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
       case 2:
         return _buildDechargementTab();
       case 3:
-        return _buildDocumentsTab();
+        return _buildFeedbackTab();
       default:
         return _buildInformationsTab();
     }
@@ -779,37 +780,347 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
     );
   }
 
-  Widget _buildDocumentsTab() {
+  Widget _buildFeedbackTab() {
     return SingleChildScrollView(
       padding: EdgeInsets.all(20),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildModernInfoSection(
-            title: 'Documents du Véhicule',
-            icon: Icons.description_rounded,
+            title: 'Feedback Clients',
+            icon: Icons.rate_review_rounded,
             children: [
-              if (_voyage.vehicle.documents.isEmpty)
-                _buildEmptyState('Aucun document disponible')
-              else
-                ..._voyage.vehicle.documents.map(
-                  (doc) => _buildModernDocumentItem(doc),
-                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton.icon(
+                    onPressed: _showAddFeedbackDialog,
+                    icon: Icon(Icons.add),
+                    label: Text('Ajouter'),
+                  ),
+                ],
+              ),
+              FutureBuilder<List<Map<String, dynamic>>>(
+                future: OdooService().getFeedbacks(voyageId: _voyage.id),
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(16),
+                        child: CircularProgressIndicator(),
+                      ),
+                    );
+                  }
+                  if (snapshot.hasError) {
+                    return _buildEmptyState(
+                      'Erreur de chargement des feedbacks',
+                    );
+                  }
+                  final items = snapshot.data ?? [];
+                  if (items.isEmpty) {
+                    return _buildEmptyState('Aucun feedback');
+                  }
+                  return Column(
+                    children: items
+                        .map((fb) => _buildFeedbackItem(fb))
+                        .toList(),
+                  );
+                },
+              ),
             ],
           ),
+        ],
+      ),
+    );
+  }
 
-          SizedBox(height: 20),
+  Widget _buildFeedbackItem(Map<String, dynamic> fb) {
+    String contactName = '';
+    final contact = fb['contact_id'];
+    if (contact is List && contact.length > 1) {
+      contactName = contact[1]?.toString() ?? '';
+    }
+    final nom = (fb['nom'] ?? contactName).toString();
+    final tel = (fb['telephone'] ?? '').toString();
+    final lieu = (fb['lieu'] ?? '').toString();
+    final obs = (fb['observation'] ?? '').toString();
+    final sat = (fb['satisfaction'] ?? '').toString();
+    final dateStr = (fb['date_livraison'] ?? '').toString();
 
-          _buildModernInfoSection(
-            title: 'Documents du Chauffeur',
-            icon: Icons.person_pin_rounded,
-            children: [
-              if (_voyage.chauffeur.documents.isEmpty)
-                _buildEmptyState('Aucun document disponible')
-              else
-                ..._voyage.chauffeur.documents.map(
-                  (doc) => _buildModernDocumentItem(doc),
+    return Container(
+      margin: EdgeInsets.only(bottom: 12),
+      padding: EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.grey[50],
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey[300]!),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.person, color: AppTheme.primaryColor),
+          SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        nom.isEmpty ? contactName : nom,
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    Text(
+                      sat.isEmpty ? '' : sat,
+                      style: TextStyle(color: Colors.grey[700], fontSize: 12),
+                    ),
+                  ],
                 ),
+                if (tel.isNotEmpty)
+                  Padding(
+                    padding: EdgeInsets.only(top: 2),
+                    child: Text(
+                      tel,
+                      style: TextStyle(color: Colors.grey[700], fontSize: 12),
+                    ),
+                  ),
+                if (lieu.isNotEmpty)
+                  Padding(
+                    padding: EdgeInsets.only(top: 2),
+                    child: Text(
+                      'Lieu: $lieu',
+                      style: TextStyle(color: Colors.grey[700], fontSize: 12),
+                    ),
+                  ),
+                if (dateStr.isNotEmpty)
+                  Padding(
+                    padding: EdgeInsets.only(top: 2),
+                    child: Text(
+                      'Date: $dateStr',
+                      style: TextStyle(color: Colors.grey[700], fontSize: 12),
+                    ),
+                  ),
+                if (obs.isNotEmpty)
+                  Padding(padding: EdgeInsets.only(top: 6), child: Text(obs)),
+              ],
+            ),
+          ),
+          SizedBox(width: 8),
+          Column(
+            children: [
+              IconButton(
+                tooltip: 'Modifier',
+                icon: Icon(Icons.edit, size: 20, color: Colors.blueGrey),
+                onPressed: () => _showEditFeedbackDialog(fb),
+              ),
+              IconButton(
+                tooltip: 'Supprimer',
+                icon: Icon(
+                  Icons.delete_outline,
+                  size: 20,
+                  color: Colors.redAccent,
+                ),
+                onPressed: () => _confirmDeleteFeedback(fb['id'] as int),
+              ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showAddFeedbackDialog() {
+    final contactIdCtrl = TextEditingController();
+    final nomCtrl = TextEditingController();
+    final telCtrl = TextEditingController();
+    final lieuCtrl = TextEditingController();
+    final obsCtrl = TextEditingController();
+    final satisfactionCtrl = TextEditingController();
+    DateTime dateLivraison = DateTime.now();
+
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text('Nouveau feedback'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: contactIdCtrl,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: 'Contact ID (res.partner)',
+                ),
+              ),
+              SizedBox(height: 8),
+              TextField(
+                controller: nomCtrl,
+                decoration: InputDecoration(labelText: 'Nom'),
+              ),
+              SizedBox(height: 8),
+              TextField(
+                controller: telCtrl,
+                decoration: InputDecoration(labelText: 'Téléphone'),
+              ),
+              SizedBox(height: 8),
+              TextField(
+                controller: lieuCtrl,
+                decoration: InputDecoration(labelText: 'Lieu'),
+              ),
+              SizedBox(height: 8),
+              TextField(
+                controller: satisfactionCtrl,
+                decoration: InputDecoration(
+                  labelText: 'Satisfaction (ex: satisfait)',
+                ),
+              ),
+              SizedBox(height: 8),
+              TextField(
+                controller: obsCtrl,
+                decoration: InputDecoration(labelText: 'Observation'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text('Annuler'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final contactId = int.tryParse(contactIdCtrl.text.trim());
+              if (contactId == null) return;
+              final ok = await OdooService().createFeedback(
+                voyageId: _voyage.id,
+                contactId: contactId,
+                nom: nomCtrl.text.trim().isEmpty ? null : nomCtrl.text.trim(),
+                telephone: telCtrl.text.trim().isEmpty
+                    ? null
+                    : telCtrl.text.trim(),
+                lieu: lieuCtrl.text.trim().isEmpty
+                    ? null
+                    : lieuCtrl.text.trim(),
+                satisfaction: satisfactionCtrl.text.trim().isEmpty
+                    ? null
+                    : satisfactionCtrl.text.trim(),
+                observation: obsCtrl.text.trim().isEmpty
+                    ? null
+                    : obsCtrl.text.trim(),
+                dateLivraison: dateLivraison,
+              );
+              Navigator.pop(context);
+              setState(() {});
+              if (ok != null) {
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(SnackBar(content: Text('Feedback créé')));
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Échec création feedback')),
+                );
+              }
+            },
+            child: Text('Enregistrer'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showEditFeedbackDialog(Map<String, dynamic> fb) {
+    final lieuCtrl = TextEditingController(text: (fb['lieu'] ?? '').toString());
+    final satCtrl = TextEditingController(
+      text: (fb['satisfaction'] ?? '').toString(),
+    );
+    final obsCtrl = TextEditingController(
+      text: (fb['observation'] ?? '').toString(),
+    );
+
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text('Modifier feedback'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: lieuCtrl,
+                decoration: InputDecoration(labelText: 'Lieu'),
+              ),
+              SizedBox(height: 8),
+              TextField(
+                controller: satCtrl,
+                decoration: InputDecoration(labelText: 'Satisfaction'),
+              ),
+              SizedBox(height: 8),
+              TextField(
+                controller: obsCtrl,
+                decoration: InputDecoration(labelText: 'Observation'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text('Annuler'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final vals = <String, dynamic>{};
+              vals['lieu'] = lieuCtrl.text.trim();
+              vals['satisfaction'] = satCtrl.text.trim();
+              vals['observation'] = obsCtrl.text.trim();
+              vals.removeWhere(
+                (k, v) => v == null || (v is String && v.isEmpty),
+              );
+              final ok = await OdooService().updateFeedback(
+                fb['id'] as int,
+                vals,
+              );
+              Navigator.pop(context);
+              setState(() {});
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(ok ? 'Feedback modifié' : 'Échec modification'),
+                ),
+              );
+            },
+            child: Text('Enregistrer'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _confirmDeleteFeedback(int id) {
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text('Supprimer'),
+        content: Text('Confirmer la suppression de ce feedback ?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text('Annuler'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final ok = await OdooService().deleteFeedback(id);
+              Navigator.pop(context);
+              setState(() {});
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(ok ? 'Feedback supprimé' : 'Échec suppression'),
+                ),
+              );
+            },
+            child: Text('Supprimer'),
           ),
         ],
       ),

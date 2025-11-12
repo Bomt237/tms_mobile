@@ -4,6 +4,7 @@ import '../utils/app_theme.dart';
 import '../database/database.dart';
 import 'package:drift/drift.dart' hide Column;
 import '../services/sync_service.dart';
+import 'dart:async';
 
 class ChargementScreen extends StatefulWidget {
   final Voyage voyage;
@@ -19,8 +20,9 @@ class _ChargementScreenState extends State<ChargementScreen> {
   bool _isLoading = false;
   final _observationsController = TextEditingController();
   final _odometreController = TextEditingController();
-  final AppDatabase _db = AppDatabase();
+  final AppDatabase _db = SyncService().database;
   List<ChargementData> _items = [];
+  StreamSubscription<SyncEvent>? _syncSub;
 
   @override
   void initState() {
@@ -43,6 +45,16 @@ class _ChargementScreenState extends State<ChargementScreen> {
                 .toList(),
           );
     _loadLocalItems();
+    // Se mettre à jour au fil des synchronisations
+    _syncSub = SyncService().syncEventStream.listen((event) async {
+      if (!mounted) return;
+      // Rafraîchir la liste locale après progression/fin de sync
+      if (event.type == SyncEventType.completed ||
+          event.type == SyncEventType.progress) {
+        await _loadLocalItems();
+        setState(() {});
+      }
+    });
   }
 
   Future<void> _loadLocalItems() async {
@@ -545,6 +557,7 @@ class _ChargementScreenState extends State<ChargementScreen> {
     final notesCtrl = TextEditingController();
     final odometreCtrl = TextEditingController();
     DateTime date = DateTime.now();
+    final int? agenceIdForPayload = widget.voyage.agenceDepart.id;
 
     showDialog(
       context: context,
@@ -596,6 +609,12 @@ class _ChargementScreenState extends State<ChargementScreen> {
                   0;
               final odo = int.tryParse(odometreCtrl.text.trim());
               if (produit.isEmpty || q <= 0) return;
+              if (odo == null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Veuillez saisir l\'odomètre (km)')),
+                );
+                return;
+              }
               final rowId = await _db
                   .into(_db.chargements)
                   .insert(
@@ -621,9 +640,14 @@ class _ChargementScreenState extends State<ChargementScreen> {
                   'date': date.toIso8601String(),
                   'lieu': lieuCtrl.text.trim(),
                   'notes': notesCtrl.text.trim(),
+                  'agence_id': agenceIdForPayload,
                   'odometre': odo,
                 },
               );
+              // Synchroniser uniquement le voyage concerné
+              try {
+                await SyncService().syncVoyage(widget.voyage.id);
+              } catch (_) {}
               Navigator.pop(context);
               await _loadLocalItems();
               ScaffoldMessenger.of(context).showSnackBar(
@@ -830,6 +854,7 @@ class _ChargementScreenState extends State<ChargementScreen> {
   void dispose() {
     _observationsController.dispose();
     _odometreController.dispose();
+    _syncSub?.cancel();
     super.dispose();
   }
 }

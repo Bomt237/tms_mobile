@@ -7,6 +7,7 @@ import '../models/depense.dart';
 import '../models/incident.dart';
 import '../database/database.dart';
 import 'package:drift/drift.dart';
+import 'package:intl/intl.dart';
 import '../models/reservation.dart';
 import '../models/chargement.dart';
 import '../models/dechargement.dart';
@@ -92,40 +93,80 @@ class OdooService {
     String? lieu,
     String? notes,
     int? odometre,
+    int? agenceId,
   }) async {
     if (!isAuthenticated) throw Exception('Non authentifié');
     try {
-      final payload = {
-        'jsonrpc': '2.0',
-        'method': 'call',
-        'params': {
-          'model': 'sil.chargement',
-          'method': 'create',
-          'args': [
-            {
-              'voyage_id': voyageId,
-              'name': produit,
-              'date_chargement': date.toIso8601String(),
-              'poids_total': quantite,
-              'description': notes,
-              'lieu': lieu,
-              if (odometre != null) 'odometre_depart': odometre,
-            },
-          ],
-        },
-        'id': 1,
-      };
-      final resp = await http.post(
-        Uri.parse('$_baseUrl/web/dataset/call_kw'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Cookie': 'session_id=$_sessionId',
-        },
-        body: jsonEncode(payload),
+      print(
+        '[createChargement] voyage=$voyageId produit="$produit" q=$quantite date=$date lieu="$lieu" odo=$odometre',
       );
-      if (resp.statusCode == 200) {
-        final data = jsonDecode(resp.body);
-        return data['result'] != null;
+      final Map<String, dynamic> vals = {
+        // Requis (confirmés par fields_get)
+        'name': produit,
+        'agence_id': agenceId,
+        'date_chargement': DateFormat('yyyy-MM-dd HH:mm:ss').format(date),
+        'odometre_depart': odometre,
+        // Relations usuelles
+        'voyage_id': voyageId,
+      }..removeWhere((k, v) => v == null || v == false);
+
+      // Compléter depuis la DB locale (agence / cargaison)
+      try {
+        final vRow = await _database.getVoyageById(voyageId);
+        if (vRow != null) {
+          vals.putIfAbsent('agence_id', () => vRow.agenceDepartId);
+          vals['cargaison_id'] = vRow.cargaisonId;
+        }
+      } catch (e) {
+        print('[createChargement][DB lookup] $e');
+      }
+
+      // Essai: multi-create puis single-create
+      for (int attempt = 1; attempt <= 2; attempt++) {
+        final args = attempt == 1
+            ? [
+                [vals],
+              ]
+            : [vals];
+        final payload = {
+          'jsonrpc': '2.0',
+          'method': 'call',
+          'params': {
+            'model': 'sil.chargement',
+            'method': 'create',
+            'args': args,
+            'kwargs': {},
+          },
+          'id': 1,
+        };
+        final resp = await http.post(
+          Uri.parse('$_baseUrl/web/dataset/call_kw'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Cookie': 'session_id=$_sessionId',
+          },
+          body: jsonEncode(payload),
+        );
+        print(
+          '[createChargement][$attempt] HTTP ${resp.statusCode}: ${resp.body}',
+        );
+        if (resp.statusCode == 200) {
+          final data = jsonDecode(resp.body);
+          if (data['result'] != null) return true;
+          if (data['error'] != null) {
+            final err = data['error'];
+            final msg = err['message'];
+            final dbg = (err['data'] != null && err['data']['debug'] != null)
+                ? err['data']['debug']
+                : '';
+            print('[createChargement][$attempt][ERROR] $msg');
+            if (dbg.isNotEmpty) print('[createChargement][DEBUG]\n$dbg');
+            // Aide au diagnostic: logger les champs disponibles du modèle
+            await _logModelFields('sil.chargement');
+            // Si échec au 1er essai, on retente avec autre forme des args
+            continue;
+          }
+        }
       }
       return false;
     } catch (e) {
@@ -138,31 +179,115 @@ class OdooService {
   Future<bool> createDechargement({
     required int voyageId,
     required String produit,
-    required double quantite,
     required DateTime date,
-    String? lieu,
     String? notes,
+    int? odometre,
+    int? agenceId,
   }) async {
     if (!isAuthenticated) throw Exception('Non authentifié');
+    try {
+      print(
+        '[createDechargement] voyage=$voyageId produit="$produit" date=$date odo=$odometre',
+      );
+      final Map<String, dynamic> vals = {
+        // Requis d'après le modèle serveur
+        'name': produit,
+        'agence_id': agenceId,
+        'date_dechargement': DateFormat('yyyy-MM-dd HH:mm:ss').format(date),
+        'odometre_arrivee': odometre,
+        // Relations usuelles
+        'voyage_id': voyageId,
+        // Optionnel
+        if (notes != null && notes.isNotEmpty) 'notes': notes,
+      }..removeWhere((k, v) => v == null || v == false);
+
+      // Compléter depuis la DB locale (agence / cargaison)
+      try {
+        final vRow = await _database.getVoyageById(voyageId);
+        if (vRow != null) {
+          // Fallback agence: arrivée sinon départ
+          if (!vals.containsKey('agence_id') ||
+              vals['agence_id'] == null ||
+              vals['agence_id'] == 0) {
+            final int arriveeId = vRow.agenceArriveeId;
+            final int departId = vRow.agenceDepartId;
+            vals['agence_id'] = (arriveeId != 0 && arriveeId != null)
+                ? arriveeId
+                : ((departId != 0 && departId != null) ? departId : null);
+          }
+          vals['cargaison_id'] = vRow.cargaisonId;
+        }
+      } catch (e) {
+        print('[createDechargement][DB lookup] $e');
+      }
+
+      for (int attempt = 1; attempt <= 2; attempt++) {
+        final args = attempt == 1
+            ? [
+                [vals],
+              ]
+            : [vals];
+        final payload = {
+          'jsonrpc': '2.0',
+          'method': 'call',
+          'params': {
+            'model': 'sil.dechargement',
+            'method': 'create',
+            'args': args,
+            'kwargs': {},
+          },
+          'id': 1,
+        };
+        final resp = await http.post(
+          Uri.parse('$_baseUrl/web/dataset/call_kw'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Cookie': 'session_id=$_sessionId',
+          },
+          body: jsonEncode(payload),
+        );
+        print(
+          '[createDechargement][$attempt] HTTP ${resp.statusCode}: ${resp.body}',
+        );
+        if (resp.statusCode == 200) {
+          final data = jsonDecode(resp.body);
+          if (data['result'] != null) return true;
+          if (data['error'] != null) {
+            final err = data['error'];
+            final msg = err['message'];
+            final dbg = (err['data'] != null && err['data']['debug'] != null)
+                ? err['data']['debug']
+                : '';
+            print('[createDechargement][$attempt][ERROR] $msg');
+            if (dbg.isNotEmpty) print('[createDechargement][DEBUG]\n$dbg');
+            // Aide au diagnostic
+            await _logModelFields('sil.dechargement');
+            continue;
+          }
+        }
+      }
+      return false;
+    } catch (e) {
+      print('[createDechargement] ❌ $e');
+      return false;
+    }
+  }
+
+  /// Logger les champs disponibles d'un modèle Odoo pour diagnostiquer les erreurs de mapping
+  Future<void> _logModelFields(String model) async {
     try {
       final payload = {
         'jsonrpc': '2.0',
         'method': 'call',
         'params': {
-          'model': 'sil.dechargement',
-          'method': 'create',
-          'args': [
-            {
-              'voyage_id': voyageId,
-              'name': produit,
-              'date_dechargement': date.toIso8601String(),
-              'poids_total': quantite,
-              'description': notes,
-              'lieu': lieu,
-            },
-          ],
+          'model': model,
+          'method': 'fields_get',
+          'args': [],
+          'kwargs': {
+            'attributes': ['string', 'type', 'required'],
+          },
         },
-        'id': 1,
+        'id': 99,
       };
       final resp = await http.post(
         Uri.parse('$_baseUrl/web/dataset/call_kw'),
@@ -174,12 +299,27 @@ class OdooService {
       );
       if (resp.statusCode == 200) {
         final data = jsonDecode(resp.body);
-        return data['result'] != null;
+        if (data['result'] != null) {
+          final result = Map<String, dynamic>.from(data['result']);
+          final fields = result.keys.toList();
+          final requiredFields = result.entries
+              .where((e) => (e.value is Map) && (e.value['required'] == true))
+              .map((e) => e.key)
+              .toList();
+          print(
+            '[fields_get:$model] ${fields.length} champs: ${fields.take(30).join(', ')}${fields.length > 30 ? ' …' : ''}',
+          );
+          if (requiredFields.isNotEmpty) {
+            print('[fields_get:$model][required] ${requiredFields.join(', ')}');
+          }
+        } else {
+          print('[fields_get:$model] réponse sans result: ${resp.body}');
+        }
+      } else {
+        print('[fields_get:$model] HTTP ${resp.statusCode}: ${resp.body}');
       }
-      return false;
     } catch (e) {
-      print('[createDechargement] ❌ $e');
-      return false;
+      print('[fields_get:$model][ERROR] $e');
     }
   }
 
@@ -882,6 +1022,97 @@ class OdooService {
     }
   }
 
+  /// Récupérer un voyage précis par ID
+  Future<Voyage?> getVoyageById(int voyageId) async {
+    if (!isAuthenticated) throw Exception('Non authentifié');
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/web/dataset/call_kw'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Cookie': 'session_id=$_sessionId',
+            },
+            body: jsonEncode({
+              "jsonrpc": "2.0",
+              "method": "call",
+              "params": {
+                "model": "sil.voyage",
+                "method": "search_read",
+                "args": [],
+                "kwargs": {
+                  "domain": [
+                    ["id", "=", voyageId],
+                  ],
+                  "fields": [
+                    "id",
+                    "name",
+                    "status",
+                    "date_depart_prevue",
+                    "date_arrivee_prevue",
+                    "date_depart_reelle",
+                    "date_arrivee_reelle",
+                    "compteur_depart",
+                    "compteur_retour",
+                    "instructions_particulieres",
+                    "create_date",
+                    "write_date",
+                    "vehicle_id",
+                    "chauffeur_id",
+                    "cargaison_id",
+                    "agence_depart_ids",
+                    "agence_arrivee_ids",
+                  ],
+                  "limit": 1,
+                },
+              },
+              "id": 21,
+            }),
+          )
+          .timeout(const Duration(seconds: 20));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['result'] != null &&
+            data['result'] is List &&
+            data['result'].isNotEmpty) {
+          final rec = Map<String, dynamic>.from(data['result'][0]);
+
+          // Nettoyages minimaux (mêmes règles que getVoyages)
+          final dateFields = ['date_depart_reelle', 'date_arrivee_reelle'];
+          for (final field in dateFields) {
+            if (rec[field] == false || rec[field] == null) rec[field] = null;
+          }
+          final numericFields = ['compteur_depart', 'compteur_retour'];
+          for (final field in numericFields) {
+            if (rec[field] == null || rec[field] == false) rec[field] = 0.0;
+          }
+          // Listes d'IDs → string "1,2" si nécessaire (agences)
+          final idListFields = ['agence_depart_ids', 'agence_arrivee_ids'];
+          for (final field in idListFields) {
+            if (rec[field] is List) {
+              final list = rec[field] as List;
+              rec[field] = list.isEmpty ? '' : list.join(',');
+            } else if (rec[field] == false || rec[field] == null) {
+              rec[field] = '';
+            }
+          }
+          // Champs texte par défaut
+          final textFields = ['name', 'status', 'instructions_particulieres'];
+          for (final field in textFields) {
+            if (rec[field] == null || rec[field] == false) rec[field] = '';
+          }
+
+          return Voyage.fromJson(rec);
+        }
+      }
+      return null;
+    } catch (e) {
+      print('❌ getVoyageById: $e');
+      return null;
+    }
+  }
+
   /// Récupérer les réservations (plannings) pour le chauffeur actuel.
   /// Si [since] est fourni, ne récupère que celles mises à jour après cette date.
   Future<List<Reservation>> getReservations({DateTime? since}) async {
@@ -1025,13 +1256,10 @@ class OdooService {
                   "domain": [],
                   "fields": [
                     "id",
-                    "name",
+                    "name", // servira de libellé produit
                     "voyage_id",
                     "agence_id",
                     "date_dechargement",
-                    "responsable_magasin",
-                    "poids_total",
-                    "volume_total",
                     "odometre_arrivee",
                   ],
                   "order": "date_dechargement desc",
@@ -1053,6 +1281,195 @@ class OdooService {
     } catch (e) {
       print('❌ Erreur lors de la récupération des déchargements: $e');
       return [];
+    }
+  }
+
+  // ======== FEEDBACK CLIENT (sil.feedback.client) ========
+
+  Future<List<Map<String, dynamic>>> getFeedbacks({int? voyageId}) async {
+    if (!isAuthenticated) throw Exception('Non authentifié');
+    try {
+      final domain = <dynamic>[];
+      if (voyageId != null) {
+        domain.add(['voyage_id', '=', voyageId]);
+      }
+      final resp = await http
+          .post(
+            Uri.parse('$baseUrl/web/dataset/call_kw'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Cookie': 'session_id=$_sessionId',
+            },
+            body: jsonEncode({
+              "jsonrpc": "2.0",
+              "method": "call",
+              "params": {
+                "model": "sil.feedback.client",
+                "method": "search_read",
+                "args": [],
+                "kwargs": {
+                  "domain": domain,
+                  "fields": [
+                    "id",
+                    "voyage_id",
+                    "contact_id",
+                    "nom",
+                    "telephone",
+                    "lieu",
+                    "observation",
+                    "date_livraison",
+                    "satisfaction",
+                    "write_date",
+                    "create_date",
+                  ],
+                  "order": "date_livraison desc,id desc",
+                },
+              },
+              "id": 41,
+            }),
+          )
+          .timeout(const Duration(seconds: 20));
+
+      if (resp.statusCode == 200) {
+        final data = jsonDecode(resp.body);
+        if (data['result'] != null) {
+          return List<Map<String, dynamic>>.from(data['result']);
+        }
+      }
+      return [];
+    } catch (e) {
+      print('❌ Erreur getFeedbacks: $e');
+      return [];
+    }
+  }
+
+  Future<int?> createFeedback({
+    required int voyageId,
+    required int contactId,
+    String? nom,
+    String? telephone,
+    String? lieu,
+    String? observation,
+    DateTime? dateLivraison,
+    String? satisfaction,
+  }) async {
+    if (!isAuthenticated) throw Exception('Non authentifié');
+    try {
+      final vals = <String, dynamic>{
+        'voyage_id': voyageId,
+        'contact_id': contactId,
+        if (nom != null && nom.isNotEmpty) 'nom': nom,
+        if (telephone != null && telephone.isNotEmpty) 'telephone': telephone,
+        if (lieu != null && lieu.isNotEmpty) 'lieu': lieu,
+        if (observation != null && observation.isNotEmpty)
+          'observation': observation,
+        if (dateLivraison != null)
+          'date_livraison': DateFormat(
+            'yyyy-MM-dd HH:mm:ss',
+          ).format(dateLivraison),
+        if (satisfaction != null && satisfaction.isNotEmpty)
+          'satisfaction': satisfaction,
+      };
+
+      final resp = await http.post(
+        Uri.parse('$baseUrl/web/dataset/call_kw'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$_sessionId',
+        },
+        body: jsonEncode({
+          "jsonrpc": "2.0",
+          "method": "call",
+          "params": {
+            "model": "sil.feedback.client",
+            "method": "create",
+            "args": [vals],
+            "kwargs": {},
+          },
+          "id": 42,
+        }),
+      );
+
+      if (resp.statusCode == 200) {
+        final data = jsonDecode(resp.body);
+        if (data['result'] != null) return data['result'] as int?;
+        if (data['error'] != null) {
+          print('[createFeedback][ERROR] ${jsonEncode(data['error'])}');
+        }
+      }
+      return null;
+    } catch (e) {
+      print('❌ Erreur createFeedback: $e');
+      return null;
+    }
+  }
+
+  Future<bool> updateFeedback(int id, Map<String, dynamic> vals) async {
+    if (!isAuthenticated) throw Exception('Non authentifié');
+    try {
+      final resp = await http.post(
+        Uri.parse('$baseUrl/web/dataset/call_kw'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$_sessionId',
+        },
+        body: jsonEncode({
+          "jsonrpc": "2.0",
+          "method": "call",
+          "params": {
+            "model": "sil.feedback.client",
+            "method": "write",
+            "args": [
+              [id],
+              vals,
+            ],
+            "kwargs": {},
+          },
+          "id": 43,
+        }),
+      );
+      if (resp.statusCode == 200) {
+        final data = jsonDecode(resp.body);
+        return data['result'] == true;
+      }
+      return false;
+    } catch (e) {
+      print('❌ Erreur updateFeedback: $e');
+      return false;
+    }
+  }
+
+  Future<bool> deleteFeedback(int id) async {
+    if (!isAuthenticated) throw Exception('Non authentifié');
+    try {
+      final resp = await http.post(
+        Uri.parse('$baseUrl/web/dataset/call_kw'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$_sessionId',
+        },
+        body: jsonEncode({
+          "jsonrpc": "2.0",
+          "method": "call",
+          "params": {
+            "model": "sil.feedback.client",
+            "method": "unlink",
+            "args": [
+              [id],
+            ],
+            "kwargs": {},
+          },
+          "id": 44,
+        }),
+      );
+      if (resp.statusCode == 200) {
+        final data = jsonDecode(resp.body);
+        return data['result'] == true;
+      }
+      return false;
+    } catch (e) {
+      print('❌ Erreur deleteFeedback: $e');
+      return false;
     }
   }
 

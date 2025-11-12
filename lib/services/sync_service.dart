@@ -32,6 +32,9 @@ class SyncService {
   Stream<SyncEvent> get syncEventStream => _syncEventController.stream;
   bool get isSyncing => _isSyncing;
 
+  // Expose the singleton database to avoid opening multiple instances across UI
+  AppDatabase get database => _database;
+
   /// Initialisation du service
   Future<void> initialize() async {
     try {
@@ -91,6 +94,94 @@ class SyncService {
       await _performSync(forceFullSync: true);
     } catch (e, stack) {
       debugPrint('❌ Erreur lors de la synchronisation complète: $e');
+      debugPrint(stack.toString());
+    }
+  }
+
+  /// Synchroniser un voyage spécifique (et ses chargements/déchargements)
+  Future<void> syncVoyage(int voyageId) async {
+    try {
+      debugPrint('🔄 [syncVoyage] Démarrage sync voyage #$voyageId');
+      final connectivityResult = await _connectivity.checkConnectivity();
+      if (connectivityResult == ConnectivityResult.none) {
+        debugPrint('📵 [syncVoyage] Pas de connexion - abort');
+        return;
+      }
+
+      // Restaurer session si nécessaire
+      if (!_odooService.isAuthenticated) {
+        try {
+          await _odooService.restoreSession();
+        } catch (e, stack) {
+          debugPrint('❌ [syncVoyage] restoreSession: $e');
+          debugPrint(stack.toString());
+        }
+      }
+      bool sessionOk = _odooService.isAuthenticated;
+      if (!sessionOk) {
+        try {
+          sessionOk = await _odooService.checkSession();
+        } catch (e, stack) {
+          debugPrint('❌ [syncVoyage] checkSession: $e');
+          debugPrint(stack.toString());
+          sessionOk = false;
+        }
+      }
+      if (!sessionOk) {
+        debugPrint('⚠️ [syncVoyage] Session invalide');
+        return;
+      }
+
+      // Uploader les opérations en attente d'abord
+      try {
+        debugPrint('📤 [syncVoyage] Upload opérations en attente…');
+        await _syncPendingOperations();
+        debugPrint('✅ [syncVoyage] Upload terminé');
+      } catch (e, stack) {
+        debugPrint('❌ [syncVoyage] _syncPendingOperations: $e');
+        debugPrint(stack.toString());
+      }
+
+      // Re-télécharger le voyage ciblé
+      try {
+        debugPrint('📥 [syncVoyage] Téléchargement du voyage #$voyageId…');
+        final v = await _odooService.getVoyageById(voyageId);
+        if (v != null) {
+          await _saveVoyagesToDb([v]);
+          debugPrint('✅ [syncVoyage] Voyage #$voyageId mis à jour');
+        } else {
+          debugPrint('ℹ️ [syncVoyage] Voyage #$voyageId introuvable côté serveur');
+        }
+      } catch (e) {
+        debugPrint('❌ [syncVoyage] Erreur download voyage: $e');
+      }
+
+      // Télécharger chargements et déchargements
+      try {
+        debugPrint('📥 [syncVoyage] Téléchargement des chargements…');
+        final ch = await _odooService.getChargements([voyageId]);
+        for (final c in ch) {
+          await _database.upsertChargementByServerId(c.toCompanion());
+        }
+        debugPrint('✅ [syncVoyage] Chargements mis à jour: ${ch.length}');
+      } catch (e) {
+        debugPrint('❌ [syncVoyage] Erreur download chargements: $e');
+      }
+
+      try {
+        debugPrint('📥 [syncVoyage] Téléchargement des déchargements…');
+        final dh = await _odooService.getDechargements([voyageId]);
+        for (final d in dh) {
+          await _database.upsertDechargementByServerId(d.toCompanion());
+        }
+        debugPrint('✅ [syncVoyage] Déchargements mis à jour: ${dh.length}');
+      } catch (e) {
+        debugPrint('❌ [syncVoyage] Erreur download déchargements: $e');
+      }
+
+      _notifySync(SyncEventType.progress, 'Voyage #$voyageId synchronisé');
+    } catch (e, stack) {
+      debugPrint('❌ [syncVoyage] Erreur fatale: $e');
       debugPrint(stack.toString());
     }
   }
@@ -169,6 +260,14 @@ class SyncService {
       }
 
       debugPrint('📤 ${pendingItems.length} opération(s) en attente à synchroniser');
+      // Journaliser le détail par modèle
+      final Map<String, int> byModel = {};
+      for (final it in pendingItems) {
+        byModel[it.modelName] = (byModel[it.modelName] ?? 0) + 1;
+      }
+      byModel.forEach((model, count) {
+        debugPrint('📦 En attente → $model: $count');
+      });
 
       for (final item in pendingItems) {
         try {
@@ -194,7 +293,7 @@ class SyncService {
             await _database.updateSyncItem(
               item.toCompanion(true).copyWith(status: const Value('completed')),
             );
-            debugPrint('✅ ${item.modelName} (${item.operation}) synchronisée');
+            debugPrint('✅ Sync OK → ${item.modelName} (${item.operation})');
           } else {
             final newRetry = item.retryCount + 1;
             if (newRetry >= MAX_RETRY_COUNT) {
@@ -206,7 +305,7 @@ class SyncService {
                       const Value('Nombre maximum de tentatives atteint'),
                 ),
               );
-              debugPrint('❌ ${item.modelName} (${item.operation}) échouée définitivement');
+              debugPrint('❌ Échec définitif → ${item.modelName} (${item.operation})');
             } else {
               await _database.updateSyncItem(
                 item.toCompanion(true).copyWith(
@@ -214,7 +313,7 @@ class SyncService {
                   retryCount: Value(newRetry),
                 ),
               );
-              debugPrint('⚠️ ${item.modelName} (${item.operation}) échouée, retry $newRetry/$MAX_RETRY_COUNT');
+              debugPrint('⚠️ Retry ${item.modelName} (${item.operation}) $newRetry/$MAX_RETRY_COUNT');
             }
           }
         } catch (e, stack) {
@@ -546,10 +645,13 @@ class SyncService {
       final data = jsonDecode(item.data);
       switch (item.modelName) {
         case 'incident':
+          debugPrint('➡️ Envoi incident…');
           return await _odooService.createIncident(Incident.fromJson(data));
         case 'depense':
+          debugPrint('➡️ Envoi dépense…');
           return await _odooService.createDepense(Depense.fromJson(data));
         case 'chargement':
+          debugPrint('➡️ Envoi chargement…');
           return await _odooService.createChargement(
             voyageId: data['voyage_id'],
             produit: data['produit'],
@@ -558,16 +660,39 @@ class SyncService {
             lieu: data['lieu'],
             notes: data['notes'],
             odometre: data['odometre'],
+            agenceId: data['agence_id'],
           );
         case 'dechargement':
+          debugPrint('➡️ Envoi déchargement…');
           return await _odooService.createDechargement(
             voyageId: data['voyage_id'],
             produit: data['produit'],
-            quantite: (data['quantite'] as num).toDouble(),
             date: DateTime.parse(data['date']),
-            lieu: data['lieu'],
             notes: data['notes'],
+            odometre: data['odometre'],
+            agenceId: data['agence_id'],
           );
+        case 'feedback':
+          debugPrint('➡️ Envoi feedback…');
+          final int? voyageId = data['voyage_id'];
+          final int? contactId = data['contact_id'];
+          if (voyageId == null || contactId == null) {
+            debugPrint('❌ feedback voyage_id/contact_id manquant');
+            return false;
+          }
+          final createdId = await _odooService.createFeedback(
+            voyageId: voyageId,
+            contactId: contactId,
+            nom: data['nom'],
+            telephone: data['telephone'],
+            lieu: data['lieu'],
+            observation: data['observation'],
+            dateLivraison: data['date_livraison'] != null
+                ? DateTime.tryParse(data['date_livraison'])
+                : null,
+            satisfaction: data['satisfaction'],
+          );
+          return createdId != null;
         default:
           debugPrint('⚠️ Modèle non supporté: ${item.modelName}');
           return false;
