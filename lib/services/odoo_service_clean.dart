@@ -1533,12 +1533,262 @@ class OdooService {
           final List raw = data['result'] as List;
           // Note: ir.attachment a une structure différente, il faudra peut-être l'adapter
           // Pour l'instant, on utilise un modèle simplifié VehicleDocument
-          return raw.map((e) => VehicleDocument.fromJson(e)).toList();
+          return raw.map((e) {
+            final cleaned = _cleanSilDocJson(
+              Map<String, dynamic>.from(e as Map),
+            );
+            return VehicleDocument.fromJson(cleaned);
+          }).toList();
         }
       }
       return [];
     } catch (e) {
       print('❌ Erreur lors de la récupération des documents: $e');
+      return [];
+    }
+  }
+
+  /// Récupérer les documents (sil.document) liés à un véhicule donné
+  Future<List<VehicleDocument>> getVehicleSilDocuments(int vehicleId) async {
+    if (!isAuthenticated) return [];
+    try {
+      print('[getVehicleSilDocuments] vehicleId=$vehicleId');
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/web/dataset/call_kw'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Cookie': 'session_id=$_sessionId',
+            },
+            body: jsonEncode({
+              "jsonrpc": "2.0",
+              "method": "call",
+              "params": {
+                "model": "sil.document",
+                "method": "search_read",
+                "args": [],
+                "kwargs": {
+                  "domain": [
+                    ["vehicle_id", "=", vehicleId],
+                  ],
+                  "fields": [
+                    "id",
+                    "name",
+                    "type_document",
+                    "status",
+                    "date_emission",
+                    "date_expiration",
+                    "vehicle_id",
+                    "nom_fichier",
+                  ],
+                  "order": "date_expiration desc, name asc",
+                },
+              },
+              "id": 77,
+            }),
+          )
+          .timeout(const Duration(seconds: 20));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['result'] != null) {
+          final List list = data['result'] as List;
+          print('[getVehicleSilDocuments] result count=${list.length}');
+          return list.map((e) {
+            final cleaned = _cleanSilDocJson(
+              Map<String, dynamic>.from(e as Map),
+            );
+            return VehicleDocument.fromJson(cleaned);
+          }).toList();
+        }
+      } else {
+        print('[getVehicleSilDocuments] HTTP ${response.statusCode}');
+      }
+      return [];
+    } catch (e) {
+      print('❌ Erreur getVehicleSilDocuments: $e');
+      return [];
+    }
+  }
+
+  /// Normalise le JSON de sil.document pour éviter les `false` Odoo qui cassent le parsing
+  Map<String, dynamic> _cleanSilDocJson(Map<String, dynamic> src) {
+    final m = Map<String, dynamic>.from(src);
+    // name (String requis)
+    final name = m['name'];
+    m['name'] = (name == null || name == false) ? '' : name.toString();
+    // type_document (String?)
+    final td = m['type_document'];
+    m['type_document'] = (td == null || td == false) ? null : td.toString();
+    // status (String?)
+    final st = m['status'];
+    m['status'] = (st == null || st == false) ? null : st.toString();
+    // dates (String?) => si false -> null
+    final de = m['date_emission'];
+    m['date_emission'] = (de == null || de == false) ? null : de.toString();
+    final dx = m['date_expiration'];
+    m['date_expiration'] = (dx == null || dx == false) ? null : dx.toString();
+    // vehicle_id: laisser tel quel (List ou false), le fromJson gère la List
+    return m;
+  }
+
+  /// Récupérer les pièces jointes (ir.attachment) liées à un véhicule
+  Future<List<Map<String, dynamic>>> getVehicleAttachments(
+    int vehicleId,
+  ) async {
+    if (!isAuthenticated) return [];
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/web/dataset/call_kw'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Cookie': 'session_id=$_sessionId',
+            },
+            body: jsonEncode({
+              "jsonrpc": "2.0",
+              "method": "call",
+              "params": {
+                "model": "ir.attachment",
+                "method": "search_read",
+                "args": [],
+                "kwargs": {
+                  "domain": [
+                    ["res_model", "=", "fleet.vehicle"],
+                    ["res_id", "=", vehicleId],
+                  ],
+                  "fields": ["id", "name", "mimetype", "create_date"],
+                  "order": "create_date desc, name asc",
+                },
+              },
+              "id": 78,
+            }),
+          )
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['result'] != null) {
+          final List list = data['result'] as List;
+          print('[getVehicleAttachments] result count=${list.length}');
+          return list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        }
+      } else {
+        print('[getVehicleAttachments] HTTP ${response.statusCode}');
+      }
+      return [];
+    } catch (e) {
+      print('❌ Erreur getVehicleAttachments: $e');
+      return [];
+    }
+  }
+
+  /// Fallback: récupérer les documents via la relation One2many sur fleet.vehicle
+  Future<List<VehicleDocument>> getVehicleSilDocumentsFromVehicle(
+    int vehicleId,
+  ) async {
+    if (!isAuthenticated) return [];
+    try {
+      print('[getVehicleSilDocumentsFromVehicle] vehicleId=$vehicleId');
+      final respIds = await http
+          .post(
+            Uri.parse('$baseUrl/web/dataset/call_kw'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Cookie': 'session_id=$_sessionId',
+            },
+            body: jsonEncode({
+              "jsonrpc": "2.0",
+              "method": "call",
+              "params": {
+                "model": "fleet.vehicle",
+                "method": "read",
+                "args": [
+                  [vehicleId],
+                  ["sil_document_ids"],
+                ],
+                "kwargs": {},
+              },
+              "id": 79,
+            }),
+          )
+          .timeout(const Duration(seconds: 20));
+
+      if (respIds.statusCode != 200) {
+        print(
+          '[getVehicleSilDocumentsFromVehicle] HTTP ${respIds.statusCode} on read',
+        );
+        return [];
+      }
+      final idsData = jsonDecode(respIds.body);
+      if (idsData['result'] == null ||
+          idsData['result'] is! List ||
+          (idsData['result'] as List).isEmpty) {
+        return [];
+      }
+      final List first = idsData['result'] as List;
+      final List docIds = (first.first['sil_document_ids'] as List?) ?? [];
+      print('[getVehicleSilDocumentsFromVehicle] ids=${docIds.length}');
+      if (docIds.isEmpty) return [];
+
+      final respDocs = await http
+          .post(
+            Uri.parse('$baseUrl/web/dataset/call_kw'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Cookie': 'session_id=$_sessionId',
+            },
+            body: jsonEncode({
+              "jsonrpc": "2.0",
+              "method": "call",
+              "params": {
+                "model": "sil.document",
+                "method": "search_read",
+                "args": [],
+                "kwargs": {
+                  "domain": [
+                    ["id", "in", docIds],
+                  ],
+                  "fields": [
+                    "id",
+                    "name",
+                    "type_document",
+                    "status",
+                    "date_emission",
+                    "date_expiration",
+                    "vehicle_id",
+                    "nom_fichier",
+                  ],
+                  "order": "date_expiration desc, name asc",
+                },
+              },
+              "id": 80,
+            }),
+          )
+          .timeout(const Duration(seconds: 20));
+
+      if (respDocs.statusCode == 200) {
+        final docsData = jsonDecode(respDocs.body);
+        if (docsData['result'] != null) {
+          final List list = docsData['result'] as List;
+          print(
+            '[getVehicleSilDocumentsFromVehicle] result count=${list.length}',
+          );
+          return list
+              .map(
+                (e) => VehicleDocument.fromJson(
+                  Map<String, dynamic>.from(e as Map),
+                ),
+              )
+              .toList();
+        }
+      } else {
+        print(
+          '[getVehicleSilDocumentsFromVehicle] HTTP ${respDocs.statusCode} on docs',
+        );
+      }
+      return [];
+    } catch (e) {
+      print('❌ Erreur getVehicleSilDocumentsFromVehicle: $e');
       return [];
     }
   }

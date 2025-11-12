@@ -15,6 +15,7 @@ import 'messagerie_screen.dart';
 import 'settings_screen.dart';
 import 'maps_navigation_screen.dart';
 import '../widgets/voyage_header.dart';
+import 'vehicle_documents_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   @override
@@ -51,7 +52,9 @@ class _HomeScreenState extends State<HomeScreen> {
         _syncLogs.insert(0, event);
         if (_syncLogs.length > 200) _syncLogs.removeLast();
         if (event.type == SyncEventType.started) _isSyncing = true;
-        if (event.type == SyncEventType.completed || event.type == SyncEventType.failed) _isSyncing = false;
+        if (event.type == SyncEventType.completed ||
+            event.type == SyncEventType.failed)
+          _isSyncing = false;
 
         // Détection d'une synchronisation partielle pour afficher une bannière + toast
         if (event.type == SyncEventType.completed) {
@@ -68,7 +71,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     children: [
                       Icon(Icons.warning_amber_rounded, color: Colors.white),
                       SizedBox(width: 8),
-                      Expanded(child: Text('Synchronisation partielle — certaines données n\'ont pas été mises à jour.')),
+                      Expanded(
+                        child: Text(
+                          'Synchronisation partielle — certaines données n\'ont pas été mises à jour.',
+                        ),
+                      ),
                     ],
                   ),
                   action: SnackBarAction(
@@ -77,7 +84,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     onPressed: () {
                       if (!mounted) return;
                       setState(() {
-                        _currentIndex = 2; // Onglet Actions où se trouvent les logs
+                        _currentIndex =
+                            2; // Onglet Actions où se trouvent les logs
                       });
                     },
                   ),
@@ -247,7 +255,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return Consumer<AppProvider>(
       builder: (context, provider, child) {
         final currentVoyage = _currentVoyage ?? provider.currentVoyage;
-        
+
         // Références de méthodes (tear-offs) pour éviter les diagnostics d'éléments non référencés.
         // On stocke des références aux fonctions (sans les appeler) dans une variable locale.
         final _unused = <dynamic>[
@@ -255,8 +263,8 @@ class _HomeScreenState extends State<HomeScreen> {
           _buildStatisticsSection,
           _buildQuickActionsSection,
         ];
-  // It is harmless to iterate an empty list; using forEach avoids 'unused' analyzer warnings.
-  _unused.forEach((_) {});
+        // It is harmless to iterate an empty list; using forEach avoids 'unused' analyzer warnings.
+        _unused.forEach((_) {});
 
         return SingleChildScrollView(
           padding: EdgeInsets.all(16),
@@ -267,7 +275,8 @@ class _HomeScreenState extends State<HomeScreen> {
               if (provider.lastError != null) _buildErrorBanner(provider),
 
               // Partial sync Banner
-              if (_partialSyncMessage != null) _buildPartialSyncBanner(_partialSyncMessage!),
+              if (_partialSyncMessage != null)
+                _buildPartialSyncBanner(_partialSyncMessage!),
 
               // Greeting with connected username
               Padding(
@@ -283,22 +292,21 @@ class _HomeScreenState extends State<HomeScreen> {
 
               const SizedBox(height: 16),
               _buildReservationsSummary(provider),
-              
+
               SizedBox(height: 20),
-              
+
               // Section "Mes Voyages"
               _buildVoyagesSection(provider, currentVoyage),
-              
+
               SizedBox(height: 20),
-              
+
               // Section "Alertes et Notifications"
               _buildAlertsSection(provider),
-              
+
               SizedBox(height: 20),
-              
+
               // Section "Statut GPS et Localisation"
               _buildGpsStatusSection(provider),
-              
             ],
           ),
         );
@@ -326,7 +334,10 @@ class _HomeScreenState extends State<HomeScreen> {
               SizedBox(width: 8),
               Text(
                 'Erreur',
-                style: TextStyle(fontWeight: FontWeight.bold, color: Colors.red[800]),
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: Colors.red[800],
+                ),
               ),
             ],
           ),
@@ -350,7 +361,11 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.warning_amber_rounded, color: Colors.orange[800], size: 20),
+          Icon(
+            Icons.warning_amber_rounded,
+            color: Colors.orange[800],
+            size: 20,
+          ),
           SizedBox(width: 8),
           Expanded(
             child: Column(
@@ -358,13 +373,13 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 Text(
                   'Synchronisation partielle',
-                  style: TextStyle(fontWeight: FontWeight.bold, color: Colors.orange[800]),
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: Colors.orange[800],
+                  ),
                 ),
                 SizedBox(height: 4),
-                Text(
-                  message,
-                  style: TextStyle(color: Colors.orange[900]),
-                ),
+                Text(message, style: TextStyle(color: Colors.orange[900])),
                 SizedBox(height: 8),
                 Row(
                   children: [
@@ -388,7 +403,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       label: Text('Masquer'),
                     ),
                   ],
-                )
+                ),
               ],
             ),
           ),
@@ -400,7 +415,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildVehicleHeader(AppProvider provider) {
     final currentVoyage = _currentVoyage ?? provider.currentVoyage;
     final vehicle = currentVoyage?.vehicle;
-    
+
     return Card(
       elevation: 4,
       child: Padding(
@@ -410,7 +425,11 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             Row(
               children: [
-                Icon(Icons.directions_car, size: 32, color: AppTheme.primaryColor),
+                Icon(
+                  Icons.directions_car,
+                  size: 32,
+                  color: AppTheme.primaryColor,
+                ),
                 SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -424,11 +443,51 @@ class _HomeScreenState extends State<HomeScreen> {
                           fontWeight: FontWeight.w500,
                         ),
                       ),
-                      Text(
-                        vehicle?.name ?? 'Aucun véhicule assigné',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
+                      InkWell(
+                        onTap: () {
+                          final int? vehicleId =
+                              vehicle?.id ??
+                              provider.user['vehicle_id'] as int?;
+                          final String vehicleName =
+                              vehicle?.name ?? 'Véhicule';
+                          if (vehicleId == null || vehicleId == 0) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Aucun véhicule assigné.'),
+                              ),
+                            );
+                            return;
+                          }
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => VehicleDocumentsScreen(
+                                vehicleId: vehicleId,
+                                vehicleName: vehicleName,
+                              ),
+                            ),
+                          );
+                        },
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              vehicle?.name ?? 'Aucun véhicule assigné',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                color: AppTheme.primaryColor,
+                              ),
+                            ),
+                            if (vehicle != null) ...[
+                              SizedBox(width: 8),
+                              Icon(
+                                Icons.description_outlined,
+                                size: 18,
+                                color: AppTheme.primaryColor,
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                       if (vehicle != null)
@@ -444,7 +503,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ],
             ),
-            
+
             if (vehicle != null) ...[
               SizedBox(height: 16),
               Divider(),
@@ -458,7 +517,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     SizedBox(width: 6),
                     Text(
                       'Dernière synchro: ${_formatTimestamp(provider.lastSyncAt!)}',
-                      style: TextStyle(fontSize: 12, color: Colors.blueGrey[700]),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.blueGrey[700],
+                      ),
                     ),
                   ],
                 ),
@@ -475,7 +537,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
               ],
-              
+
               // Informations GPS du véhicule
               Row(
                 children: [
@@ -504,7 +566,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ],
               ),
-              
+
               if (currentVoyage?.dernierePositionGps != null) ...[
                 SizedBox(height: 8),
                 Row(
@@ -513,10 +575,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     SizedBox(width: 4),
                     Text(
                       'Mise à jour: ${_formatTimestamp(currentVoyage!.dernierePositionGps!.timestamp)}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.grey[600],
-                      ),
+                      style: TextStyle(fontSize: 12, color: Colors.grey[600]),
                     ),
                   ],
                 ),
@@ -551,7 +610,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   await SyncService().performFullSync();
                 },
                 child: Text('Synchroniser'),
-              )
+              ),
             ],
           ),
         ),
@@ -595,7 +654,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 const Spacer(),
                 TextButton(
                   onPressed: () {
-                    setState(() { _currentIndex = 4; });
+                    setState(() {
+                      _currentIndex = 4;
+                    });
                   },
                   child: Text('Voir tout'),
                 ),
@@ -619,7 +680,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     children: [
                       Icon(Icons.circle, color: color, size: 10),
                       const SizedBox(width: 6),
-                      Text('${e.key}: ${e.value}', style: TextStyle(fontSize: 12, color: color)),
+                      Text(
+                        '${e.key}: ${e.value}',
+                        style: TextStyle(fontSize: 12, color: color),
+                      ),
                     ],
                   ),
                 );
@@ -653,14 +717,27 @@ class _HomeScreenState extends State<HomeScreen> {
               color: color.withOpacity(0.15),
               borderRadius: BorderRadius.circular(6),
             ),
-            child: Text((r.status ?? '').isEmpty ? '—' : r.status!, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: color)),
+            child: Text(
+              (r.status ?? '').isEmpty ? '—' : r.status!,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+                color: color,
+              ),
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(r.name, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+            child: Text(
+              r.name,
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+            ),
           ),
           if (r.writeDate != null)
-            Text(_formatTimestamp(r.writeDate!), style: TextStyle(fontSize: 11, color: Colors.grey[600])),
+            Text(
+              _formatTimestamp(r.writeDate!),
+              style: TextStyle(fontSize: 11, color: Colors.grey[600]),
+            ),
         ],
       ),
     );
@@ -678,11 +755,7 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               Row(
                 children: [
-                  Icon(
-                    Icons.route,
-                    color: AppTheme.primaryColor,
-                    size: 24,
-                  ),
+                  Icon(Icons.route, color: AppTheme.primaryColor, size: 24),
                   SizedBox(width: 12),
                   Text(
                     'Voyage Actuel',
@@ -696,18 +769,11 @@ class _HomeScreenState extends State<HomeScreen> {
               Center(
                 child: Column(
                   children: [
-                    Icon(
-                      Icons.inbox,
-                      size: 48,
-                      color: Colors.grey[400],
-                    ),
+                    Icon(Icons.inbox, size: 48, color: Colors.grey[400]),
                     SizedBox(height: 8),
                     Text(
                       'Aucun voyage en cours',
-                      style: TextStyle(
-                        color: Colors.grey[600],
-                        fontSize: 16,
-                      ),
+                      style: TextStyle(color: Colors.grey[600], fontSize: 16),
                     ),
                   ],
                 ),
@@ -727,11 +793,7 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             Row(
               children: [
-                Icon(
-                  Icons.route,
-                  color: AppTheme.primaryColor,
-                  size: 24,
-                ),
+                Icon(Icons.route, color: AppTheme.primaryColor, size: 24),
                 SizedBox(width: 12),
                 Text(
                   'Voyage Actuel',
@@ -761,11 +823,7 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             Row(
               children: [
-                Icon(
-                  Icons.route,
-                  color: AppTheme.primaryColor,
-                  size: 24,
-                ),
+                Icon(Icons.route, color: AppTheme.primaryColor, size: 24),
                 SizedBox(width: 12),
                 Text(
                   'Mes Voyages',
@@ -776,23 +834,16 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
             SizedBox(height: 16),
-            
+
             if (provider.voyages.isEmpty)
               Center(
                 child: Column(
                   children: [
-                    Icon(
-                      Icons.inbox,
-                      size: 48,
-                      color: Colors.grey[400],
-                    ),
+                    Icon(Icons.inbox, size: 48, color: Colors.grey[400]),
                     SizedBox(height: 8),
                     Text(
                       'Aucun voyage planifié',
-                      style: TextStyle(
-                        color: Colors.grey[600],
-                        fontSize: 16,
-                      ),
+                      style: TextStyle(color: Colors.grey[600], fontSize: 16),
                     ),
                   ],
                 ),
@@ -840,7 +891,11 @@ class _HomeScreenState extends State<HomeScreen> {
                         SizedBox(height: 8),
                         Row(
                           children: [
-                            Icon(Icons.location_on, size: 16, color: Colors.grey[600]),
+                            Icon(
+                              Icons.location_on,
+                              size: 16,
+                              color: Colors.grey[600],
+                            ),
                             SizedBox(width: 4),
                             Expanded(
                               child: Text(
@@ -853,7 +908,11 @@ class _HomeScreenState extends State<HomeScreen> {
                         SizedBox(height: 8),
                         Row(
                           children: [
-                            Icon(Icons.schedule, size: 16, color: Colors.grey[600]),
+                            Icon(
+                              Icons.schedule,
+                              size: 16,
+                              color: Colors.grey[600],
+                            ),
                             SizedBox(width: 4),
                             Text(
                               'Départ: ${_formatDateTime(provider.voyages.first.dateDepartPrevue)}',
@@ -888,9 +947,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       ],
                     ),
                   ),
-                  
+
                   SizedBox(height: 16),
-                  
+
                   // Liste des autres voyages
                   if (provider.voyages.length > 1)
                     Text(
@@ -912,31 +971,39 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildAlertsSection(AppProvider provider) {
     final items = <Widget>[];
     if (provider.expiredDocCount > 0) {
-      items.add(_buildAlertItem(
-        icon: Icons.assignment_late,
-        title: 'Documents expirés',
-        message: '${provider.expiredDocCount} document(s) expiré(s) à régulariser',
-        color: Colors.red,
-        isUrgent: true,
-      ));
+      items.add(
+        _buildAlertItem(
+          icon: Icons.assignment_late,
+          title: 'Documents expirés',
+          message:
+              '${provider.expiredDocCount} document(s) expiré(s) à régulariser',
+          color: Colors.red,
+          isUrgent: true,
+        ),
+      );
     }
     if (provider.expiringDocCount > 0) {
-      items.add(_buildAlertItem(
-        icon: Icons.assignment,
-        title: 'Documents expirant bientôt',
-        message: '${provider.expiringDocCount} document(s) expirent sous 30 jours',
-        color: Colors.orange,
-        isUrgent: false,
-      ));
+      items.add(
+        _buildAlertItem(
+          icon: Icons.assignment,
+          title: 'Documents expirant bientôt',
+          message:
+              '${provider.expiringDocCount} document(s) expirent sous 30 jours',
+          color: Colors.orange,
+          isUrgent: false,
+        ),
+      );
     }
     if (provider.pendingSyncCount > 0) {
-      items.add(_buildAlertItem(
-        icon: Icons.sync_problem,
-        title: 'Synchronisation en attente',
-        message: '${provider.pendingSyncCount} élément(s) à synchroniser',
-        color: Colors.blue,
-        isUrgent: false,
-      ));
+      items.add(
+        _buildAlertItem(
+          icon: Icons.sync_problem,
+          title: 'Synchronisation en attente',
+          message: '${provider.pendingSyncCount} élément(s) à synchroniser',
+          color: Colors.blue,
+          isUrgent: false,
+        ),
+      );
     }
     if (items.isEmpty) {
       items.add(
@@ -952,7 +1019,12 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               Icon(Icons.check_circle, color: Colors.green),
               SizedBox(width: 8),
-              Expanded(child: Text('Aucune alerte pour le moment', style: TextStyle(color: Colors.green[800]))),
+              Expanded(
+                child: Text(
+                  'Aucune alerte pour le moment',
+                  style: TextStyle(color: Colors.green[800]),
+                ),
+              ),
             ],
           ),
         ),
@@ -985,10 +1057,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 IconButton(
                   tooltip: 'Rafraîchir',
                   onPressed: () {
-                    Provider.of<AppProvider>(context, listen: false).refreshDashboardMetrics();
+                    Provider.of<AppProvider>(
+                      context,
+                      listen: false,
+                    ).refreshDashboardMetrics();
                   },
                   icon: Icon(Icons.refresh),
-                )
+                ),
               ],
             ),
             SizedBox(height: 16),
@@ -1012,17 +1087,11 @@ class _HomeScreenState extends State<HomeScreen> {
       decoration: BoxDecoration(
         color: color.withOpacity(0.1),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: color.withOpacity(0.3),
-        ),
+        border: Border.all(color: color.withOpacity(0.3)),
       ),
       child: Row(
         children: [
-          Icon(
-            icon,
-            color: color,
-            size: 20,
-          ),
+          Icon(icon, color: color, size: 20),
           SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -1030,18 +1099,9 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 Text(
                   title,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: color,
-                  ),
+                  style: TextStyle(fontWeight: FontWeight.bold, color: color),
                 ),
-                Text(
-                  message,
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 12,
-                  ),
-                ),
+                Text(message, style: TextStyle(color: color, fontSize: 12)),
               ],
             ),
           ),
@@ -1068,8 +1128,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Section Statistiques
   Widget _buildStatisticsSection(AppProvider provider) {
-    final planned = provider.voyages.where((v) => v.status == 'planifie').length;
-    final inProgress = provider.voyages.where((v) => v.status == 'en_cours').length;
+    final planned = provider.voyages
+        .where((v) => v.status == 'planifie')
+        .length;
+    final inProgress = provider.voyages
+        .where((v) => v.status == 'en_cours')
+        .length;
     final reservations = provider.reservations.length;
 
     return Card(
@@ -1137,11 +1201,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       child: Column(
         children: [
-          Icon(
-            icon,
-            color: color,
-            size: 32,
-          ),
+          Icon(icon, color: color, size: 32),
           SizedBox(height: 8),
           Text(
             value,
@@ -1153,10 +1213,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           Text(
             title,
-            style: TextStyle(
-              color: color,
-              fontSize: 12,
-            ),
+            style: TextStyle(color: color, fontSize: 12),
             textAlign: TextAlign.center,
           ),
         ],
@@ -1180,7 +1237,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             SizedBox(height: 16),
-            
+
             Row(
               children: [
                 Expanded(
@@ -1226,11 +1283,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         child: Column(
           children: [
-            Icon(
-              icon,
-              color: color,
-              size: 32,
-            ),
+            Icon(icon, color: color, size: 32),
             SizedBox(height: 8),
             Text(
               label,
@@ -1265,25 +1318,16 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(
-                  Icons.route,
-                  size: 64,
-                  color: Colors.grey[400],
-                ),
+                Icon(Icons.route, size: 64, color: Colors.grey[400]),
                 SizedBox(height: 16),
                 Text(
                   'Aucun voyage planifié',
-                  style: TextStyle(
-                    fontSize: 18,
-                    color: Colors.grey[600],
-                  ),
+                  style: TextStyle(fontSize: 18, color: Colors.grey[600]),
                 ),
                 SizedBox(height: 8),
                 Text(
                   'Les voyages planifiés apparaîtront ici',
-                  style: TextStyle(
-                    color: Colors.grey[500],
-                  ),
+                  style: TextStyle(color: Colors.grey[500]),
                 ),
               ],
             ),
@@ -1318,13 +1362,31 @@ class _HomeScreenState extends State<HomeScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       SizedBox(height: 8),
-                      Text('${voyage.agenceDepart.name} → ${voyage.agenceArrivee.name}'),
-                      Text('Départ: ${_formatDateTime(voyage.dateDepartPrevue)}'),
+                      Text(
+                        '${voyage.agenceDepart.name} → ${voyage.agenceArrivee.name}',
+                      ),
+                      Text(
+                        'Départ: ${_formatDateTime(voyage.dateDepartPrevue)}',
+                      ),
                       Text('Statut: ${_getStatusText(voyage.status)}'),
                       if (voyage.writeDate != null)
-                        Text('MàJ: ${_formatTimestamp(voyage.writeDate!)}', style: TextStyle(fontSize: 11, color: Colors.grey[600])),
-                      if (provider.reservations.where((r) => r.voyageId == voyage.id).isNotEmpty)
-                        Text('Reservations liées: ${provider.reservations.where((r) => r.voyageId == voyage.id).length}', style: TextStyle(fontSize: 11, color: Colors.blueGrey[700])),
+                        Text(
+                          'MàJ: ${_formatTimestamp(voyage.writeDate!)}',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.grey[600],
+                          ),
+                        ),
+                      if (provider.reservations
+                          .where((r) => r.voyageId == voyage.id)
+                          .isNotEmpty)
+                        Text(
+                          'Reservations liées: ${provider.reservations.where((r) => r.voyageId == voyage.id).length}',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.blueGrey[700],
+                          ),
+                        ),
                     ],
                   ),
                   trailing: Icon(Icons.arrow_forward_ios),
@@ -1334,7 +1396,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (context) => VoyageDetailScreen(voyage: voyage),
+                        builder: (context) =>
+                            VoyageDetailScreen(voyage: voyage),
                       ),
                     ).then((_) => _isNavigating = false);
                   },
@@ -1375,9 +1438,7 @@ class _HomeScreenState extends State<HomeScreen> {
           onTap: () {
             Navigator.push(
               context,
-              MaterialPageRoute(
-                builder: (context) => MapsNavigationScreen(),
-              ),
+              MaterialPageRoute(builder: (context) => MapsNavigationScreen()),
             );
           },
           color: Colors.blue,
@@ -1393,177 +1454,224 @@ class _HomeScreenState extends State<HomeScreen> {
         SizedBox(height: 16),
         // Card: Synchronisation manuelle + logs
         Card(
-            elevation: 2,
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Synchronisation',
-                        style: AppTheme.subheadingStyle.copyWith(fontWeight: FontWeight.bold),
+          elevation: 2,
+          child: Padding(
+            padding: EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Synchronisation',
+                      style: AppTheme.subheadingStyle.copyWith(
+                        fontWeight: FontWeight.bold,
                       ),
-                      Row(
-                        children: [
-                          if (_isSyncing) ...[
-                            SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                            SizedBox(width: 8),
-                            Text('Synchronisation en cours', style: TextStyle(fontSize: 12)),
-                          ] else ...[
-                            Text('Inactif', style: TextStyle(fontSize: 12, color: Colors.grey)),
-                          ]
-                        ],
-                      )
-                    ],
-                  ),
-                  SizedBox(height: 12),
-                  ElevatedButton.icon(
-                    onPressed: () async {
-                      // Demander une synchronisation complète
-                      setState(() {
-                        _syncLogs.insert(0, SyncEvent(type: SyncEventType.progress, message: 'Manuel : demande de synchronisation', timestamp: DateTime.now()));
-                        if (_syncLogs.length > 200) _syncLogs.removeLast();
-                      });
-
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Synchronisation demandée')),
-                      );
-
-                      // Récupérer les crédentials et session pour debug avant la synchronisation
-                      final provider = Provider.of<AppProvider>(context, listen: false);
-                      final odoo = provider.odooService;
-
-                      // S'assurer que la session est chargée en mémoire avant de l'afficher
-                      await odoo.restoreSession();
-                      
-                      final creds = await odoo.loadConnectionSettings();
-                      final login = creds?['username'] ?? 'inconnu';
-                      final database = creds?['database'] ?? 'inconnu';
-                      final server = creds?['server'] ?? 'inconnu';
-                      final port = creds?['port']?.toString() ?? 'inconnu';
-                      print('================= [SYNC DEBUG] =================');
-                      print('🔐 Login: $login');
-                      // ATTENTION: On affiche le password uniquement en debug pour diagnostic
-                      print('🔐 Password: (masqué pour sécurité)');
-                      print('🗄️ Database: $database');
-                      print('🌐 URL: http://$server:$port');
-                      print('🧑 UserID: ${odoo.userId}');
-                      print('🧪 SessionID: ${odoo.sessionId}');
-                      print('================================================');
-                      // S'assurer que la connexion Odoo est configurée avant toute vérification
-                      if (creds != null && server != 'inconnu' && port != 'inconnu' && database != 'inconnu') {
-                        await odoo.setConnection(
-                          server: server,
-                          port: int.tryParse(port) ?? 0,
-                          database: database,
-                          username: login,
-                          persist: false,
-                        );
-                      }
-
-                      // Vérifier la session avant sync, ré-authentifier si expirée
-                      var sessionOk = await odoo.checkSession();
-                      if (!sessionOk) {
-                        print('⚠️ Session expirée. Tentative de ré-authentification...');
-                        final prefs = await SharedPreferences.getInstance();
-                        final password = prefs.getString('odoo_password');
-                        if (creds != null && password != null && password.isNotEmpty) {
-                          final reauth = await odoo.authenticate(login, password);
-                          print(reauth
-                              ? '✅ Ré-authentification réussie. Nouvelle session: ${odoo.sessionId}'
-                              : '❌ Échec ré-authentification');
-                          sessionOk = reauth && (await odoo.checkSession());
-                        } else {
-                          print('❌ Pas de crédentials sauvegardés pour ré-authentifier');
-                          sessionOk = false;
-                        }
-                      }
-
-                      // Ne lancer la synchro que si une session valide est disponible
-                      if (sessionOk) {
-                        SyncService().performFullSync();
-                      } else {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Session invalide. Veuillez vous reconnecter.')),
-                        );
-                      }
-                    },
-                    icon: Icon(Icons.sync),
-                    label: Text('Forcer synchronisation'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.primaryColor,
-                      foregroundColor: Colors.white,
                     ),
-                  ),
-                  SizedBox(height: 12),
-
-                  // Logs area
-                  Container(
-                    height: 200,
-                    decoration: BoxDecoration(
-                      color: Colors.black.withOpacity(0.03),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.grey.withOpacity(0.15)),
-                    ),
-                    child: _syncLogs.isEmpty
-                        ? Center(child: Text('Aucun événement de synchronisation', style: TextStyle(color: Colors.grey)))
-                        : ListView.builder(
-                            reverse: true,
-                            padding: EdgeInsets.all(8),
-                            itemCount: _syncLogs.length,
-                            itemBuilder: (context, index) {
-                              final e = _syncLogs[index];
-                              Color bg;
-                              switch (e.type) {
-                                case SyncEventType.started:
-                                  bg = Colors.blue.withOpacity(0.08);
-                                  break;
-                                case SyncEventType.progress:
-                                  bg = Colors.orange.withOpacity(0.06);
-                                  break;
-                                case SyncEventType.completed:
-                                  bg = Colors.green.withOpacity(0.08);
-                                  break;
-                                case SyncEventType.failed:
-                                  bg = Colors.red.withOpacity(0.08);
-                                  break;
-                                
-                              }
-
-                              return Container(
-                                margin: EdgeInsets.symmetric(vertical: 4),
-                                padding: EdgeInsets.all(8),
-                                decoration: BoxDecoration(
-                                  color: bg,
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        '[${e.timestamp.hour.toString().padLeft(2,'0')}:${e.timestamp.minute.toString().padLeft(2,'0')}:${e.timestamp.second.toString().padLeft(2,'0')}] ${e.message}',
-                                        style: TextStyle(fontSize: 12),
-                                      ),
-                                    ),
-                                    SizedBox(width: 8),
-                                    Text(e.type.toString().split('.').last.toUpperCase(), style: TextStyle(fontSize: 10, color: Colors.grey)),
-                                  ],
-                                ),
-                              );
-                            },
+                    Row(
+                      children: [
+                        if (_isSyncing) ...[
+                          SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
                           ),
+                          SizedBox(width: 8),
+                          Text(
+                            'Synchronisation en cours',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ] else ...[
+                          Text(
+                            'Inactif',
+                            style: TextStyle(fontSize: 12, color: Colors.grey),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+                SizedBox(height: 12),
+                ElevatedButton.icon(
+                  onPressed: () async {
+                    // Demander une synchronisation complète
+                    setState(() {
+                      _syncLogs.insert(
+                        0,
+                        SyncEvent(
+                          type: SyncEventType.progress,
+                          message: 'Manuel : demande de synchronisation',
+                          timestamp: DateTime.now(),
+                        ),
+                      );
+                      if (_syncLogs.length > 200) _syncLogs.removeLast();
+                    });
+
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Synchronisation demandée')),
+                    );
+
+                    // Récupérer les crédentials et session pour debug avant la synchronisation
+                    final provider = Provider.of<AppProvider>(
+                      context,
+                      listen: false,
+                    );
+                    final odoo = provider.odooService;
+
+                    // S'assurer que la session est chargée en mémoire avant de l'afficher
+                    await odoo.restoreSession();
+
+                    final creds = await odoo.loadConnectionSettings();
+                    final login = creds?['username'] ?? 'inconnu';
+                    final database = creds?['database'] ?? 'inconnu';
+                    final server = creds?['server'] ?? 'inconnu';
+                    final port = creds?['port']?.toString() ?? 'inconnu';
+                    print('================= [SYNC DEBUG] =================');
+                    print('🔐 Login: $login');
+                    // ATTENTION: On affiche le password uniquement en debug pour diagnostic
+                    print('🔐 Password: (masqué pour sécurité)');
+                    print('🗄️ Database: $database');
+                    print('🌐 URL: http://$server:$port');
+                    print('🧑 UserID: ${odoo.userId}');
+                    print('🧪 SessionID: ${odoo.sessionId}');
+                    print('================================================');
+                    // S'assurer que la connexion Odoo est configurée avant toute vérification
+                    if (creds != null &&
+                        server != 'inconnu' &&
+                        port != 'inconnu' &&
+                        database != 'inconnu') {
+                      await odoo.setConnection(
+                        server: server,
+                        port: int.tryParse(port) ?? 0,
+                        database: database,
+                        username: login,
+                        persist: false,
+                      );
+                    }
+
+                    // Vérifier la session avant sync, ré-authentifier si expirée
+                    var sessionOk = await odoo.checkSession();
+                    if (!sessionOk) {
+                      print(
+                        '⚠️ Session expirée. Tentative de ré-authentification...',
+                      );
+                      final prefs = await SharedPreferences.getInstance();
+                      final password = prefs.getString('odoo_password');
+                      if (creds != null &&
+                          password != null &&
+                          password.isNotEmpty) {
+                        final reauth = await odoo.authenticate(login, password);
+                        print(
+                          reauth
+                              ? '✅ Ré-authentification réussie. Nouvelle session: ${odoo.sessionId}'
+                              : '❌ Échec ré-authentification',
+                        );
+                        sessionOk = reauth && (await odoo.checkSession());
+                      } else {
+                        print(
+                          '❌ Pas de crédentials sauvegardés pour ré-authentifier',
+                        );
+                        sessionOk = false;
+                      }
+                    }
+
+                    // Ne lancer la synchro que si une session valide est disponible
+                    if (sessionOk) {
+                      SyncService().performFullSync();
+                    } else {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Session invalide. Veuillez vous reconnecter.',
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                  icon: Icon(Icons.sync),
+                  label: Text('Forcer synchronisation'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.primaryColor,
+                    foregroundColor: Colors.white,
                   ),
-                ],
-              ),
+                ),
+                SizedBox(height: 12),
+
+                // Logs area
+                Container(
+                  height: 200,
+                  decoration: BoxDecoration(
+                    color: Colors.black.withOpacity(0.03),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.grey.withOpacity(0.15)),
+                  ),
+                  child: _syncLogs.isEmpty
+                      ? Center(
+                          child: Text(
+                            'Aucun événement de synchronisation',
+                            style: TextStyle(color: Colors.grey),
+                          ),
+                        )
+                      : ListView.builder(
+                          reverse: true,
+                          padding: EdgeInsets.all(8),
+                          itemCount: _syncLogs.length,
+                          itemBuilder: (context, index) {
+                            final e = _syncLogs[index];
+                            Color bg;
+                            switch (e.type) {
+                              case SyncEventType.started:
+                                bg = Colors.blue.withOpacity(0.08);
+                                break;
+                              case SyncEventType.progress:
+                                bg = Colors.orange.withOpacity(0.06);
+                                break;
+                              case SyncEventType.completed:
+                                bg = Colors.green.withOpacity(0.08);
+                                break;
+                              case SyncEventType.failed:
+                                bg = Colors.red.withOpacity(0.08);
+                                break;
+                            }
+
+                            return Container(
+                              margin: EdgeInsets.symmetric(vertical: 4),
+                              padding: EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: bg,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '[${e.timestamp.hour.toString().padLeft(2, '0')}:${e.timestamp.minute.toString().padLeft(2, '0')}:${e.timestamp.second.toString().padLeft(2, '0')}] ${e.message}',
+                                      style: TextStyle(fontSize: 12),
+                                    ),
+                                  ),
+                                  SizedBox(width: 8),
+                                  Text(
+                                    e.type
+                                        .toString()
+                                        .split('.')
+                                        .last
+                                        .toUpperCase(),
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      color: Colors.grey,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
             ),
           ),
+        ),
       ],
     );
   }
@@ -1590,11 +1698,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   color: color.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(
-                  icon,
-                  color: color,
-                  size: 32,
-                ),
+                child: Icon(icon, color: color, size: 32),
               ),
               SizedBox(width: 16),
               Expanded(
@@ -1611,18 +1715,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     SizedBox(height: 4),
                     Text(
                       subtitle,
-                      style: TextStyle(
-                        color: Colors.grey[600],
-                        fontSize: 14,
-                      ),
+                      style: TextStyle(color: Colors.grey[600], fontSize: 14),
                     ),
                   ],
                 ),
               ),
-              Icon(
-                Icons.arrow_forward_ios,
-                color: Colors.grey[400],
-              ),
+              Icon(Icons.arrow_forward_ios, color: Colors.grey[400]),
             ],
           ),
         ),
@@ -1641,7 +1739,9 @@ class _HomeScreenState extends State<HomeScreen> {
       builder: (context, provider, child) {
         // Debug: afficher le nombre de réservations/plannings simples chargés
         // ignore: avoid_print
-        print('🔎 [UI] Réservations affichées: ${provider.reservations.length}');
+        print(
+          '🔎 [UI] Réservations affichées: ${provider.reservations.length}',
+        );
         final reservations = provider.reservations;
 
         if (reservations.isEmpty) {
@@ -1687,17 +1787,27 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.calendar_month, size: 64, color: Colors.grey.withOpacity(0.4)),
+            Icon(
+              Icons.calendar_month,
+              size: 64,
+              color: Colors.grey.withOpacity(0.4),
+            ),
             SizedBox(height: 16),
-            Text('Aucune réservation/planning disponible',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: Colors.grey[700])),
+            Text(
+              'Aucune réservation/planning disponible',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
+                color: Colors.grey[700],
+              ),
+            ),
             SizedBox(height: 8),
             Text(
               'Tirez pour rafraîchir après une synchronisation ou vérifiez votre connexion.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 13, color: Colors.grey[600]),
-            )
+            ),
           ],
         ),
       ),
@@ -1712,18 +1822,34 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           Row(
             children: [
-              Icon(Icons.calendar_today, color: AppTheme.primaryColor, size: 20),
+              Icon(
+                Icons.calendar_today,
+                color: AppTheme.primaryColor,
+                size: 20,
+              ),
               const SizedBox(width: 8),
-              Text('Planning - $total réservation${total>1?'s':''}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              Text(
+                'Planning - $total réservation${total > 1 ? 's' : ''}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
+              ),
               const Spacer(),
               if (provider.lastSyncAt != null)
                 Row(
                   children: [
                     Icon(Icons.sync, size: 14, color: Colors.blueGrey),
                     const SizedBox(width: 4),
-                    Text(_formatTimestamp(provider.lastSyncAt!), style: TextStyle(fontSize: 11, color: Colors.blueGrey[700])),
+                    Text(
+                      _formatTimestamp(provider.lastSyncAt!),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Colors.blueGrey[700],
+                      ),
+                    ),
                   ],
-                )
+                ),
             ],
           ),
           const SizedBox(height: 6),
@@ -1735,7 +1861,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildReservationCard(Reservation r) {
-  final statusColor = _mapReservationStatusColor(r.status ?? '');
+    final statusColor = _mapReservationStatusColor(r.status ?? '');
     return Card(
       elevation: 2,
       margin: EdgeInsets.only(bottom: 12),
@@ -1781,7 +1907,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 r.name,
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
               ),
-              if (r.notesPlanification != null && r.notesPlanification!.isNotEmpty) ...[
+              if (r.notesPlanification != null &&
+                  r.notesPlanification!.isNotEmpty) ...[
                 SizedBox(height: 8),
                 Container(
                   width: double.infinity,
@@ -1803,7 +1930,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   children: [
                     Icon(Icons.route, size: 16, color: AppTheme.primaryColor),
                     SizedBox(width: 6),
-                    Text('Voyage lié: #${r.voyageId}', style: TextStyle(fontSize: 12, color: AppTheme.primaryColor)),
+                    Text(
+                      'Voyage lié: #${r.voyageId}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppTheme.primaryColor,
+                      ),
+                    ),
                   ],
                 ),
               ],
@@ -1888,7 +2021,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String _formatTimestamp(DateTime timestamp) {
     final now = DateTime.now();
     final difference = now.difference(timestamp);
-    
+
     if (difference.inMinutes < 1) {
       return 'À l\'instant';
     } else if (difference.inMinutes < 60) {
@@ -1915,16 +2048,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 SizedBox(width: 12),
                 Text(
                   'Statut GPS et Localisation',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
               ],
             ),
-            
+
             SizedBox(height: 16),
-            
+
             // Statut du suivi GPS
             Row(
               children: [
@@ -1936,16 +2066,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 SizedBox(width: 8),
                 Text(
                   'Suivi GPS: ${provider.isOnline ? 'Actif' : 'Inactif'}',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
-                  ),
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
                 ),
               ],
             ),
-            
+
             SizedBox(height: 8),
-            
+
             // Fréquence de capture
             Row(
               children: [
@@ -1957,23 +2084,24 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ],
             ),
-            
+
             SizedBox(height: 8),
-            
+
             // Précision
             Row(
               children: [
-                Icon(Icons.precision_manufacturing, color: Colors.purple, size: 20),
-                SizedBox(width: 8),
-                Text(
-                  'Précision: < 10 mètres',
-                  style: TextStyle(fontSize: 14),
+                Icon(
+                  Icons.precision_manufacturing,
+                  color: Colors.purple,
+                  size: 20,
                 ),
+                SizedBox(width: 8),
+                Text('Précision: < 10 mètres', style: TextStyle(fontSize: 14)),
               ],
             ),
-            
+
             SizedBox(height: 16),
-            
+
             // Bouton pour ouvrir la carte
             SizedBox(
               width: double.infinity,
@@ -2002,18 +2130,16 @@ class _HomeScreenState extends State<HomeScreen> {
   void _navigateToDepense() {
     if (_isNavigating) return;
     _isNavigating = true;
-    
+
     final provider = Provider.of<AppProvider>(context, listen: false);
     final currentVoyage = _currentVoyage ?? provider.currentVoyage;
     final vehicleId = currentVoyage?.vehicle.id ?? provider.user['vehicle_id'];
-    
+
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => DepenseScreen(
-          voyage: currentVoyage,
-          vehicleId: vehicleId,
-        ),
+        builder: (context) =>
+            DepenseScreen(voyage: currentVoyage, vehicleId: vehicleId),
       ),
     ).then((_) => _isNavigating = false);
   }
@@ -2021,18 +2147,16 @@ class _HomeScreenState extends State<HomeScreen> {
   void _navigateToIncident() {
     if (_isNavigating) return;
     _isNavigating = true;
-    
+
     final provider = Provider.of<AppProvider>(context, listen: false);
     final currentVoyage = _currentVoyage ?? provider.currentVoyage;
     final vehicleId = currentVoyage?.vehicle.id ?? provider.user['vehicle_id'];
-    
+
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => IncidentScreen(
-          voyage: currentVoyage,
-          vehicleId: vehicleId,
-        ),
+        builder: (context) =>
+            IncidentScreen(voyage: currentVoyage, vehicleId: vehicleId),
       ),
     ).then((_) => _isNavigating = false);
   }
@@ -2040,7 +2164,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void _navigateToSettingsScreen() {
     if (_isNavigating) return;
     _isNavigating = true;
-    
+
     Navigator.push(
       context,
       MaterialPageRoute(builder: (context) => SettingsScreen()),
@@ -2072,12 +2196,20 @@ class _HomeScreenState extends State<HomeScreen> {
             child: ListBody(
               children: <Widget>[
                 _buildProfileInfoRow(Icons.badge, 'Nom complet', username),
-                _buildProfileInfoRow(Icons.perm_identity, 'ID Utilisateur', userId),
+                _buildProfileInfoRow(
+                  Icons.perm_identity,
+                  'ID Utilisateur',
+                  userId,
+                ),
                 Divider(height: 20),
                 _buildProfileInfoRow(Icons.email, 'Email', email),
                 _buildProfileInfoRow(Icons.phone, 'Téléphone', phone),
                 Divider(height: 20),
-                _buildProfileInfoRow(Icons.directions_car, 'Véhicule assigné (ID)', vehicleId),
+                _buildProfileInfoRow(
+                  Icons.directions_car,
+                  'Véhicule assigné (ID)',
+                  vehicleId,
+                ),
               ],
             ),
           ),
@@ -2105,9 +2237,15 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(label, style: TextStyle(fontSize: 12, color: Colors.grey[700])),
+                Text(
+                  label,
+                  style: TextStyle(fontSize: 12, color: Colors.grey[700]),
+                ),
                 SizedBox(height: 2),
-                Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+                Text(
+                  value,
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+                ),
               ],
             ),
           ),
@@ -2117,7 +2255,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _showLogoutDialog() {
-
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -2131,11 +2268,11 @@ class _HomeScreenState extends State<HomeScreen> {
           TextButton(
             onPressed: () async {
               Navigator.pop(context);
-              
+
               // Déconnexion
               final provider = Provider.of<AppProvider>(context, listen: false);
               await provider.logout();
-              
+
               // Redirection vers l'écran de connexion
               Navigator.of(context).pushReplacementNamed('/login');
             },
@@ -2179,20 +2316,21 @@ class _HomeScreenState extends State<HomeScreen> {
   void _triggerSOS() async {
     try {
       final provider = Provider.of<AppProvider>(context, listen: false);
-      
+
       // Créer un incident SOS
       final sosData = {
         'type_incident': 'urgence',
         'gravite': 'critique',
         'date_incident': DateTime.now().toIso8601String(),
-        'description': '🆘 ALERTE SOS DÉCLENCHÉE - Intervention urgente requise',
+        'description':
+            '🆘 ALERTE SOS DÉCLENCHÉE - Intervention urgente requise',
         'lieu_incident': 'Position GPS en cours de récupération',
         'status': 'urgent',
       };
-      
+
       // Enregistrer l'incident SOS
       await provider.createIncident(sosData);
-      
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Row(

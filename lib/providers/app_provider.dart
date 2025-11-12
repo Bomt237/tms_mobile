@@ -178,7 +178,7 @@ class AppProvider extends ChangeNotifier {
         // Dump rapide des stats DB après sync pour debug
         unawaited(() async {
           try {
-            final stats = await AppDatabase().getDatabaseStatistics();
+            final stats = await SyncService().database.getDatabaseStatistics();
             debugPrint('📊 [SYNC COMPLETED] DB stats: $stats');
           } catch (e) {
             debugPrint('⚠️ Stats DB indisponibles: $e');
@@ -208,7 +208,7 @@ class AppProvider extends ChangeNotifier {
 
   Future<void> loadReservations() async {
     try {
-      final db = AppDatabase();
+      final db = SyncService().database;
       final rows = await db.select(db.reservations).get();
       _reservations = rows.map((r) => Reservation(
         id: r.id,
@@ -279,7 +279,7 @@ class AppProvider extends ChangeNotifier {
   Future<void> _loadVoyages() async {
     try {
       // Charger depuis la base locale (source de vérité après sync)
-      final db = AppDatabase();
+      final db = SyncService().database;
       final q = db.select(db.voyages);
       final did = driverId;
       if (did != null) {
@@ -848,7 +848,7 @@ class AppProvider extends ChangeNotifier {
   /// Rafraîchit les métriques du tableau de bord (documents & queue)
   Future<void> refreshDashboardMetrics() async {
     try {
-      final db = AppDatabase();
+      final db = SyncService().database;
       final vehicleId = _currentVoyage?.vehicle.id ?? _user['vehicle_id'];
       if (vehicleId == null) {
         _expiredDocCount = 0;

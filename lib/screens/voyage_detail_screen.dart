@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:drift/drift.dart' hide Column;
 import 'package:tms_mobile/services/sync_service.dart';
+import 'package:tms_mobile/screens/vehicle_documents_screen.dart';
 import '../models/voyage.dart';
 import '../providers/app_provider.dart';
 import '../utils/app_theme.dart';
@@ -223,8 +224,24 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
             Wrap(
               spacing: 8,
               runSpacing: 8,
+
               children: [
-                _buildModernChip(Icons.directions_car, _voyage.vehicle.name),
+                GestureDetector(
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => VehicleDocumentsScreen(
+                          vehicleId: _voyage.vehicle.id,
+                          vehicleName: _voyage.vehicle.name,
+                        ),
+                      ),
+                    );
+                  },
+                  child: _buildModernChip(
+                    Icons.directions_car,
+                    _voyage.vehicle.name,
+                  ),
+                ),
                 _buildModernChip(Icons.person, _voyage.chauffeur.name),
                 _buildModernChip(Icons.inventory_2, _voyage.cargaison.name),
               ],
@@ -524,6 +541,30 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
           _buildModernInfoSection(
             title: 'Véhicule',
             icon: Icons.directions_car_rounded,
+            trailing: TextButton.icon(
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => VehicleDocumentsScreen(
+                      vehicleId: _voyage.vehicle.id,
+                      vehicleName: _voyage.vehicle.name,
+                    ),
+                  ),
+                );
+              },
+              icon: Icon(
+                Icons.description_outlined,
+                size: 18,
+                color: AppTheme.primaryColor,
+              ),
+              label: Text(
+                'Documents',
+                style: TextStyle(color: AppTheme.primaryColor),
+              ),
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              ),
+            ),
             children: [
               _buildInfoRow('Nom', _voyage.vehicle.name),
               if (_voyage.vehicle.licensePlate != null)
@@ -683,6 +724,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
     required String title,
     required IconData icon,
     required List<Widget> children,
+    Widget? trailing,
   }) {
     return Material(
       elevation: 1,
@@ -708,14 +750,17 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
                   child: Icon(icon, color: AppTheme.primaryColor, size: 20),
                 ),
                 SizedBox(width: 12),
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.grey[800],
+                Expanded(
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.grey[800],
+                    ),
                   ),
                 ),
+                if (trailing != null) trailing,
               ],
             ),
             SizedBox(height: 16),
