@@ -616,44 +616,116 @@ class AppProvider extends ChangeNotifier {
   // Création d'un incident
   Future<void> createIncident(Map<String, dynamic> incidentData) async {
     try {
+      // Convertir les chaînes en enums
+      TypesIncident? typeIncident;
+      if (incidentData['type_incident'] != null) {
+        final typeStr = incidentData['type_incident'] as String;
+        typeIncident = TypesIncident.values.firstWhere(
+          (e) => e.name == typeStr,
+          orElse: () => TypesIncident.autre,
+        );
+      }
+
+      GraviteIncident? gravite;
+      if (incidentData['gravite'] != null) {
+        final graviteStr = incidentData['gravite'] as String;
+        gravite = GraviteIncident.values.firstWhere(
+          (e) => e.name == graviteStr,
+          orElse: () => GraviteIncident.moyenne,
+        );
+      }
+
+      // Parser la date
+      DateTime? dateIncident;
+      if (incidentData['date_incident'] != null) {
+        if (incidentData['date_incident'] is String) {
+          dateIncident = DateTime.parse(
+            incidentData['date_incident'] as String,
+          );
+        } else if (incidentData['date_incident'] is DateTime) {
+          dateIncident = incidentData['date_incident'] as DateTime;
+        }
+      }
+
       final incident = Incident(
         id: DateTime.now().millisecondsSinceEpoch,
-        voyageId: incidentData['voyageId'], // Peut être null si lié au véhicule
-        vehicleId: incidentData['vehicleId'], // Peut être null si lié au voyage
-        typeIncident: incidentData['typeIncident'],
-        gravite: incidentData['gravite'],
-        dateIncident: incidentData['dateIncident'],
-        latitude: incidentData['latitude'],
-        longitude: incidentData['longitude'],
-        description: incidentData['description'],
+        voyageId: incidentData['voyage_id'] ?? incidentData['voyageId'],
+        vehicleId: incidentData['vehicle_id'] ?? incidentData['vehicleId'],
+        typeIncident: typeIncident ?? TypesIncident.autre,
+        gravite: gravite ?? GraviteIncident.moyenne,
+        dateIncident: dateIncident ?? DateTime.now(),
+        latitude: incidentData['latitude'] ?? 0.0,
+        longitude: incidentData['longitude'] ?? 0.0,
+        description: incidentData['description'] ?? '',
+        lieuIncident:
+            incidentData['lieu_incident'] ?? incidentData['lieuIncident'],
+        observations: incidentData['observations'],
+        photoPath: incidentData['photo_path'] ?? incidentData['photoPath'],
+        videoPath: incidentData['video_path'] ?? incidentData['videoPath'],
         status: 'en_attente',
         createdAt: DateTime.now(),
         updatedAt: DateTime.now(),
       );
 
+      // Sauvegarder dans la base de données locale
+      try {
+        final db = SyncService().database;
+        // Construire la requête SQL avec gestion des NULL
+        final voyageIdValue = incident.voyageId != null ? '?' : 'NULL';
+        final vehicleIdValue = incident.vehicleId != null ? '?' : 'NULL';
+        final lieuValue = incident.lieuIncident != null ? '?' : 'NULL';
+        final observationsValue = incident.observations != null ? '?' : 'NULL';
+        final photoValue = incident.photoPath != null ? '?' : 'NULL';
+        final videoValue = incident.videoPath != null ? '?' : 'NULL';
+
+        final sql =
+            'INSERT INTO incidents (id, voyage_id, vehicle_id, type_incident, gravite, date_incident, latitude, longitude, description, lieu_incident, observations, status, created_at, updated_at, notification_envoyee, synchronise, photo_path, video_path, active) VALUES (?, $voyageIdValue, $vehicleIdValue, ?, ?, ?, ?, ?, ?, $lieuValue, $observationsValue, ?, ?, ?, ?, ?, $photoValue, $videoValue, ?)';
+
+        final variables = <Variable<Object>>[
+          Variable<int>(incident.id),
+          if (incident.voyageId != null) Variable<Object>(incident.voyageId!),
+          if (incident.vehicleId != null) Variable<Object>(incident.vehicleId!),
+          Variable<String>(incident.typeIncident.name),
+          Variable<String>(incident.gravite.name),
+          Variable<DateTime>(incident.dateIncident),
+          Variable<double>(incident.latitude),
+          Variable<double>(incident.longitude),
+          Variable<String>(incident.description),
+          if (incident.lieuIncident != null)
+            Variable<Object>(incident.lieuIncident!),
+          if (incident.observations != null)
+            Variable<Object>(incident.observations!),
+          Variable<String>(incident.status),
+          Variable<DateTime>(incident.createdAt),
+          Variable<DateTime>(incident.updatedAt),
+          Variable<bool>(incident.notificationEnvoyee),
+          Variable<bool>(incident.synchronise),
+          if (incident.photoPath != null) Variable<Object>(incident.photoPath!),
+          if (incident.videoPath != null) Variable<Object>(incident.videoPath!),
+          Variable<bool>(incident.active),
+        ];
+
+        await db.customInsert(sql, variables: variables);
+        debugPrint('✅ Incident sauvegardé localement: ${incident.id}');
+      } catch (e) {
+        debugPrint('❌ Erreur sauvegarde incident local: $e');
+      }
+
       // Ajouter à la liste locale
       _incidents.add(incident);
       notifyListeners();
 
-      if (_isConnected) {
-        // Envoyer à Odoo
-        final success = await _odooService.createIncident(incident);
-        if (success == true) {
-          // Marquer comme synchronisé
-          final index = _incidents.indexWhere((i) => i.id == incident.id);
-          if (index != -1) {
-            _incidents[index] = incident.copyWith(status: 'synchronise');
-            notifyListeners();
-          }
-        }
-      } else {
-        // Mode hors ligne - ajouter à la file d'attente
-        _offlineQueue.add({
-          'action': 'create_incident',
-          'incident': incident.toJson(),
-          'timestamp': DateTime.now(),
-        });
-        notifyListeners();
+      // Ajouter à la file de synchronisation
+      try {
+        await SyncService().addToSyncQueue(
+          modelName: 'incident',
+          recordId: incident.id,
+          operation: 'create',
+          data: incident.toJson(),
+        );
+        debugPrint('✅ Incident ajouté à la file de synchronisation');
+      } catch (e) {
+        debugPrint('❌ Erreur ajout incident à la file: $e');
       }
     } catch (e) {
       debugPrint(

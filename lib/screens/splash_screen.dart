@@ -19,27 +19,19 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void initState() {
     super.initState();
-    
+
     _animationController = AnimationController(
       duration: Duration(seconds: 2),
       vsync: this,
     );
 
-    _fadeAnimation = Tween<double>(
-      begin: 0.0,
-      end: 1.0,
-    ).animate(CurvedAnimation(
-      parent: _animationController,
-      curve: Curves.easeIn,
-    ));
+    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(parent: _animationController, curve: Curves.easeIn),
+    );
 
-    _scaleAnimation = Tween<double>(
-      begin: 0.5,
-      end: 1.0,
-    ).animate(CurvedAnimation(
-      parent: _animationController,
-      curve: Curves.elasticOut,
-    ));
+    _scaleAnimation = Tween<double>(begin: 0.5, end: 1.0).animate(
+      CurvedAnimation(parent: _animationController, curve: Curves.elasticOut),
+    );
 
     _animationController.forward();
   }
@@ -70,6 +62,7 @@ class _SplashScreenState extends State<SplashScreen>
       ),
     );
   }
+
   @override
   void dispose() {
     _animationController.dispose();
@@ -125,7 +118,7 @@ class _SplashScreenState extends State<SplashScreen>
                           ),
                         ),
                         SizedBox(height: 30),
-                        
+
                         // Titre de l'application
                         Text(
                           'TMS SOREPCO',
@@ -137,7 +130,7 @@ class _SplashScreenState extends State<SplashScreen>
                           ),
                         ),
                         SizedBox(height: 10),
-                        
+
                         // Sous-titre
                         Text(
                           'Gestion de Transport',
@@ -148,13 +141,15 @@ class _SplashScreenState extends State<SplashScreen>
                           ),
                         ),
                         SizedBox(height: 50),
-                        
+
                         // Indicateur de chargement conditionnel
                         if (appProvider.isLoading)
                           Column(
                             children: [
                               CircularProgressIndicator(
-                                valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  Colors.white,
+                                ),
                                 strokeWidth: 3,
                               ),
                               SizedBox(height: 20),
