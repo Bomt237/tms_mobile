@@ -107,12 +107,24 @@ class Depense {
     switch (typeDepense) {
       case TypesDepense.carburant:
         return 'Carburant';
-      case TypesDepense.maintenance:
-        return 'Maintenance';
       case TypesDepense.peage:
         return 'Péage';
+      case TypesDepense.parking:
+        return 'Parking';
+      case TypesDepense.maintenance:
+        return 'Maintenance';
       case TypesDepense.repas:
         return 'Repas';
+      case TypesDepense.hebergement:
+        return 'Hébergement';
+      case TypesDepense.telephone:
+        return 'Téléphone';
+      case TypesDepense.facture_transporteur:
+        return 'Facture Transporteur';
+      case TypesDepense.commission_transporteur:
+        return 'Commission Transporteur';
+      case TypesDepense.assurance_transporteur:
+        return 'Assurance Transporteur';
       case TypesDepense.autre:
         return 'Autre';
     }
@@ -166,9 +178,15 @@ class Depense {
 
 enum TypesDepense {
   carburant,
-  maintenance,
   peage,
+  parking,
+  maintenance,
   repas,
+  hebergement,
+  telephone,
+  facture_transporteur,
+  commission_transporteur,
+  assurance_transporteur,
   autre,
 }
 
@@ -177,12 +195,24 @@ extension TypesDepenseExtension on TypesDepense {
     switch (this) {
       case TypesDepense.carburant:
         return 'Carburant';
-      case TypesDepense.maintenance:
-        return 'Maintenance';
       case TypesDepense.peage:
         return 'Péage';
+      case TypesDepense.parking:
+        return 'Parking';
+      case TypesDepense.maintenance:
+        return 'Maintenance';
       case TypesDepense.repas:
         return 'Repas';
+      case TypesDepense.hebergement:
+        return 'Hébergement';
+      case TypesDepense.telephone:
+        return 'Téléphone';
+      case TypesDepense.facture_transporteur:
+        return 'Facture Transporteur';
+      case TypesDepense.commission_transporteur:
+        return 'Commission Transporteur';
+      case TypesDepense.assurance_transporteur:
+        return 'Assurance Transporteur';
       case TypesDepense.autre:
         return 'Autre';
     }
@@ -192,12 +222,24 @@ extension TypesDepenseExtension on TypesDepense {
     switch (this) {
       case TypesDepense.carburant:
         return Icons.local_gas_station;
-      case TypesDepense.maintenance:
-        return Icons.build;
       case TypesDepense.peage:
         return Icons.payment;
+      case TypesDepense.parking:
+        return Icons.local_parking;
+      case TypesDepense.maintenance:
+        return Icons.build;
       case TypesDepense.repas:
         return Icons.restaurant;
+      case TypesDepense.hebergement:
+        return Icons.hotel;
+      case TypesDepense.telephone:
+        return Icons.phone;
+      case TypesDepense.facture_transporteur:
+        return Icons.receipt;
+      case TypesDepense.commission_transporteur:
+        return Icons.account_balance_wallet;
+      case TypesDepense.assurance_transporteur:
+        return Icons.security;
       case TypesDepense.autre:
         return Icons.more_horiz;
     }

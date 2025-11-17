@@ -10,11 +10,13 @@ import '../utils/app_theme.dart';
 import 'chargement_screen.dart';
 import 'dechargement_screen.dart';
 import 'depense_screen.dart';
+import 'depenses_list_screen.dart';
 import 'incident_screen.dart';
 import 'incidents_list_screen.dart';
 import 'maps_navigation_screen.dart';
 import '../services/odoo_service_clean.dart';
 import '../models/incident.dart';
+import '../models/depense.dart';
 
 class VoyageDetailScreen extends StatefulWidget {
   final Voyage voyage;
@@ -757,6 +759,109 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
 
           SizedBox(height: 20),
 
+          // Section Dépenses
+          Consumer<AppProvider>(
+            builder: (context, provider, child) {
+              final voyageDepenses = provider.expenses
+                  .where((d) => d.voyageId == _voyage.id)
+                  .toList();
+              
+              return _buildModernInfoSection(
+                title: 'Dépenses',
+                icon: Icons.attach_money_rounded,
+                trailing: TextButton.icon(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => DepensesListScreen(voyage: _voyage),
+                      ),
+                    );
+                  },
+                  icon: Icon(
+                    Icons.list_alt,
+                    size: 18,
+                    color: AppTheme.primaryColor,
+                  ),
+                  label: Text(
+                    'Voir tout',
+                    style: TextStyle(color: AppTheme.primaryColor),
+                  ),
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  ),
+                ),
+                children: [
+                  if (voyageDepenses.isEmpty)
+                    Padding(
+                      padding: EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        children: [
+                          Icon(Icons.check_circle_outline, 
+                            color: Colors.green, size: 16),
+                          SizedBox(width: 8),
+                          Text(
+                            'Aucune dépense enregistrée',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: Colors.green[700],
+                              fontStyle: FontStyle.italic,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else ...[
+                    // Montant total
+                    Padding(
+                      padding: EdgeInsets.only(bottom: 12),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.green.withOpacity(0.1),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: Colors.green.withOpacity(0.3),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.attach_money, 
+                                  color: Colors.green, size: 16),
+                                SizedBox(width: 6),
+                                Text(
+                                  'Total: ${_formatMontant(voyageDepenses.fold<double>(0, (sum, d) => sum + d.montantHt))} FCFA',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.green[800],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    // Répartition par type
+                    ..._buildDepenseTypeSummary(voyageDepenses),
+                    SizedBox(height: 8),
+                    // Répartition par statut
+                    ..._buildDepenseStatusSummary(voyageDepenses),
+                  ],
+                ],
+              );
+            },
+          ),
+
+          SizedBox(height: 20),
+
           // Section Incidents
           Consumer<AppProvider>(
             builder: (context, provider, child) {
@@ -1059,6 +1164,149 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
       default:
         return status;
     }
+  }
+  
+  List<Widget> _buildDepenseTypeSummary(List<Depense> depenses) {
+    final typeCounts = <TypesDepense, double>{};
+    for (final depense in depenses) {
+      typeCounts[depense.typeDepense] = 
+          (typeCounts[depense.typeDepense] ?? 0) + depense.montantHt;
+    }
+    
+    if (typeCounts.isEmpty) return [];
+    
+    return [
+      Padding(
+        padding: EdgeInsets.only(bottom: 8),
+        child: Text(
+          'Par type:',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: Colors.grey[600],
+          ),
+        ),
+      ),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: typeCounts.entries.map((entry) {
+          final count = depenses.where((d) => d.typeDepense == entry.key).length;
+          return Container(
+            padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: Colors.blue.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(
+                color: Colors.blue.withOpacity(0.3),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(entry.key.icon, size: 14, color: Colors.blue),
+                SizedBox(width: 4),
+                Text(
+                  '${entry.key.displayName}: ${_formatMontant(entry.value)} FCFA ($count)',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Colors.blue[800],
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          );
+        }).toList(),
+      ),
+    ];
+  }
+  
+  List<Widget> _buildDepenseStatusSummary(List<Depense> depenses) {
+    final statusCounts = <String, double>{};
+    for (final depense in depenses) {
+      statusCounts[depense.status] = 
+          (statusCounts[depense.status] ?? 0) + depense.montantHt;
+    }
+    
+    if (statusCounts.isEmpty) return [];
+    
+    return [
+      Padding(
+        padding: EdgeInsets.only(bottom: 8),
+        child: Text(
+          'Par statut:',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: Colors.grey[600],
+          ),
+        ),
+      ),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: statusCounts.entries.map((entry) {
+          final statusColor = _getDepenseStatusColor(entry.key);
+          final count = depenses.where((d) => d.status == entry.key).length;
+          return Container(
+            padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: statusColor.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(
+                color: statusColor.withOpacity(0.3),
+              ),
+            ),
+            child: Text(
+              '${_getDepenseStatusLabel(entry.key)}: ${_formatMontant(entry.value)} FCFA ($count)',
+              style: TextStyle(
+                fontSize: 11,
+                color: statusColor,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    ];
+  }
+  
+  Color _getDepenseStatusColor(String status) {
+    switch (status) {
+      case 'a_valider':
+        return Colors.orange;
+      case 'validee':
+        return Colors.blue;
+      case 'payee':
+        return Colors.green;
+      case 'refusee':
+        return Colors.red;
+      default:
+        return Colors.grey;
+    }
+  }
+  
+  String _getDepenseStatusLabel(String status) {
+    switch (status) {
+      case 'a_valider':
+        return 'À valider';
+      case 'validee':
+        return 'Validée';
+      case 'payee':
+        return 'Payée';
+      case 'refusee':
+        return 'Refusée';
+      default:
+        return status;
+    }
+  }
+  
+  String _formatMontant(double montant) {
+    return montant.toStringAsFixed(0).replaceAllMapped(
+      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+      (Match m) => '${m[1]} ',
+    ).trim();
   }
 
   Widget _buildModernInfoSection({

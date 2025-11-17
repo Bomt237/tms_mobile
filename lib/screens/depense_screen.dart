@@ -23,10 +23,16 @@ class _DepenseScreenState extends State<DepenseScreen> {
   final _formKey = GlobalKey<FormState>();
   TypesDepense _selectedType = TypesDepense.carburant;
   final _montantController = TextEditingController();
+  final _montantTvaController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _observationsController = TextEditingController();
   final _litresController = TextEditingController();
   final _odometerController = TextEditingController();
+  final _lieuController = TextEditingController();
+  final _numeroFactureController = TextEditingController();
+  final _numeroBonController = TextEditingController();
+  final _quantiteController = TextEditingController();
+  String? _selectedUnite;
   DateTime _selectedDate = DateTime.now();
   bool _isLoading = false;
 
@@ -68,6 +74,11 @@ class _DepenseScreenState extends State<DepenseScreen> {
               // Informations spécifiques au carburant
               if (_selectedType == TypesDepense.carburant)
                 _buildCarburantInfo(),
+              
+              SizedBox(height: 24),
+              
+              // Informations complémentaires
+              _buildAdditionalInfo(),
               
               SizedBox(height: 24),
               
@@ -370,6 +381,175 @@ class _DepenseScreenState extends State<DepenseScreen> {
     return SizedBox.shrink();
   }
 
+  // Informations complémentaires
+  Widget _buildAdditionalInfo() {
+    return Card(
+      child: Padding(
+        padding: EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Informations Complémentaires',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            SizedBox(height: 16),
+            // Montant TVA
+            TextFormField(
+              controller: _montantTvaController,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: 'Montant TVA (optionnel)',
+                border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.receipt),
+                hintText: '0.0',
+              ),
+              validator: (value) {
+                if (value != null && value.isNotEmpty) {
+                  if (double.tryParse(value) == null) {
+                    return 'Montant TVA invalide';
+                  }
+                }
+                return null;
+              },
+            ),
+            SizedBox(height: 16),
+            // Lieu de la dépense
+            TextFormField(
+              controller: _lieuController,
+              decoration: InputDecoration(
+                labelText: 'Lieu de la dépense (optionnel)',
+                border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.location_on),
+                hintText: 'Ex: Station-service Douala',
+              ),
+            ),
+            SizedBox(height: 16),
+            // Numéro de facture et bon
+            Row(
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _numeroFactureController,
+                    decoration: InputDecoration(
+                      labelText: 'N° Facture (optionnel)',
+                      border: OutlineInputBorder(),
+                      prefixIcon: Icon(Icons.receipt_long),
+                    ),
+                  ),
+                ),
+                SizedBox(width: 16),
+                Expanded(
+                  child: TextFormField(
+                    controller: _numeroBonController,
+                    decoration: InputDecoration(
+                      labelText: 'N° Bon (optionnel)',
+                      border: OutlineInputBorder(),
+                      prefixIcon: Icon(Icons.description),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: 16),
+            // Quantité et unité
+            Row(
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: TextFormField(
+                    controller: _quantiteController,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: 'Quantité (optionnel)',
+                      border: OutlineInputBorder(),
+                      prefixIcon: Icon(Icons.numbers),
+                    ),
+                    validator: (value) {
+                      if (value != null && value.isNotEmpty) {
+                        if (double.tryParse(value) == null) {
+                          return 'Quantité invalide';
+                        }
+                      }
+                      return null;
+                    },
+                  ),
+                ),
+                SizedBox(width: 16),
+                Expanded(
+                  flex: 2,
+                  child: DropdownButtonFormField<String>(
+                    value: _selectedUnite,
+                    decoration: InputDecoration(
+                      labelText: 'Unité (optionnel)',
+                      border: OutlineInputBorder(),
+                      prefixIcon: Icon(Icons.straighten),
+                    ),
+                    items: [
+                      'litre',
+                      'metre',
+                      'tonne',
+                      'kg',
+                      'unite',
+                      'km',
+                      'heure',
+                      'jour',
+                      'piece',
+                      'lot',
+                      'forfait',
+                    ].map((unite) {
+                      return DropdownMenuItem(
+                        value: unite,
+                        child: Text(_getUniteLabel(unite)),
+                      );
+                    }).toList(),
+                    onChanged: (value) {
+                      setState(() {
+                        _selectedUnite = value;
+                      });
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+  
+  String _getUniteLabel(String unite) {
+    switch (unite) {
+      case 'litre':
+        return 'Litre';
+      case 'metre':
+        return 'Mètre';
+      case 'tonne':
+        return 'Tonne';
+      case 'kg':
+        return 'Kilogramme';
+      case 'unite':
+        return 'Unité';
+      case 'km':
+        return 'Kilomètre';
+      case 'heure':
+        return 'Heure';
+      case 'jour':
+        return 'Jour';
+      case 'piece':
+        return 'Pièce';
+      case 'lot':
+        return 'Lot';
+      case 'forfait':
+        return 'Forfait';
+      default:
+        return unite;
+    }
+  }
+
   // Observations
   Widget _buildObservations() {
     return Card(
@@ -461,7 +641,23 @@ class _DepenseScreenState extends State<DepenseScreen> {
         'type_depense': _selectedType.toString().split('.').last,
         'date_depense': _selectedDate.toIso8601String(),
         'montant_ht': double.parse(_montantController.text),
+        'montant_tva': _montantTvaController.text.isNotEmpty
+            ? double.tryParse(_montantTvaController.text)
+            : null,
         'description': _descriptionController.text,
+        'lieu_depense': _lieuController.text.isNotEmpty
+            ? _lieuController.text
+            : null,
+        'numero_facture': _numeroFactureController.text.isNotEmpty
+            ? _numeroFactureController.text
+            : null,
+        'numero_bon': _numeroBonController.text.isNotEmpty
+            ? _numeroBonController.text
+            : null,
+        'quantite': _quantiteController.text.isNotEmpty
+            ? double.tryParse(_quantiteController.text)
+            : null,
+        'unite': _selectedUnite,
         'litre_carburant': _selectedType == TypesDepense.carburant 
             ? double.tryParse(_litresController.text)
             : null,
@@ -507,10 +703,15 @@ class _DepenseScreenState extends State<DepenseScreen> {
   @override
   void dispose() {
     _montantController.dispose();
+    _montantTvaController.dispose();
     _descriptionController.dispose();
     _litresController.dispose();
     _odometerController.dispose();
     _observationsController.dispose();
+    _lieuController.dispose();
+    _numeroFactureController.dispose();
+    _numeroBonController.dispose();
+    _quantiteController.dispose();
     super.dispose();
   }
 }

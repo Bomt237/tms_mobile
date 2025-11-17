@@ -501,13 +501,42 @@ class AppProvider extends ChangeNotifier {
   // Chargement des dépenses
   Future<void> _loadExpenses() async {
     try {
-      if (_isConnected) {
-        // TODO: Implémenter getExpenses dans OdooService
-        _expenses = [];
-      } else {
-        // Mode hors ligne - charger les données locales
-        _expenses = [];
-      }
+      // Charger depuis la base locale (source de vérité après sync)
+      final db = SyncService().database;
+      final rows = await db.select(db.depenses)
+        ..where((t) => t.active.equals(true))
+        ..orderBy([(t) => OrderingTerm.desc(t.dateDepense)]);
+      final depensesList = await rows.get();
+
+      _expenses = depensesList.map((row) {
+        // Convertir la chaîne typeDepense en enum
+        final typeStr = row.typeDepense;
+        final typeDepense = TypesDepense.values.firstWhere(
+          (e) => e.name == typeStr,
+          orElse: () => TypesDepense.autre,
+        );
+
+        return Depense(
+          id: row.id,
+          voyageId: row.voyageId,
+          vehicleId: row.vehicleId,
+          typeDepense: typeDepense,
+          dateDepense: row.dateDepense,
+          montantHt: row.montantHt,
+          description: row.description,
+          status: row.status,
+          createdAt: row.createdAt,
+          updatedAt: row.updatedAt,
+          litreCarburant: row.litreCarburant,
+          odometreCarburant: row.odometreCarburant,
+          observations: row.observations,
+          synchronisee: row.synchronisee,
+          photoPath: row.photoPath,
+          active: row.active,
+        );
+      }).toList();
+
+      debugPrint('📥 [DB LOAD] Dépenses chargées: ${_expenses.length}');
       notifyListeners();
     } catch (e) {
       debugPrint(
@@ -518,6 +547,11 @@ class AppProvider extends ChangeNotifier {
       );
       _setError(e.toString());
     }
+  }
+
+  // Méthode publique pour recharger les dépenses
+  Future<void> loadExpenses() async {
+    await _loadExpenses();
   }
 
   // Chargement des incidents
@@ -764,44 +798,123 @@ class AppProvider extends ChangeNotifier {
   // Création d'une dépense
   Future<void> createExpense(Map<String, dynamic> expenseData) async {
     try {
+      // Convertir la chaîne typeDepense en enum
+      TypesDepense? typeDepense;
+      final typeDepenseStr =
+          expenseData['type_depense'] ?? expenseData['typeDepense'];
+      if (typeDepenseStr != null) {
+        try {
+          typeDepense = TypesDepense.values.firstWhere(
+            (e) => e.name == typeDepenseStr.toString(),
+            orElse: () => TypesDepense.autre,
+          );
+        } catch (e) {
+          debugPrint(
+            '⚠️ Type de dépense invalide: $typeDepenseStr, utilisation de "autre"',
+          );
+          typeDepense = TypesDepense.autre;
+        }
+      } else {
+        throw Exception('type_depense est requis');
+      }
+
+      // Convertir la date si c'est une chaîne
+      DateTime dateDepense;
+      if (expenseData['date_depense'] is String) {
+        dateDepense = DateTime.parse(expenseData['date_depense']);
+      } else if (expenseData['dateDepense'] is String) {
+        dateDepense = DateTime.parse(expenseData['dateDepense']);
+      } else if (expenseData['date_depense'] is DateTime) {
+        dateDepense = expenseData['date_depense'] as DateTime;
+      } else if (expenseData['dateDepense'] is DateTime) {
+        dateDepense = expenseData['dateDepense'] as DateTime;
+      } else {
+        throw Exception('date_depense est requis');
+      }
+
       final depense = Depense(
         id: DateTime.now().millisecondsSinceEpoch,
-        voyageId: expenseData['voyageId'], // Peut être null si lié au véhicule
-        vehicleId: expenseData['vehicleId'], // Peut être null si lié au voyage
-        typeDepense: expenseData['typeDepense'],
-        dateDepense: expenseData['dateDepense'],
-        montantHt: expenseData['montantHt'],
-        description: expenseData['description'],
-        litreCarburant: expenseData['litreCarburant'],
-        odometreCarburant: expenseData['odometreCarburant'],
-        status: 'en_attente',
+        voyageId: expenseData['voyage_id'] ?? expenseData['voyageId'],
+        vehicleId: expenseData['vehicle_id'] ?? expenseData['vehicleId'],
+        typeDepense: typeDepense,
+        dateDepense: dateDepense,
+        montantHt:
+            (expenseData['montant_ht'] ?? expenseData['montantHt']) as double,
+        description: expenseData['description'] as String,
+        litreCarburant:
+            expenseData['litre_carburant'] ?? expenseData['litreCarburant'],
+        odometreCarburant:
+            expenseData['odometre_carburant'] ??
+            expenseData['odometreCarburant'],
+        observations: expenseData['observations'],
+        status: 'a_valider', // Statut par défaut selon le backend
         createdAt: DateTime.now(),
         updatedAt: DateTime.now(),
+      );
+
+      // Sauvegarder localement d'abord (principe local-first)
+      final db = SyncService().database;
+      // Construire la requête SQL avec gestion des NULL
+      final voyageIdValue = depense.voyageId != null ? '?' : 'NULL';
+      final vehicleIdValue = depense.vehicleId != null ? '?' : 'NULL';
+      final litreValue = depense.litreCarburant != null ? '?' : 'NULL';
+      final odometreValue = depense.odometreCarburant != null ? '?' : 'NULL';
+      final observationsValue = depense.observations != null ? '?' : 'NULL';
+
+      final sql =
+          '''
+        INSERT INTO depenses (
+          id, voyage_id, vehicle_id, type_depense, date_depense, 
+          montant_ht, description, status, litre_carburant, 
+          odometre_carburant, observations, synchronisee, active, 
+          created_at, updated_at
+        ) VALUES (?, $voyageIdValue, $vehicleIdValue, ?, ?, ?, ?, ?, $litreValue, $odometreValue, $observationsValue, ?, ?, ?, ?)
+      ''';
+
+      final variables = <Variable<Object>>[
+        Variable<int>(depense.id),
+        if (depense.voyageId != null) Variable<Object>(depense.voyageId!),
+        if (depense.vehicleId != null) Variable<Object>(depense.vehicleId!),
+        Variable<String>(depense.typeDepense.name),
+        Variable<DateTime>(depense.dateDepense),
+        Variable<double>(depense.montantHt),
+        Variable<String>(depense.description),
+        Variable<String>(depense.status),
+        if (depense.litreCarburant != null)
+          Variable<Object>(depense.litreCarburant!),
+        if (depense.odometreCarburant != null)
+          Variable<Object>(depense.odometreCarburant!),
+        if (depense.observations != null)
+          Variable<Object>(depense.observations!),
+        Variable<bool>(false), // Pas encore synchronisé
+        Variable<bool>(true),
+        Variable<DateTime>(depense.createdAt),
+        Variable<DateTime>(depense.updatedAt),
+      ];
+
+      await db.customInsert(sql, variables: variables);
+
+      debugPrint(
+        '✅ [LOCAL-FIRST] Dépense sauvegardée localement: ${depense.id}',
       );
 
       // Ajouter à la liste locale
       _expenses.add(depense);
       notifyListeners();
 
+      // Ajouter à la file de synchronisation
+      await SyncService().addToSyncQueue(
+        modelName: 'depense',
+        recordId: depense.id,
+        operation: 'create',
+        data: depense.toJson(),
+      );
+
+      debugPrint('✅ Dépense ajoutée à la file de synchronisation');
+
+      // Si connecté, synchroniser immédiatement
       if (_isConnected) {
-        // Envoyer à Odoo
-        final success = await _odooService.createDepense(depense);
-        if (success == true) {
-          // Marquer comme synchronisée
-          final index = _expenses.indexWhere((d) => d.id == depense.id);
-          if (index != -1) {
-            _expenses[index] = depense.copyWith(status: 'synchronise');
-            notifyListeners();
-          }
-        }
-      } else {
-        // Mode hors ligne - ajouter à la file d'attente
-        _offlineQueue.add({
-          'action': 'create_expense',
-          'expense': depense.toJson(),
-          'timestamp': DateTime.now(),
-        });
-        notifyListeners();
+        unawaited(SyncService().performFullSync());
       }
     } catch (e) {
       debugPrint(
@@ -928,6 +1041,11 @@ class AppProvider extends ChangeNotifier {
           data: incident.toJson(),
         );
         debugPrint('✅ Incident ajouté à la file de synchronisation');
+
+        // Si connecté, synchroniser immédiatement
+        if (_isConnected) {
+          unawaited(SyncService().performFullSync());
+        }
       } catch (e) {
         debugPrint('❌ Erreur ajout incident à la file: $e');
       }

@@ -353,22 +353,32 @@ class OdooService {
   Future<void> restoreSession() async {
     try {
       print('🔄 [restoreSession] Début de la restauration de session...');
-      print('🔄 [restoreSession] État actuel: sessionId=${_sessionId != null ? "présent" : "absent"}, userId=${_userId != null ? "présent" : "absent"}');
-      
+      print(
+        '🔄 [restoreSession] État actuel: sessionId=${_sessionId != null ? "présent" : "absent"}, userId=${_userId != null ? "présent" : "absent"}',
+      );
+
       // S'assurer que la configuration est chargée d'abord
       await configureFromPrefs();
-      print('🔄 [restoreSession] Configuration chargée: $_server:$_port/$_dbName');
-      
+      print(
+        '🔄 [restoreSession] Configuration chargée: $_server:$_port/$_dbName',
+      );
+
       // D'abord essayer depuis la base de données locale (avec timeout)
       OdooSessionData? dbSession;
       try {
-        dbSession = await _database.getActiveSession()
-            .timeout(Duration(seconds: 3), onTimeout: () {
-          print('⚠️ [restoreSession] Timeout lors de la récupération de la session depuis la DB');
-          return null;
-        });
+        dbSession = await _database.getActiveSession().timeout(
+          Duration(seconds: 3),
+          onTimeout: () {
+            print(
+              '⚠️ [restoreSession] Timeout lors de la récupération de la session depuis la DB',
+            );
+            return null;
+          },
+        );
       } catch (e) {
-        print('⚠️ [restoreSession] Erreur lors de la récupération de la session depuis la DB: $e');
+        print(
+          '⚠️ [restoreSession] Erreur lors de la récupération de la session depuis la DB: $e',
+        );
         dbSession = null;
       }
 
@@ -400,7 +410,7 @@ class OdooService {
       _userId = prefs.getInt('odoo_user_id');
       _username = prefs.getString('odoo_username');
       _fullName = prefs.getString('odoo_fullname');
-      
+
       // Charger aussi la configuration depuis SharedPreferences si pas encore chargée
       if (_server == null || _port == null || _dbName == null) {
         _server = prefs.getString('odoo_server');
@@ -417,14 +427,18 @@ class OdooService {
         print('  Database: $_dbName');
 
         if (_sessionId == null || _userId == null) {
-          print('⚠️ [restoreSession] Session ou userId manquant, effacement...');
+          print(
+            '⚠️ [restoreSession] Session ou userId manquant, effacement...',
+          );
           await _clearSession();
         } else {
           // Migrer vers la DB si on a une session valide
           await _saveSessionToDb();
         }
       } else {
-        print('⚠️ [restoreSession] Aucune session trouvée dans la DB ni SharedPreferences');
+        print(
+          '⚠️ [restoreSession] Aucune session trouvée dans la DB ni SharedPreferences',
+        );
       }
     } catch (e) {
       print(
@@ -583,34 +597,43 @@ class OdooService {
           if (cookie != null) {
             try {
               _sessionId = cookie.split(';')[0].split('=')[1];
-              print('✅ [authenticate] Session ID extrait du cookie: $_sessionId');
+              print(
+                '✅ [authenticate] Session ID extrait du cookie: $_sessionId',
+              );
             } catch (e) {
-              print('⚠️ [authenticate] Erreur extraction session_id du cookie: $e');
+              print(
+                '⚠️ [authenticate] Erreur extraction session_id du cookie: $e',
+              );
               // Essayer d'extraire différemment
               final cookieParts = cookie.split('session_id=');
               if (cookieParts.length > 1) {
                 _sessionId = cookieParts[1].split(';')[0].trim();
-                print('✅ [authenticate] Session ID extrait (méthode alternative): $_sessionId');
+                print(
+                  '✅ [authenticate] Session ID extrait (méthode alternative): $_sessionId',
+                );
               }
             }
           } else {
             print('⚠️ [authenticate] Aucun cookie dans la réponse');
             // Essayer de récupérer depuis les headers
-            final allCookies = response.headers['set-cookie'] ?? response.headers['cookie'];
+            final allCookies =
+                response.headers['set-cookie'] ?? response.headers['cookie'];
             if (allCookies != null) {
               print('🍪 [authenticate] Autres cookies: $allCookies');
             }
           }
-          
+
           _userId = data['result']['uid'];
           _username = username;
-          
+
           // S'assurer que la configuration est chargée avant de sauvegarder
           if (_server == null || _port == null || _dbName == null) {
             await configureFromPrefs();
-            print('⚙️ [authenticate] Configuration rechargée: $_server:$_port/$_dbName');
+            print(
+              '⚙️ [authenticate] Configuration rechargée: $_server:$_port/$_dbName',
+            );
           }
-          
+
           // fetch and cache full name
           await _fetchAndCacheFullName();
           // récupérer et stocker le partner_id (non bloquant)
@@ -621,27 +644,29 @@ class OdooService {
               '⚠️ [authenticate] Impossible de récupérer le partner_id: $e',
             );
           }
-          
+
           print('✅ [authenticate] Authentification réussie:');
           print('  Session ID: $_sessionId');
           print('  User ID: $_userId');
           print('  Username: $_username');
           print('  Server: $_server:$_port');
           print('  Database: $_dbName');
-          
+
           // Sauvegarder la session
           if (_sessionId != null && _userId != null) {
             await _saveSession();
             print('✅ [authenticate] Session sauvegardée');
           } else {
-            print('❌ [authenticate] Impossible de sauvegarder: sessionId ou userId manquant');
+            print(
+              '❌ [authenticate] Impossible de sauvegarder: sessionId ou userId manquant',
+            );
             print('  _sessionId: $_sessionId');
             print('  _userId: $_userId');
             print('  Cookie header: ${response.headers['set-cookie']}');
             // Si le sessionId n'a pas été extrait, la session n'est pas valide
             return false;
           }
-          
+
           return _sessionId != null && _userId != null;
         }
         print(
@@ -744,10 +769,12 @@ class OdooService {
     }
 
     try {
-      final response = await http.post(
-        Uri.parse('$_baseUrl/web/session/get_session_info'),
-        headers: {'Cookie': 'session_id=$_sessionId'},
-      ).timeout(Duration(seconds: 5));
+      final response = await http
+          .post(
+            Uri.parse('$_baseUrl/web/session/get_session_info'),
+            headers: {'Cookie': 'session_id=$_sessionId'},
+          )
+          .timeout(Duration(seconds: 5));
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -762,32 +789,35 @@ class OdooService {
           return true;
         }
       }
-      
+
       // Session invalide ou expirée
-      print('⚠️ [checkSession] Session invalide ou expirée (status: ${response.statusCode})');
-      
+      print(
+        '⚠️ [checkSession] Session invalide ou expirée (status: ${response.statusCode})',
+      );
+
       // Tentative de reconnexion automatique si activée
       if (autoReconnect) {
         return await _reconnectIfPossible();
       }
-      
+
       // Si pas de reconnexion, garder la session locale pour accès hors ligne
       return false;
     } catch (e) {
       print('⚠️ [checkSession] Erreur lors de la vérification de session: $e');
-      
+
       // En cas d'erreur réseau, considérer la session locale comme valide
       // (pour permettre l'accès aux données locales)
-      if (e.toString().contains('Connection') || e.toString().contains('timeout')) {
+      if (e.toString().contains('Connection') ||
+          e.toString().contains('timeout')) {
         print('⚠️ [checkSession] Erreur réseau, session locale conservée');
         return _sessionId != null && _userId != null;
       }
-      
+
       // Tentative de reconnexion automatique si activée
       if (autoReconnect) {
         return await _reconnectIfPossible();
       }
-      
+
       // Si pas de reconnexion, garder la session locale pour accès hors ligne
       return false;
     }
@@ -811,45 +841,54 @@ class OdooService {
       }
       // Vérifier si la reconnexion a réussi
       if (_sessionId != null && _userId != null) {
-        print('✅ [reconnectIfPossible] Reconnexion réussie par un autre processus');
+        print(
+          '✅ [reconnectIfPossible] Reconnexion réussie par un autre processus',
+        );
         return true;
       }
       return false;
     }
-    
+
     // Cooldown pour éviter les tentatives trop fréquentes
     if (_lastReconnectAttempt != null) {
-      final timeSinceLastAttempt = DateTime.now().difference(_lastReconnectAttempt!);
+      final timeSinceLastAttempt = DateTime.now().difference(
+        _lastReconnectAttempt!,
+      );
       if (timeSinceLastAttempt < _reconnectCooldown) {
-        print('⚠️ [reconnectIfPossible] Trop de tentatives récentes, attente...');
+        print(
+          '⚠️ [reconnectIfPossible] Trop de tentatives récentes, attente...',
+        );
         // Même si on ne peut pas reconnecter maintenant, garder la session locale
         return _sessionId != null && _userId != null;
       }
     }
-    
+
     try {
       _isReconnecting = true;
       _lastReconnectAttempt = DateTime.now();
-      
+
       print('🔄 [reconnectIfPossible] Tentative de reconnexion automatique...');
-      
+
       // Récupérer les credentials sauvegardés
       final prefs = await SharedPreferences.getInstance();
       final username = prefs.getString('odoo_username');
       final password = prefs.getString('odoo_password');
-      
-      if (username == null || password == null || username.isEmpty || password.isEmpty) {
+
+      if (username == null ||
+          password == null ||
+          username.isEmpty ||
+          password.isEmpty) {
         print('❌ [reconnectIfPossible] Pas de credentials sauvegardés');
         // Ne pas effacer la session si pas de credentials - garder pour accès local
         return _sessionId != null && _userId != null;
       }
-      
+
       // S'assurer que la configuration est chargée
       await configureFromPrefs();
-      
+
       // Tenter de se reconnecter
       final success = await authenticate(username, password);
-      
+
       if (success) {
         print('✅ [reconnectIfPossible] Reconnexion automatique réussie');
         // Attendre un peu avant de permettre une nouvelle vérification
@@ -1228,7 +1267,8 @@ class OdooService {
                   'agence_arrivee_ids',
                 ];
                 for (final field in idListFields) {
-                  if (cleanedRecord[field] == null || cleanedRecord[field] == false) {
+                  if (cleanedRecord[field] == null ||
+                      cleanedRecord[field] == false) {
                     cleanedRecord[field] = null;
                   } else if (cleanedRecord[field] is List) {
                     // Si c'est une liste, prendre le premier élément si disponible
@@ -2098,8 +2138,11 @@ class OdooService {
                 'date_depense': depense.dateDepense.toIso8601String(),
                 'montant_ht': depense.montantHt,
                 'description': depense.description,
-                'litre_carburant': depense.litreCarburant,
-                'odometre_carburant': depense.odometreCarburant,
+                if (depense.litreCarburant != null)
+                  'quantite': depense.litreCarburant,
+                if (depense.litreCarburant != null) 'unite': 'litre',
+                if (depense.odometreCarburant != null)
+                  'odometre': depense.odometreCarburant?.toDouble(),
                 'observations': depense.observations,
               },
             ],
@@ -2129,7 +2172,9 @@ class OdooService {
       throw Exception('userId non défini');
     }
     try {
-      print("[callIncidentAction] Action: $actionName, Incident ID: $incidentId");
+      print(
+        "[callIncidentAction] Action: $actionName, Incident ID: $incidentId",
+      );
       final response = await http.post(
         Uri.parse('$_baseUrl/web/dataset/call_kw'),
         headers: {
@@ -2159,7 +2204,9 @@ class OdooService {
         }
         return data['result'] != null;
       }
-      print('[callIncidentAction] ❌ HTTP ${response.statusCode}: ${response.body}');
+      print(
+        '[callIncidentAction] ❌ HTTP ${response.statusCode}: ${response.body}',
+      );
       return false;
     } catch (e) {
       print('[callIncidentAction] ❌ Erreur lors de l\'appel de l\'action: $e');
@@ -3405,17 +3452,24 @@ class OdooService {
                 ? DateTime.tryParse(writeDateStr) ?? DateTime.now()
                 : DateTime.now();
 
+            // Convertir la chaîne type_depense en enum
+            final typeDepenseStr = r['type_depense'] as String? ?? 'autre';
+            final typeDepense = TypesDepense.values.firstWhere(
+              (e) => e.name == typeDepenseStr,
+              orElse: () => TypesDepense.autre,
+            );
+
             return Depense(
               id: r['id'],
               voyageId: voyageId,
               vehicleId: vehicleId,
-              typeDepense: r['type_depense'] ?? 'autre',
+              typeDepense: typeDepense,
               dateDepense: dateDepense,
               montantHt: (r['montant_ht'] as num?)?.toDouble() ?? 0.0,
               description: r['description'] ?? '',
               litreCarburant: (r['litre_carburant'] as num?)?.toDouble(),
               odometreCarburant: r['odometre_carburant'],
-              status: r['status'] ?? 'en_attente',
+              status: r['status'] ?? 'a_valider',
               createdAt: createDate,
               updatedAt: writeDate,
             );
