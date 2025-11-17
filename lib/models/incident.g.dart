@@ -53,17 +53,18 @@ Map<String, dynamic> _$IncidentToJson(Incident instance) => <String, dynamic>{
 };
 
 const _$TypesIncidentEnumMap = {
-  TypesIncident.panne: 'panne',
   TypesIncident.accident: 'accident',
+  TypesIncident.panne: 'panne',
+  TypesIncident.avarie: 'avarie',
   TypesIncident.retard: 'retard',
-  TypesIncident.blocageRoute: 'blocageRoute',
-  TypesIncident.problemeCargaison: 'problemeCargaison',
-  TypesIncident.problemeVehicule: 'problemeVehicule',
+  TypesIncident.vol: 'vol',
+  TypesIncident.degat: 'degat',
   TypesIncident.autre: 'autre',
 };
 
 const _$GraviteIncidentEnumMap = {
-  GraviteIncident.faible: 'faible',
-  GraviteIncident.moyenne: 'moyenne',
-  GraviteIncident.elevee: 'elevee',
+  GraviteIncident.mineur: 'mineur',
+  GraviteIncident.modere: 'modere',
+  GraviteIncident.grave: 'grave',
+  GraviteIncident.critique: 'critique',
 };

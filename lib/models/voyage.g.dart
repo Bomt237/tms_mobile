@@ -7,71 +7,27 @@ part of 'voyage.dart';
 // **************************************************************************
 
 Voyage _$VoyageFromJson(Map<String, dynamic> json) {
-  // Pré-traitement du JSON avec les dates
-  Map<String, dynamic> processedJson = Map<String, dynamic>.from(json);
-
-  // Assurer que les champs requis sont présents
-  if (!json.containsKey('date_depart_prevue'))
-    throw FormatException('date_depart_prevue est requis');
-  if (!json.containsKey('date_arrivee_prevue'))
-    throw FormatException('date_arrivee_prevue est requis');
-
-  // Convertir les dates
-  processedJson['dateDepartPrevue'] = json['date_depart_prevue'];
-  processedJson['dateArriveePrevue'] = json['date_arrivee_prevue'];
-  processedJson['dateDepartReelle'] = json['date_depart_reelle'] == false
-      ? null
-      : json['date_depart_reelle'];
-  processedJson['dateArriveeReelle'] = json['date_arrivee_reelle'] == false
-      ? null
-      : json['date_arrivee_reelle'];
-  processedJson['createdAt'] = json['create_date'];
-  processedJson['updatedAt'] = json['write_date'];
-
+  $checkKeys(
+    json,
+    requiredKeys: const ['date_depart_prevue', 'date_arrivee_prevue'],
+  );
   return Voyage(
     id: (json['id'] as num).toInt(),
     name: json['name'] as String,
     status: json['status'] as String,
-    dateDepartPrevue: DateTime.parse(
-      processedJson['dateDepartPrevue'] as String,
-    ),
-    dateArriveePrevue: DateTime.parse(
-      processedJson['dateArriveePrevue'] as String,
-    ),
-    dateDepartReelle:
-        json['date_depart_reelle'] == false ||
-            json['date_depart_reelle'] == null
+    dateDepartPrevue: DateTime.parse(json['date_depart_prevue'] as String),
+    dateArriveePrevue: DateTime.parse(json['date_arrivee_prevue'] as String),
+    dateDepartReelle: json['dateDepartReelle'] == null
         ? null
-        : DateTime.parse(json['date_depart_reelle'] as String),
-    dateArriveeReelle:
-        json['date_arrivee_reelle'] == false ||
-            json['date_arrivee_reelle'] == null
+        : DateTime.parse(json['dateDepartReelle'] as String),
+    dateArriveeReelle: json['dateArriveeReelle'] == null
         ? null
-        : DateTime.parse(json['date_arrivee_reelle'] as String),
-    compteurDepart: (json['compteur_depart'] as num?)?.toInt() ?? 0,
-    compteurRetour: (json['compteur_retour'] as num?)?.toInt() ?? 0,
-    vehicle: Vehicle.fromJson({
-      'id': json['vehicle_id'] is List
-          ? json['vehicle_id'][0]
-          : json['vehicle_id'],
-      'name': json['vehicle_id'] is List ? json['vehicle_id'][1] : '',
-    }),
-    chauffeur: Chauffeur.fromJson({
-      'id': json['chauffeur_id'] is List
-          ? json['chauffeur_id'][0]
-          : json['chauffeur_id'],
-      'name': json['chauffeur_id'] is List ? json['chauffeur_id'][1] : '',
-    }),
-    cargaison: Cargaison.fromJson({
-      'id': json['cargaison_id'] is List
-          ? json['cargaison_id'][0]
-          : json['cargaison_id'],
-      'name': json['cargaison_id'] is List ? json['cargaison_id'][1] : '',
-      'description': '',
-      'poidsTotal': 0.0,
-      'volumeTotal': 0.0,
-      'produits': [],
-    }),
+        : DateTime.parse(json['dateArriveeReelle'] as String),
+    compteurDepart: (json['compteurDepart'] as num?)?.toInt() ?? 0,
+    compteurRetour: (json['compteurRetour'] as num?)?.toInt() ?? 0,
+    vehicle: Vehicle.fromJson(json['vehicle_id'] as Map<String, dynamic>),
+    chauffeur: Chauffeur.fromJson(json['chauffeur_id'] as Map<String, dynamic>),
+    cargaison: Cargaison.fromJson(json['cargaison_id'] as Map<String, dynamic>),
     agenceDepart: Voyage._parseAgenceFromJson(json['agence_depart_ids']),
     agenceArrivee: Voyage._parseAgenceFromJson(json['agence_arrivee_ids']),
     instructionsParticulieres: json['instructionsParticulieres'] as String?,
@@ -81,8 +37,8 @@ Voyage _$VoyageFromJson(Map<String, dynamic> json) {
     dechargements: (json['dechargements'] as List<dynamic>)
         .map((e) => Dechargement.fromJson(e as Map<String, dynamic>))
         .toList(),
-    createdAt: DateTime.parse(processedJson['createdAt'] as String),
-    updatedAt: DateTime.parse(processedJson['updatedAt'] as String),
+    createdAt: DateTime.parse(json['createdAt'] as String),
+    updatedAt: DateTime.parse(json['updatedAt'] as String),
     isEnRetour: json['isEnRetour'] as bool? ?? false,
     codeConfirmation: json['codeConfirmation'] as String?,
     livraisonConfirmee: json['livraisonConfirmee'] as bool? ?? false,
@@ -181,23 +137,12 @@ Vehicle _$VehicleFromJson(Map<String, dynamic> json) => Vehicle(
           ?.map((e) => (e as num).toInt())
           .toList() ??
       const [],
-  documents:
-      (json['documents'] == null ? [] : json['documents'] as List<dynamic>)
-          .map((e) => Document.fromJson(e as Map<String, dynamic>))
-          .toList(),
-  createdAt: _parseDateOrNow(json['createdAt']),
-  updatedAt: _parseDateOrNow(json['updatedAt']),
+  documents: (json['documents'] as List<dynamic>)
+      .map((e) => Document.fromJson(e as Map<String, dynamic>))
+      .toList(),
+  createdAt: DateTime.parse(json['createdAt'] as String),
+  updatedAt: DateTime.parse(json['updatedAt'] as String),
 );
-DateTime _parseDateOrNow(dynamic value) {
-  if (value == null) return DateTime.now();
-  final str = value.toString();
-  if (str.isEmpty) return DateTime.now();
-  try {
-    return DateTime.parse(str);
-  } catch (_) {
-    return DateTime.now();
-  }
-}
 
 Map<String, dynamic> _$VehicleToJson(Vehicle instance) => <String, dynamic>{
   'id': instance.id,
@@ -254,10 +199,9 @@ Chauffeur _$ChauffeurFromJson(Map<String, dynamic> json) => Chauffeur(
   name: json['name'] as String? ?? '',
   email: json['email'] as String?,
   phone: json['phone'] as String?,
-  documents:
-      (json['documents'] == null ? [] : json['documents'] as List<dynamic>)
-          .map((e) => Document.fromJson(e as Map<String, dynamic>))
-          .toList(),
+  documents: (json['documents'] as List<dynamic>)
+      .map((e) => Document.fromJson(e as Map<String, dynamic>))
+      .toList(),
 );
 
 Map<String, dynamic> _$ChauffeurToJson(Chauffeur instance) => <String, dynamic>{

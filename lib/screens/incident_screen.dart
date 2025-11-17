@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 import '../models/voyage.dart';
 import '../models/incident.dart';
 import '../providers/app_provider.dart';
-import '../utils/app_theme.dart';
 
 class IncidentScreen extends StatefulWidget {
   final Voyage? voyage;
@@ -19,7 +18,7 @@ class IncidentScreen extends StatefulWidget {
 class _IncidentScreenState extends State<IncidentScreen> {
   final _formKey = GlobalKey<FormState>();
   TypesIncident _selectedType = TypesIncident.panne;
-  GraviteIncident _selectedGravite = GraviteIncident.moyenne;
+  GraviteIncident _selectedGravite = GraviteIncident.modere;
   final _descriptionController = TextEditingController();
   final _lieuController = TextEditingController();
   final _observationsController = TextEditingController();
@@ -331,7 +330,7 @@ class _IncidentScreenState extends State<IncidentScreen> {
                 ),
               ],
             ),
-            if (_selectedGravite == GraviteIncident.elevee) ...[
+            if (_selectedGravite == GraviteIncident.grave || _selectedGravite == GraviteIncident.critique) ...[
               const SizedBox(height: 16),
               Container(
                 padding: const EdgeInsets.all(16),

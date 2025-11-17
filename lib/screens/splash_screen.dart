@@ -16,6 +16,8 @@ class _SplashScreenState extends State<SplashScreen>
   late Animation<double> _scaleAnimation;
 
   bool _hasNavigated = false; // Flag to prevent multiple navigations
+  bool _initializationStarted = false; // Flag pour éviter les appels multiples
+  
   @override
   void initState() {
     super.initState();
@@ -34,22 +36,72 @@ class _SplashScreenState extends State<SplashScreen>
     );
 
     _animationController.forward();
+    
+    // Démarrer l'attente de l'initialisation après un court délai
+    Future.delayed(Duration(milliseconds: 500), () {
+      if (mounted && !_hasNavigated && !_initializationStarted) {
+        _initializationStarted = true;
+        _waitForInitialization();
+      }
+    });
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Écouter les changements d'état de AppProvider
-    final appProvider = Provider.of<AppProvider>(context);
-    // Si le chargement est terminé et que nous n'avons pas encore navigué
-    if (!appProvider.isLoading && !_hasNavigated) {
-      // Planifier la navigation après le build courant pour éviter
-      // "setState/markNeedsBuild called during build" sur l'Overlay
+    // Déclencher l'attente si pas encore fait
+    if (!_initializationStarted && !_hasNavigated) {
+      _initializationStarted = true;
+      _waitForInitialization();
+    }
+  }
+
+  Future<void> _waitForInitialization() async {
+    if (_hasNavigated) return;
+    
+    print('⏳ [SplashScreen] Attente de l\'initialisation...');
+    
+    try {
+      final appProvider = Provider.of<AppProvider>(context, listen: false);
+      
+      // Attendre que le chargement soit terminé (avec timeout de sécurité)
+      int attempts = 0;
+      const maxAttempts = 60; // 6 secondes max (60 * 100ms)
+      
+      while (appProvider.isLoading && attempts < maxAttempts) {
+        await Future.delayed(Duration(milliseconds: 100));
+        attempts++;
+        if (!mounted) return;
+      }
+      
+      // Si toujours en chargement après le timeout, forcer la navigation
+      if (appProvider.isLoading) {
+        print('⚠️ [SplashScreen] Timeout: chargement trop long (${maxAttempts * 100}ms), navigation forcée');
+      } else {
+        print('✅ [SplashScreen] Chargement terminé après ${attempts * 100}ms');
+      }
+      
+      // Attendre un peu plus pour s'assurer que la session est bien restaurée
+      await Future.delayed(Duration(milliseconds: 200));
+      
+      if (!mounted || _hasNavigated) return;
+      
+      // Vérifier une dernière fois l'état d'authentification
+      final isAuthenticated = appProvider.isAuthenticated;
+      print('🚀 [SplashScreen] Navigation: isAuthenticated=$isAuthenticated, isLoading=${appProvider.isLoading}');
+      
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _hasNavigated) return;
-        _hasNavigated = true; // Empêcher la navigation multiple
-        _navigateToNextScreen(appProvider.isAuthenticated);
+        _hasNavigated = true;
+        print('🎯 [SplashScreen] Navigation vers: ${isAuthenticated ? "HomeScreen" : "LoginScreen"}');
+        _navigateToNextScreen(isAuthenticated);
       });
+    } catch (e) {
+      print('❌ [SplashScreen] Erreur lors de l\'attente: $e');
+      // En cas d'erreur, naviguer vers LoginScreen par sécurité
+      if (!mounted || _hasNavigated) return;
+      _hasNavigated = true;
+      _navigateToNextScreen(false);
     }
   }
 
@@ -71,8 +123,19 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
+    // Écouter les changements d'état pour déclencher la navigation
     return Consumer<AppProvider>(
       builder: (context, appProvider, child) {
+        // Si le chargement est terminé et qu'on n'a pas encore navigué, déclencher la navigation
+        if (!appProvider.isLoading && !_hasNavigated && !_initializationStarted) {
+          _initializationStarted = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!_hasNavigated) {
+              _waitForInitialization();
+            }
+          });
+        }
+        
         return Scaffold(
           backgroundColor: Theme.of(context).primaryColor,
           body: Center(

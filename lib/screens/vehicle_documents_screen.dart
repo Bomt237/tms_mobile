@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:tms_mobile/models/vehicle_document.dart';
 import 'package:tms_mobile/services/odoo_service_clean.dart';
+import 'package:tms_mobile/screens/incidents_list_screen.dart';
 
 class VehicleDocumentsScreen extends StatelessWidget {
   final int vehicleId;
@@ -26,6 +27,22 @@ class VehicleDocumentsScreen extends StatelessWidget {
         elevation: 0,
         backgroundColor: Theme.of(context).colorScheme.surface,
         foregroundColor: Theme.of(context).colorScheme.onSurface,
+        actions: [
+          IconButton(
+            icon: Icon(Icons.warning_amber_rounded),
+            tooltip: 'Voir les incidents de ce véhicule',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => IncidentsListScreen(
+                    vehicleId: vehicleId,
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
       ),
       body: FutureBuilder<Map<String, dynamic>>(
         future: _fetchAll(),

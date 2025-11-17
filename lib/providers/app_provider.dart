@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:async';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/voyage.dart';
 import '../models/depense.dart';
 import '../models/incident.dart';
@@ -19,7 +20,8 @@ class AppProvider extends ChangeNotifier {
   final Connectivity _connectivity = Connectivity();
 
   // État de l'application
-  bool _isAuthenticated = true; // Par défaut authentifié
+  bool _isAuthenticated =
+      false; // Sera mis à true après vérification de la session
   bool _isLoading = false;
   bool _isConnected = false;
   String? _lastError;
@@ -144,8 +146,8 @@ class AppProvider extends ChangeNotifier {
       _isConnected = result != ConnectivityResult.none;
 
       if (_isConnected) {
-        // On vient de se reconnecter, vérifier la session Odoo
-        final sessionOk = await _odooService.checkSession();
+        // On vient de se reconnecter, vérifier la session Odoo (avec reconnexion auto)
+        final sessionOk = await _odooService.checkSession(autoReconnect: true);
         if (sessionOk) {
           _isAuthenticated = true;
           if (!wasConnected) {
@@ -187,6 +189,7 @@ class AppProvider extends ChangeNotifier {
         ); // Rafraîchir la liste des voyages depuis Odoo après sync.
         unawaited(refreshDashboardMetrics());
         unawaited(_loadPlannings());
+        unawaited(_loadIncidents()); // Rafraîchir les incidents après sync
         // Dump rapide des stats DB après sync pour debug
         unawaited(() async {
           try {
@@ -254,43 +257,193 @@ class AppProvider extends ChangeNotifier {
 
   // Initialisation de l'application
   Future<void> _initializeApp() async {
+    debugPrint('🚀 [initializeApp] Début de l\'initialisation...');
     _setLoading(true);
+    notifyListeners(); // Notifier immédiatement pour le SplashScreen
 
     try {
       // Vérifier le statut de connectivité initial et la session
+      // Cette méthode restaure la session et vérifie sa validité
+      debugPrint('🔄 [initializeApp] Vérification du statut en ligne...');
       await _checkOnlineStatus();
 
-      // Charger les données
-      await _loadVoyages();
-      await _loadExpenses();
-      await _loadIncidents();
-      await loadReservations(); // Ajout pour précharger le planning simple
-      await _loadPlannings(); // Ajout pour précharger les plannings complexes
+      // Notifier les listeners pour que le SplashScreen puisse réagir
+      debugPrint(
+        '📢 [initializeApp] Statut vérifié: isAuthenticated=$_isAuthenticated, isConnected=$_isConnected',
+      );
+      notifyListeners();
+
+      // Charger les données seulement si authentifié
+      if (_isAuthenticated) {
+        debugPrint('📥 [initializeApp] Chargement des données...');
+        await _loadVoyages();
+        await _loadExpenses();
+        await _loadIncidents();
+        await loadReservations(); // Ajout pour précharger le planning simple
+        await _loadPlannings(); // Ajout pour précharger les plannings complexes
+        debugPrint('✅ [initializeApp] Données chargées');
+      } else {
+        debugPrint(
+          '⚠️ [initializeApp] Non authentifié, pas de chargement de données',
+        );
+      }
 
       // Démarrer le suivi GPS
       // await _locationService.startTracking();
 
+      debugPrint('✅ [initializeApp] Initialisation terminée');
       _setLoading(false);
-    } catch (e) {
+      notifyListeners(); // Notifier une dernière fois pour le SplashScreen
+    } catch (e, stackTrace) {
+      debugPrint('❌ [initializeApp] Erreur lors de l\'initialisation: $e');
+      debugPrint('Stack trace: $stackTrace');
       _setError(e.toString());
       _setLoading(false);
+      notifyListeners();
     }
   }
 
   /// Vérifie la connectivité internet ET la validité de la session Odoo
   Future<void> _checkOnlineStatus() async {
-    final connectivityResult = await _connectivity.checkConnectivity();
-    if (connectivityResult == ConnectivityResult.none) {
+    try {
+      debugPrint('🔄 [checkOnlineStatus] Début de la vérification...');
+
+      // D'abord, essayer de restaurer la session même sans internet
+      // (pour permettre l'accès aux données locales)
+      debugPrint(
+        '🔄 [checkOnlineStatus] Tentative de restauration de session (hors ligne d\'abord)...',
+      );
+      try {
+        await _odooService.restoreSession().timeout(
+          Duration(seconds: 3),
+          onTimeout: () {
+            debugPrint(
+              '⚠️ [checkOnlineStatus] Timeout restauration session (hors ligne)',
+            );
+          },
+        );
+      } catch (e) {
+        debugPrint(
+          '⚠️ [checkOnlineStatus] Erreur restauration session (hors ligne): $e',
+        );
+      }
+
+      // Si une session existe, on considère l'utilisateur comme authentifié pour l'instant
+      // (même si on n'a pas encore vérifié avec le serveur)
+      if (_odooService.sessionId != null && _odooService.userId != null) {
+        debugPrint(
+          '✅ [checkOnlineStatus] Session trouvée localement, authentification temporaire',
+        );
+        _isAuthenticated = true; // Temporaire, sera vérifié après
+      }
+
+      final connectivityResult = await _connectivity
+          .checkConnectivity()
+          .timeout(
+            Duration(seconds: 5),
+            onTimeout: () {
+              debugPrint(
+                '⚠️ [checkOnlineStatus] Timeout vérification connectivité',
+              );
+              return ConnectivityResult.none;
+            },
+          );
+
+      if (connectivityResult == ConnectivityResult.none) {
+        _isConnected = false;
+        // En mode hors ligne, on garde l'authentification si une session existe
+        // (pour permettre l'accès aux données locales)
+        if (_odooService.sessionId == null) {
+          _isAuthenticated = false;
+          debugPrint(
+            '📴 [checkOnlineStatus] Pas de connexion et pas de session locale',
+          );
+        } else {
+          debugPrint(
+            '📴 [checkOnlineStatus] Pas de connexion mais session locale trouvée',
+          );
+        }
+      } else {
+        _isConnected = true;
+        // Si on a internet, vérifier la session (avec reconnexion auto)
+        debugPrint(
+          '🔄 [checkOnlineStatus] Connexion internet disponible, vérification de la session...',
+        );
+
+        try {
+          // Vérifier si une session a été restaurée
+          if (_odooService.sessionId != null) {
+            debugPrint(
+              '🔄 [checkOnlineStatus] Session restaurée, vérification...',
+            );
+            final sessionOk = await _odooService
+                .checkSession(autoReconnect: true)
+                .timeout(
+                  Duration(
+                    seconds: 10,
+                  ), // Augmenter le timeout pour la reconnexion
+                  onTimeout: () {
+                    debugPrint(
+                      '⚠️ [checkOnlineStatus] Timeout vérification session',
+                    );
+                    return false;
+                  },
+                );
+            _isAuthenticated = sessionOk;
+
+            if (sessionOk) {
+              debugPrint(
+                '✅ [checkOnlineStatus] Session valide ou reconnexion réussie',
+              );
+            } else {
+              debugPrint(
+                '⚠️ [checkOnlineStatus] Session invalide et reconnexion impossible',
+              );
+              // Même si la vérification échoue, garder l'authentification si une session locale existe
+              // (pour permettre l'accès aux données locales)
+              if (_odooService.sessionId != null &&
+                  _odooService.userId != null) {
+                debugPrint(
+                  '⚠️ [checkOnlineStatus] Session locale conservée pour accès hors ligne',
+                );
+                _isAuthenticated = true;
+              }
+            }
+          } else {
+            debugPrint('⚠️ [checkOnlineStatus] Aucune session à restaurer');
+            _isAuthenticated = false;
+          }
+        } catch (e) {
+          debugPrint(
+            '❌ [checkOnlineStatus] Erreur lors de la vérification: $e',
+          );
+          // En cas d'erreur, garder l'authentification si une session locale existe
+          if (_odooService.sessionId != null) {
+            debugPrint(
+              '⚠️ [checkOnlineStatus] Erreur mais session locale conservée',
+            );
+            _isAuthenticated =
+                true; // Garder l'authentification pour accès local
+          } else {
+            _isAuthenticated = false;
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('❌ [checkOnlineStatus] Erreur globale: $e');
       _isConnected = false;
-      _isAuthenticated = false;
-    } else {
-      _isConnected = true;
-      // Si on a internet, on restaure et vérifie la session
-      await _odooService.restoreSession();
-      final sessionOk = await _odooService.checkSession();
-      _isAuthenticated = sessionOk;
+      // En cas d'erreur globale, garder l'authentification si une session locale existe
+      if (_odooService.sessionId != null) {
+        _isAuthenticated = true;
+      } else {
+        _isAuthenticated = false;
+      }
+    } finally {
+      debugPrint(
+        '✅ [checkOnlineStatus] Vérification terminée: isAuthenticated=$_isAuthenticated, sessionId=${_odooService.sessionId != null ? "présent" : "absent"}',
+      );
+      notifyListeners();
     }
-    notifyListeners();
   }
 
   // Chargement des voyages
@@ -370,13 +523,56 @@ class AppProvider extends ChangeNotifier {
   // Chargement des incidents
   Future<void> _loadIncidents() async {
     try {
-      if (_isConnected) {
-        // TODO: Implémenter getIncidents dans OdooService
-        _incidents = [];
-      } else {
-        // Mode hors ligne - charger les données locales
-        _incidents = [];
-      }
+      // Charger depuis la base locale (source de vérité après sync)
+      final db = SyncService().database;
+      final rows = await db.select(db.incidents)
+        ..where((t) => t.active.equals(true))
+        ..orderBy([(t) => OrderingTerm.desc(t.dateIncident)]);
+      final incidentsList = await rows.get();
+
+      _incidents = incidentsList.map((row) {
+        // Convertir les strings en enums
+        final typeStr = row.typeIncident;
+        final typeIncident = TypesIncident.values.firstWhere(
+          (e) => e.name == typeStr,
+          orElse: () => TypesIncident.autre,
+        );
+
+        final graviteStr = row.gravite;
+        final gravite = GraviteIncident.values.firstWhere(
+          (e) => e.name == graviteStr,
+          orElse: () => GraviteIncident.modere,
+        );
+
+        return Incident(
+          id: row.id,
+          localUuid: row.localUuid,
+          serverId: row.serverId,
+          writeDate: row.writeDate,
+          voyageId: row.voyageId,
+          vehicleId: row.vehicleId,
+          typeIncident: typeIncident,
+          gravite: gravite,
+          dateIncident: row.dateIncident,
+          latitude: row.latitude,
+          longitude: row.longitude,
+          description: row.description,
+          fichierPath: row.fichierPath,
+          fichierUrl: row.fichierUrl,
+          status: row.status,
+          createdAt: row.createdAt,
+          updatedAt: row.updatedAt,
+          lieuIncident: row.lieuIncident,
+          observations: row.observations,
+          notificationEnvoyee: row.notificationEnvoyee,
+          synchronise: row.synchronise,
+          photoPath: row.photoPath,
+          videoPath: row.videoPath,
+          active: row.active,
+        );
+      }).toList();
+
+      debugPrint('📥 [DB LOAD] Incidents chargés: ${_incidents.length}');
       notifyListeners();
     } catch (e) {
       debugPrint(
@@ -387,6 +583,11 @@ class AppProvider extends ChangeNotifier {
       );
       _setError(e.toString());
     }
+  }
+
+  // Méthode publique pour recharger les incidents
+  Future<void> loadIncidents() async {
+    await _loadIncidents();
   }
 
   // Démarrage d'un voyage
@@ -631,7 +832,7 @@ class AppProvider extends ChangeNotifier {
         final graviteStr = incidentData['gravite'] as String;
         gravite = GraviteIncident.values.firstWhere(
           (e) => e.name == graviteStr,
-          orElse: () => GraviteIncident.moyenne,
+          orElse: () => GraviteIncident.modere,
         );
       }
 
@@ -652,7 +853,7 @@ class AppProvider extends ChangeNotifier {
         voyageId: incidentData['voyage_id'] ?? incidentData['voyageId'],
         vehicleId: incidentData['vehicle_id'] ?? incidentData['vehicleId'],
         typeIncident: typeIncident ?? TypesIncident.autre,
-        gravite: gravite ?? GraviteIncident.moyenne,
+        gravite: gravite ?? GraviteIncident.modere,
         dateIncident: dateIncident ?? DateTime.now(),
         latitude: incidentData['latitude'] ?? 0.0,
         longitude: incidentData['longitude'] ?? 0.0,
@@ -662,12 +863,12 @@ class AppProvider extends ChangeNotifier {
         observations: incidentData['observations'],
         photoPath: incidentData['photo_path'] ?? incidentData['photoPath'],
         videoPath: incidentData['video_path'] ?? incidentData['videoPath'],
-        status: 'en_attente',
+        status: 'signale',
         createdAt: DateTime.now(),
         updatedAt: DateTime.now(),
       );
 
-      // Sauvegarder dans la base de données locale
+      // 1. SAUVEGARDER EN LOCAL D'ABORD (principe local-first)
       try {
         final db = SyncService().database;
         // Construire la requête SQL avec gestion des NULL
@@ -706,16 +907,19 @@ class AppProvider extends ChangeNotifier {
         ];
 
         await db.customInsert(sql, variables: variables);
-        debugPrint('✅ Incident sauvegardé localement: ${incident.id}');
+        debugPrint(
+          '✅ [LOCAL-FIRST] Incident sauvegardé localement: ${incident.id}',
+        );
       } catch (e) {
         debugPrint('❌ Erreur sauvegarde incident local: $e');
+        throw Exception('Impossible de sauvegarder en local');
       }
 
       // Ajouter à la liste locale
       _incidents.add(incident);
       notifyListeners();
 
-      // Ajouter à la file de synchronisation
+      // 2. PUIS AJOUTER À LA FILE DE SYNCHRONISATION (pour envoi ultérieur à Odoo)
       try {
         await SyncService().addToSyncQueue(
           modelName: 'incident',
@@ -734,6 +938,241 @@ class AppProvider extends ChangeNotifier {
         'avec l\'ID ${_user['id'] ?? 'Inconnu'} et la session ${_odooService.sessionId}. '
         'Erreur: $e',
       );
+      _setError(e.toString());
+    }
+  }
+
+  // Actions sur les incidents
+  Future<void> traiterIncident(int incidentId) async {
+    try {
+      // Trouver l'incident pour obtenir son serverId
+      final incident = _incidents.firstWhere(
+        (i) => i.id == incidentId,
+        orElse: () => throw Exception('Incident introuvable'),
+      );
+
+      // Utiliser serverId si disponible, sinon id local
+      final idToUse = incident.serverId ?? incidentId;
+
+      // 1. SAUVEGARDER EN LOCAL D'ABORD (principe local-first)
+      final updatedIncident = incident.copyWith(
+        status: 'en_cours',
+        updatedAt: DateTime.now(),
+      );
+
+      // Mettre à jour dans la DB locale
+      try {
+        final db = SyncService().database;
+        await db.customUpdate(
+          'UPDATE incidents SET status = ?, updated_at = ? WHERE id = ?',
+          variables: [
+            const Variable<String>('en_cours'),
+            Variable<DateTime>(DateTime.now()),
+            Variable<int>(incidentId),
+          ],
+          updates: {db.incidents},
+        );
+        debugPrint(
+          '✅ [LOCAL-FIRST] Statut incident mis à jour en local: $incidentId',
+        );
+      } catch (e) {
+        debugPrint('❌ Erreur sauvegarde locale incident: $e');
+        throw Exception('Impossible de sauvegarder en local');
+      }
+
+      // Mettre à jour dans la liste locale
+      final index = _incidents.indexWhere((i) => i.id == incidentId);
+      if (index != -1) {
+        _incidents[index] = updatedIncident;
+      }
+      notifyListeners();
+
+      // 2. PUIS ENVOYER À ODOO (si connecté)
+      if (_isConnected) {
+        try {
+          final success = await _odooService.traiterIncident(idToUse);
+          if (success) {
+            debugPrint(
+              '✅ [SYNC] Action traiter envoyée à Odoo pour incident: $idToUse',
+            );
+          } else {
+            debugPrint(
+              '⚠️ [SYNC] Échec envoi action traiter à Odoo, mais sauvegardé en local',
+            );
+          }
+        } catch (e) {
+          debugPrint(
+            '⚠️ [SYNC] Erreur envoi action traiter à Odoo: $e (mais sauvegardé en local)',
+          );
+          // Ne pas lever d'exception, car c'est déjà sauvegardé en local
+        }
+      } else {
+        // Mode hors ligne - ajouter à la file d'attente pour sync ultérieure
+        _offlineQueue.add({
+          'action': 'traiter_incident',
+          'incidentId': incidentId,
+          'timestamp': DateTime.now(),
+        });
+        debugPrint('📦 [OFFLINE] Action traiter ajoutée à la file d\'attente');
+      }
+    } catch (e) {
+      debugPrint('Erreur lors du traitement de l\'incident: $e');
+      _setError(e.toString());
+    }
+  }
+
+  Future<void> resoudreIncident(int incidentId) async {
+    try {
+      // Trouver l'incident pour obtenir son serverId
+      final incident = _incidents.firstWhere(
+        (i) => i.id == incidentId,
+        orElse: () => throw Exception('Incident introuvable'),
+      );
+
+      // Utiliser serverId si disponible, sinon id local
+      final idToUse = incident.serverId ?? incidentId;
+
+      // 1. SAUVEGARDER EN LOCAL D'ABORD (principe local-first)
+      final updatedIncident = incident.copyWith(
+        status: 'resolu',
+        updatedAt: DateTime.now(),
+      );
+
+      // Mettre à jour dans la DB locale
+      try {
+        final db = SyncService().database;
+        await db.customUpdate(
+          'UPDATE incidents SET status = ?, updated_at = ? WHERE id = ?',
+          variables: [
+            const Variable<String>('resolu'),
+            Variable<DateTime>(DateTime.now()),
+            Variable<int>(incidentId),
+          ],
+          updates: {db.incidents},
+        );
+        debugPrint(
+          '✅ [LOCAL-FIRST] Statut incident mis à jour en local: $incidentId',
+        );
+      } catch (e) {
+        debugPrint('❌ Erreur sauvegarde locale incident: $e');
+        throw Exception('Impossible de sauvegarder en local');
+      }
+
+      // Mettre à jour dans la liste locale
+      final index = _incidents.indexWhere((i) => i.id == incidentId);
+      if (index != -1) {
+        _incidents[index] = updatedIncident;
+      }
+      notifyListeners();
+
+      // 2. PUIS ENVOYER À ODOO (si connecté)
+      if (_isConnected) {
+        try {
+          final success = await _odooService.resoudreIncident(idToUse);
+          if (success) {
+            debugPrint(
+              '✅ [SYNC] Action résoudre envoyée à Odoo pour incident: $idToUse',
+            );
+          } else {
+            debugPrint(
+              '⚠️ [SYNC] Échec envoi action résoudre à Odoo, mais sauvegardé en local',
+            );
+          }
+        } catch (e) {
+          debugPrint(
+            '⚠️ [SYNC] Erreur envoi action résoudre à Odoo: $e (mais sauvegardé en local)',
+          );
+          // Ne pas lever d'exception, car c'est déjà sauvegardé en local
+        }
+      } else {
+        // Mode hors ligne - ajouter à la file d'attente pour sync ultérieure
+        _offlineQueue.add({
+          'action': 'resoudre_incident',
+          'incidentId': incidentId,
+          'timestamp': DateTime.now(),
+        });
+        debugPrint('📦 [OFFLINE] Action résoudre ajoutée à la file d\'attente');
+      }
+    } catch (e) {
+      debugPrint('Erreur lors de la résolution de l\'incident: $e');
+      _setError(e.toString());
+    }
+  }
+
+  Future<void> fermerIncident(int incidentId) async {
+    try {
+      // Trouver l'incident pour obtenir son serverId
+      final incident = _incidents.firstWhere(
+        (i) => i.id == incidentId,
+        orElse: () => throw Exception('Incident introuvable'),
+      );
+
+      // Utiliser serverId si disponible, sinon id local
+      final idToUse = incident.serverId ?? incidentId;
+
+      // 1. SAUVEGARDER EN LOCAL D'ABORD (principe local-first)
+      final updatedIncident = incident.copyWith(
+        status: 'ferme',
+        updatedAt: DateTime.now(),
+      );
+
+      // Mettre à jour dans la DB locale
+      try {
+        final db = SyncService().database;
+        await db.customUpdate(
+          'UPDATE incidents SET status = ?, updated_at = ? WHERE id = ?',
+          variables: [
+            const Variable<String>('ferme'),
+            Variable<DateTime>(DateTime.now()),
+            Variable<int>(incidentId),
+          ],
+          updates: {db.incidents},
+        );
+        debugPrint(
+          '✅ [LOCAL-FIRST] Statut incident mis à jour en local: $incidentId',
+        );
+      } catch (e) {
+        debugPrint('❌ Erreur sauvegarde locale incident: $e');
+        throw Exception('Impossible de sauvegarder en local');
+      }
+
+      // Mettre à jour dans la liste locale
+      final index = _incidents.indexWhere((i) => i.id == incidentId);
+      if (index != -1) {
+        _incidents[index] = updatedIncident;
+      }
+      notifyListeners();
+
+      // 2. PUIS ENVOYER À ODOO (si connecté)
+      if (_isConnected) {
+        try {
+          final success = await _odooService.fermerIncident(idToUse);
+          if (success) {
+            debugPrint(
+              '✅ [SYNC] Action fermer envoyée à Odoo pour incident: $idToUse',
+            );
+          } else {
+            debugPrint(
+              '⚠️ [SYNC] Échec envoi action fermer à Odoo, mais sauvegardé en local',
+            );
+          }
+        } catch (e) {
+          debugPrint(
+            '⚠️ [SYNC] Erreur envoi action fermer à Odoo: $e (mais sauvegardé en local)',
+          );
+          // Ne pas lever d'exception, car c'est déjà sauvegardé en local
+        }
+      } else {
+        // Mode hors ligne - ajouter à la file d'attente pour sync ultérieure
+        _offlineQueue.add({
+          'action': 'fermer_incident',
+          'incidentId': incidentId,
+          'timestamp': DateTime.now(),
+        });
+        debugPrint('📦 [OFFLINE] Action fermer ajoutée à la file d\'attente');
+      }
+    } catch (e) {
+      debugPrint('Erreur lors de la fermeture de l\'incident: $e');
       _setError(e.toString());
     }
   }
@@ -769,6 +1208,33 @@ class AppProvider extends ChangeNotifier {
             case 'create_incident':
               final incident = Incident.fromJson(action['incident']);
               await _odooService.createIncident(incident);
+              break;
+            case 'traiter_incident':
+              final incidentId = action['incidentId'];
+              final incident = _incidents.firstWhere(
+                (i) => i.id == incidentId,
+                orElse: () => throw Exception('Incident introuvable'),
+              );
+              final idToUse = incident.serverId ?? incidentId;
+              await _odooService.traiterIncident(idToUse);
+              break;
+            case 'resoudre_incident':
+              final incidentId2 = action['incidentId'];
+              final incident2 = _incidents.firstWhere(
+                (i) => i.id == incidentId2,
+                orElse: () => throw Exception('Incident introuvable'),
+              );
+              final idToUse2 = incident2.serverId ?? incidentId2;
+              await _odooService.resoudreIncident(idToUse2);
+              break;
+            case 'fermer_incident':
+              final incidentId3 = action['incidentId'];
+              final incident3 = _incidents.firstWhere(
+                (i) => i.id == incidentId3,
+                orElse: () => throw Exception('Incident introuvable'),
+              );
+              final idToUse3 = incident3.serverId ?? incidentId3;
+              await _odooService.fermerIncident(idToUse3);
               break;
           }
 
@@ -866,6 +1332,35 @@ class AppProvider extends ChangeNotifier {
         _isAuthenticated = true;
         _isConnected = true;
         _clearError();
+
+        // Sauvegarder automatiquement le mot de passe pour permettre la reconnexion auto
+        // (nécessaire pour la reconnexion automatique en cas d'expiration de session)
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          // Récupérer les paramètres de connexion existants
+          final server = prefs.getString('odoo_server');
+          final port = prefs.getInt('odoo_port');
+          final database = prefs.getString('odoo_database');
+          final authMethod = prefs.getString('odoo_auth_method') ?? 'json_rpc';
+
+          // Si les paramètres existent, sauvegarder aussi le mot de passe
+          if (server != null && port != null && database != null) {
+            await _odooService.saveConnectionSettings(
+              server,
+              port,
+              database,
+              username,
+              password, // Sauvegarder le mot de passe pour reconnexion auto
+              authMethod,
+            );
+            debugPrint(
+              '✅ Mot de passe sauvegardé pour reconnexion automatique',
+            );
+          }
+        } catch (e) {
+          debugPrint('⚠️ Erreur lors de la sauvegarde du mot de passe: $e');
+          // Ne pas bloquer la connexion si la sauvegarde échoue
+        }
 
         // Charger les données après connexion réussie
         await _loadVoyages();

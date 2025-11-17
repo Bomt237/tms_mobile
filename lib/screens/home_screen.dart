@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'voyage_detail_screen.dart';
 import 'depense_screen.dart';
 import 'incident_screen.dart';
+import 'incidents_list_screen.dart';
 import 'messagerie_screen.dart';
 import 'settings_screen.dart';
 import 'maps_navigation_screen.dart';
@@ -1432,6 +1433,19 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         SizedBox(height: 12),
         _buildActionCard(
+          icon: Icons.list_alt,
+          title: 'Mes Incidents',
+          subtitle: 'Voir tous mes incidents',
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => IncidentsListScreen()),
+            );
+          },
+          color: Colors.red,
+        ),
+        SizedBox(height: 12),
+        _buildActionCard(
           icon: Icons.location_on,
           title: 'Position GPS',
           subtitle: 'Voir ma position actuelle',
@@ -2317,15 +2331,23 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final provider = Provider.of<AppProvider>(context, listen: false);
 
+      // Récupérer le voyage en cours
+      final currentVoyage = _currentVoyage ?? provider.currentVoyage;
+      final voyageId = currentVoyage?.id;
+      final vehicleId =
+          currentVoyage?.vehicle.id ?? provider.user['vehicle_id'];
+
       // Créer un incident SOS
       final sosData = {
-        'type_incident': 'urgence',
+        'type_incident':
+            'accident', // Type valide (accident, panne, avarie, retard, vol, degat, autre)
         'gravite': 'critique',
         'date_incident': DateTime.now().toIso8601String(),
         'description':
             '🆘 ALERTE SOS DÉCLENCHÉE - Intervention urgente requise',
         'lieu_incident': 'Position GPS en cours de récupération',
-        'status': 'urgent',
+        if (voyageId != null) 'voyage_id': voyageId,
+        if (vehicleId != null) 'vehicle_id': vehicleId,
       };
 
       // Enregistrer l'incident SOS

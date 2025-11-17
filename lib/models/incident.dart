@@ -66,7 +66,8 @@ class Incident {
          'Un incident doit être lié soit à un voyage soit à un véhicule',
        );
 
-  factory Incident.fromJson(Map<String, dynamic> json) => _$IncidentFromJson(json);
+  factory Incident.fromJson(Map<String, dynamic> json) =>
+      _$IncidentFromJson(json);
   Map<String, dynamic> toJson() => _$IncidentToJson(this);
 
   IncidentsCompanion toCompanion() {
@@ -102,26 +103,28 @@ class Incident {
   // Getters utilitaires
   bool get estLieeVoyage => voyageId != null;
   bool get estLieeVehicule => vehicleId != null;
-  bool get estUrgent => gravite == GraviteIncident.elevee;
+  bool get estUrgent =>
+      gravite == GraviteIncident.grave || gravite == GraviteIncident.critique;
   bool get estEnCours => status == 'en_cours';
   bool get estResolu => status == 'resolu';
-  bool get estEnAttente => status == 'en_attente';
+  bool get estSignale => status == 'signale';
+  bool get estFerme => status == 'ferme';
   bool get hasLocation => latitude != 0.0 && longitude != 0.0;
 
   String get typeDisplay {
     switch (typeIncident) {
-      case TypesIncident.panne:
-        return 'Panne';
       case TypesIncident.accident:
         return 'Accident';
+      case TypesIncident.panne:
+        return 'Panne mécanique';
+      case TypesIncident.avarie:
+        return 'Avarie cargo';
       case TypesIncident.retard:
         return 'Retard';
-      case TypesIncident.blocageRoute:
-        return 'Blocage Route';
-      case TypesIncident.problemeCargaison:
-        return 'Problème Cargaison';
-      case TypesIncident.problemeVehicule:
-        return 'Problème Véhicule';
+      case TypesIncident.vol:
+        return 'Vol';
+      case TypesIncident.degat:
+        return 'Dégât matériel';
       case TypesIncident.autre:
         return 'Autre';
     }
@@ -129,36 +132,40 @@ class Incident {
 
   String get graviteDisplay {
     switch (gravite) {
-      case GraviteIncident.faible:
-        return 'Faible';
-      case GraviteIncident.moyenne:
-        return 'Moyenne';
-      case GraviteIncident.elevee:
-        return 'Élevée';
+      case GraviteIncident.mineur:
+        return 'Mineur';
+      case GraviteIncident.modere:
+        return 'Modéré';
+      case GraviteIncident.grave:
+        return 'Grave';
+      case GraviteIncident.critique:
+        return 'Critique';
     }
   }
 
   Color get graviteColor {
     switch (gravite) {
-      case GraviteIncident.faible:
+      case GraviteIncident.mineur:
         return Colors.green;
-      case GraviteIncident.moyenne:
+      case GraviteIncident.modere:
         return Colors.orange;
-      case GraviteIncident.elevee:
+      case GraviteIncident.grave:
         return Colors.red;
+      case GraviteIncident.critique:
+        return Colors.deepPurple;
     }
   }
 
   String get statusDisplay {
     switch (status) {
-      case 'en_attente':
-        return 'En attente';
+      case 'signale':
+        return 'Signalé';
       case 'en_cours':
-        return 'En cours';
+        return 'En cours de traitement';
       case 'resolu':
         return 'Résolu';
-      case 'annule':
-        return 'Annulé';
+      case 'ferme':
+        return 'Fermé';
       default:
         return 'Inconnu';
     }
@@ -220,37 +227,25 @@ class Incident {
   }
 }
 
-enum TypesIncident {
-  panne,
-  accident,
-  retard,
-  blocageRoute,
-  problemeCargaison,
-  problemeVehicule,
-  autre,
-}
+enum TypesIncident { accident, panne, avarie, retard, vol, degat, autre }
 
-enum GraviteIncident {
-  faible,
-  moyenne,
-  elevee,
-}
+enum GraviteIncident { mineur, modere, grave, critique }
 
 extension TypesIncidentExtension on TypesIncident {
   String get displayName {
     switch (this) {
-      case TypesIncident.panne:
-        return 'Panne';
       case TypesIncident.accident:
         return 'Accident';
+      case TypesIncident.panne:
+        return 'Panne mécanique';
+      case TypesIncident.avarie:
+        return 'Avarie cargo';
       case TypesIncident.retard:
         return 'Retard';
-      case TypesIncident.blocageRoute:
-        return 'Blocage Route';
-      case TypesIncident.problemeCargaison:
-        return 'Problème Cargaison';
-      case TypesIncident.problemeVehicule:
-        return 'Problème Véhicule';
+      case TypesIncident.vol:
+        return 'Vol';
+      case TypesIncident.degat:
+        return 'Dégât matériel';
       case TypesIncident.autre:
         return 'Autre';
     }
@@ -258,18 +253,18 @@ extension TypesIncidentExtension on TypesIncident {
 
   IconData get icon {
     switch (this) {
-      case TypesIncident.panne:
-        return Icons.build;
       case TypesIncident.accident:
         return Icons.car_crash;
+      case TypesIncident.panne:
+        return Icons.build;
+      case TypesIncident.avarie:
+        return Icons.inventory;
       case TypesIncident.retard:
         return Icons.schedule;
-      case TypesIncident.blocageRoute:
-        return Icons.block;
-      case TypesIncident.problemeCargaison:
-        return Icons.inventory;
-      case TypesIncident.problemeVehicule:
-        return Icons.directions_car;
+      case TypesIncident.vol:
+        return Icons.security;
+      case TypesIncident.degat:
+        return Icons.construction;
       case TypesIncident.autre:
         return Icons.warning;
     }
@@ -279,23 +274,27 @@ extension TypesIncidentExtension on TypesIncident {
 extension GraviteIncidentExtension on GraviteIncident {
   String get displayName {
     switch (this) {
-      case GraviteIncident.faible:
-        return 'Faible';
-      case GraviteIncident.moyenne:
-        return 'Moyenne';
-      case GraviteIncident.elevee:
-        return 'Élevée';
+      case GraviteIncident.mineur:
+        return 'Mineur';
+      case GraviteIncident.modere:
+        return 'Modéré';
+      case GraviteIncident.grave:
+        return 'Grave';
+      case GraviteIncident.critique:
+        return 'Critique';
     }
   }
 
   Color get color {
     switch (this) {
-      case GraviteIncident.faible:
+      case GraviteIncident.mineur:
         return Colors.green;
-      case GraviteIncident.moyenne:
+      case GraviteIncident.modere:
         return Colors.orange;
-      case GraviteIncident.elevee:
+      case GraviteIncident.grave:
         return Colors.red;
+      case GraviteIncident.critique:
+        return Colors.deepPurple;
     }
   }
 }

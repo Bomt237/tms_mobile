@@ -14585,6 +14585,824 @@ class OdooSessionsCompanion extends UpdateCompanion<OdooSessionData> {
   }
 }
 
+class $FeedbacksTable extends Feedbacks
+    with TableInfo<$FeedbacksTable, FeedbackData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $FeedbacksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _localUuidMeta = const VerificationMeta(
+    'localUuid',
+  );
+  @override
+  late final GeneratedColumn<String> localUuid = GeneratedColumn<String>(
+    'local_uuid',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _serverIdMeta = const VerificationMeta(
+    'serverId',
+  );
+  @override
+  late final GeneratedColumn<int> serverId = GeneratedColumn<int>(
+    'server_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _writeDateMeta = const VerificationMeta(
+    'writeDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> writeDate = GeneratedColumn<DateTime>(
+    'write_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _voyageIdMeta = const VerificationMeta(
+    'voyageId',
+  );
+  @override
+  late final GeneratedColumn<int> voyageId = GeneratedColumn<int>(
+    'voyage_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES voyages (id)',
+    ),
+  );
+  static const VerificationMeta _contactIdMeta = const VerificationMeta(
+    'contactId',
+  );
+  @override
+  late final GeneratedColumn<int> contactId = GeneratedColumn<int>(
+    'contact_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _nomMeta = const VerificationMeta('nom');
+  @override
+  late final GeneratedColumn<String> nom = GeneratedColumn<String>(
+    'nom',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _telephoneMeta = const VerificationMeta(
+    'telephone',
+  );
+  @override
+  late final GeneratedColumn<String> telephone = GeneratedColumn<String>(
+    'telephone',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lieuMeta = const VerificationMeta('lieu');
+  @override
+  late final GeneratedColumn<String> lieu = GeneratedColumn<String>(
+    'lieu',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _observationMeta = const VerificationMeta(
+    'observation',
+  );
+  @override
+  late final GeneratedColumn<String> observation = GeneratedColumn<String>(
+    'observation',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _dateLivraisonMeta = const VerificationMeta(
+    'dateLivraison',
+  );
+  @override
+  late final GeneratedColumn<DateTime> dateLivraison =
+      GeneratedColumn<DateTime>(
+        'date_livraison',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _satisfactionMeta = const VerificationMeta(
+    'satisfaction',
+  );
+  @override
+  late final GeneratedColumn<String> satisfaction = GeneratedColumn<String>(
+    'satisfaction',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _synchroniseMeta = const VerificationMeta(
+    'synchronise',
+  );
+  @override
+  late final GeneratedColumn<bool> synchronise = GeneratedColumn<bool>(
+    'synchronise',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("synchronise" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _activeMeta = const VerificationMeta('active');
+  @override
+  late final GeneratedColumn<bool> active = GeneratedColumn<bool>(
+    'active',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("active" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    localUuid,
+    serverId,
+    writeDate,
+    voyageId,
+    contactId,
+    nom,
+    telephone,
+    lieu,
+    observation,
+    dateLivraison,
+    satisfaction,
+    synchronise,
+    active,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'feedbacks';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<FeedbackData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('local_uuid')) {
+      context.handle(
+        _localUuidMeta,
+        localUuid.isAcceptableOrUnknown(data['local_uuid']!, _localUuidMeta),
+      );
+    }
+    if (data.containsKey('server_id')) {
+      context.handle(
+        _serverIdMeta,
+        serverId.isAcceptableOrUnknown(data['server_id']!, _serverIdMeta),
+      );
+    }
+    if (data.containsKey('write_date')) {
+      context.handle(
+        _writeDateMeta,
+        writeDate.isAcceptableOrUnknown(data['write_date']!, _writeDateMeta),
+      );
+    }
+    if (data.containsKey('voyage_id')) {
+      context.handle(
+        _voyageIdMeta,
+        voyageId.isAcceptableOrUnknown(data['voyage_id']!, _voyageIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_voyageIdMeta);
+    }
+    if (data.containsKey('contact_id')) {
+      context.handle(
+        _contactIdMeta,
+        contactId.isAcceptableOrUnknown(data['contact_id']!, _contactIdMeta),
+      );
+    }
+    if (data.containsKey('nom')) {
+      context.handle(
+        _nomMeta,
+        nom.isAcceptableOrUnknown(data['nom']!, _nomMeta),
+      );
+    }
+    if (data.containsKey('telephone')) {
+      context.handle(
+        _telephoneMeta,
+        telephone.isAcceptableOrUnknown(data['telephone']!, _telephoneMeta),
+      );
+    }
+    if (data.containsKey('lieu')) {
+      context.handle(
+        _lieuMeta,
+        lieu.isAcceptableOrUnknown(data['lieu']!, _lieuMeta),
+      );
+    }
+    if (data.containsKey('observation')) {
+      context.handle(
+        _observationMeta,
+        observation.isAcceptableOrUnknown(
+          data['observation']!,
+          _observationMeta,
+        ),
+      );
+    }
+    if (data.containsKey('date_livraison')) {
+      context.handle(
+        _dateLivraisonMeta,
+        dateLivraison.isAcceptableOrUnknown(
+          data['date_livraison']!,
+          _dateLivraisonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('satisfaction')) {
+      context.handle(
+        _satisfactionMeta,
+        satisfaction.isAcceptableOrUnknown(
+          data['satisfaction']!,
+          _satisfactionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('synchronise')) {
+      context.handle(
+        _synchroniseMeta,
+        synchronise.isAcceptableOrUnknown(
+          data['synchronise']!,
+          _synchroniseMeta,
+        ),
+      );
+    }
+    if (data.containsKey('active')) {
+      context.handle(
+        _activeMeta,
+        active.isAcceptableOrUnknown(data['active']!, _activeMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  FeedbackData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return FeedbackData(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      localUuid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}local_uuid'],
+      ),
+      serverId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}server_id'],
+      ),
+      writeDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}write_date'],
+      ),
+      voyageId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}voyage_id'],
+      )!,
+      contactId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}contact_id'],
+      ),
+      nom: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}nom'],
+      ),
+      telephone: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}telephone'],
+      ),
+      lieu: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}lieu'],
+      ),
+      observation: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}observation'],
+      ),
+      dateLivraison: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}date_livraison'],
+      ),
+      satisfaction: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}satisfaction'],
+      ),
+      synchronise: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}synchronise'],
+      )!,
+      active: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}active'],
+      )!,
+    );
+  }
+
+  @override
+  $FeedbacksTable createAlias(String alias) {
+    return $FeedbacksTable(attachedDatabase, alias);
+  }
+}
+
+class FeedbackData extends DataClass implements Insertable<FeedbackData> {
+  final int id;
+  final String? localUuid;
+  final int? serverId;
+  final DateTime? writeDate;
+  final int voyageId;
+  final int? contactId;
+  final String? nom;
+  final String? telephone;
+  final String? lieu;
+  final String? observation;
+  final DateTime? dateLivraison;
+  final String? satisfaction;
+  final bool synchronise;
+  final bool active;
+  const FeedbackData({
+    required this.id,
+    this.localUuid,
+    this.serverId,
+    this.writeDate,
+    required this.voyageId,
+    this.contactId,
+    this.nom,
+    this.telephone,
+    this.lieu,
+    this.observation,
+    this.dateLivraison,
+    this.satisfaction,
+    required this.synchronise,
+    required this.active,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    if (!nullToAbsent || localUuid != null) {
+      map['local_uuid'] = Variable<String>(localUuid);
+    }
+    if (!nullToAbsent || serverId != null) {
+      map['server_id'] = Variable<int>(serverId);
+    }
+    if (!nullToAbsent || writeDate != null) {
+      map['write_date'] = Variable<DateTime>(writeDate);
+    }
+    map['voyage_id'] = Variable<int>(voyageId);
+    if (!nullToAbsent || contactId != null) {
+      map['contact_id'] = Variable<int>(contactId);
+    }
+    if (!nullToAbsent || nom != null) {
+      map['nom'] = Variable<String>(nom);
+    }
+    if (!nullToAbsent || telephone != null) {
+      map['telephone'] = Variable<String>(telephone);
+    }
+    if (!nullToAbsent || lieu != null) {
+      map['lieu'] = Variable<String>(lieu);
+    }
+    if (!nullToAbsent || observation != null) {
+      map['observation'] = Variable<String>(observation);
+    }
+    if (!nullToAbsent || dateLivraison != null) {
+      map['date_livraison'] = Variable<DateTime>(dateLivraison);
+    }
+    if (!nullToAbsent || satisfaction != null) {
+      map['satisfaction'] = Variable<String>(satisfaction);
+    }
+    map['synchronise'] = Variable<bool>(synchronise);
+    map['active'] = Variable<bool>(active);
+    return map;
+  }
+
+  FeedbacksCompanion toCompanion(bool nullToAbsent) {
+    return FeedbacksCompanion(
+      id: Value(id),
+      localUuid: localUuid == null && nullToAbsent
+          ? const Value.absent()
+          : Value(localUuid),
+      serverId: serverId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(serverId),
+      writeDate: writeDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(writeDate),
+      voyageId: Value(voyageId),
+      contactId: contactId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(contactId),
+      nom: nom == null && nullToAbsent ? const Value.absent() : Value(nom),
+      telephone: telephone == null && nullToAbsent
+          ? const Value.absent()
+          : Value(telephone),
+      lieu: lieu == null && nullToAbsent ? const Value.absent() : Value(lieu),
+      observation: observation == null && nullToAbsent
+          ? const Value.absent()
+          : Value(observation),
+      dateLivraison: dateLivraison == null && nullToAbsent
+          ? const Value.absent()
+          : Value(dateLivraison),
+      satisfaction: satisfaction == null && nullToAbsent
+          ? const Value.absent()
+          : Value(satisfaction),
+      synchronise: Value(synchronise),
+      active: Value(active),
+    );
+  }
+
+  factory FeedbackData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return FeedbackData(
+      id: serializer.fromJson<int>(json['id']),
+      localUuid: serializer.fromJson<String?>(json['localUuid']),
+      serverId: serializer.fromJson<int?>(json['serverId']),
+      writeDate: serializer.fromJson<DateTime?>(json['writeDate']),
+      voyageId: serializer.fromJson<int>(json['voyageId']),
+      contactId: serializer.fromJson<int?>(json['contactId']),
+      nom: serializer.fromJson<String?>(json['nom']),
+      telephone: serializer.fromJson<String?>(json['telephone']),
+      lieu: serializer.fromJson<String?>(json['lieu']),
+      observation: serializer.fromJson<String?>(json['observation']),
+      dateLivraison: serializer.fromJson<DateTime?>(json['dateLivraison']),
+      satisfaction: serializer.fromJson<String?>(json['satisfaction']),
+      synchronise: serializer.fromJson<bool>(json['synchronise']),
+      active: serializer.fromJson<bool>(json['active']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'localUuid': serializer.toJson<String?>(localUuid),
+      'serverId': serializer.toJson<int?>(serverId),
+      'writeDate': serializer.toJson<DateTime?>(writeDate),
+      'voyageId': serializer.toJson<int>(voyageId),
+      'contactId': serializer.toJson<int?>(contactId),
+      'nom': serializer.toJson<String?>(nom),
+      'telephone': serializer.toJson<String?>(telephone),
+      'lieu': serializer.toJson<String?>(lieu),
+      'observation': serializer.toJson<String?>(observation),
+      'dateLivraison': serializer.toJson<DateTime?>(dateLivraison),
+      'satisfaction': serializer.toJson<String?>(satisfaction),
+      'synchronise': serializer.toJson<bool>(synchronise),
+      'active': serializer.toJson<bool>(active),
+    };
+  }
+
+  FeedbackData copyWith({
+    int? id,
+    Value<String?> localUuid = const Value.absent(),
+    Value<int?> serverId = const Value.absent(),
+    Value<DateTime?> writeDate = const Value.absent(),
+    int? voyageId,
+    Value<int?> contactId = const Value.absent(),
+    Value<String?> nom = const Value.absent(),
+    Value<String?> telephone = const Value.absent(),
+    Value<String?> lieu = const Value.absent(),
+    Value<String?> observation = const Value.absent(),
+    Value<DateTime?> dateLivraison = const Value.absent(),
+    Value<String?> satisfaction = const Value.absent(),
+    bool? synchronise,
+    bool? active,
+  }) => FeedbackData(
+    id: id ?? this.id,
+    localUuid: localUuid.present ? localUuid.value : this.localUuid,
+    serverId: serverId.present ? serverId.value : this.serverId,
+    writeDate: writeDate.present ? writeDate.value : this.writeDate,
+    voyageId: voyageId ?? this.voyageId,
+    contactId: contactId.present ? contactId.value : this.contactId,
+    nom: nom.present ? nom.value : this.nom,
+    telephone: telephone.present ? telephone.value : this.telephone,
+    lieu: lieu.present ? lieu.value : this.lieu,
+    observation: observation.present ? observation.value : this.observation,
+    dateLivraison: dateLivraison.present
+        ? dateLivraison.value
+        : this.dateLivraison,
+    satisfaction: satisfaction.present ? satisfaction.value : this.satisfaction,
+    synchronise: synchronise ?? this.synchronise,
+    active: active ?? this.active,
+  );
+  FeedbackData copyWithCompanion(FeedbacksCompanion data) {
+    return FeedbackData(
+      id: data.id.present ? data.id.value : this.id,
+      localUuid: data.localUuid.present ? data.localUuid.value : this.localUuid,
+      serverId: data.serverId.present ? data.serverId.value : this.serverId,
+      writeDate: data.writeDate.present ? data.writeDate.value : this.writeDate,
+      voyageId: data.voyageId.present ? data.voyageId.value : this.voyageId,
+      contactId: data.contactId.present ? data.contactId.value : this.contactId,
+      nom: data.nom.present ? data.nom.value : this.nom,
+      telephone: data.telephone.present ? data.telephone.value : this.telephone,
+      lieu: data.lieu.present ? data.lieu.value : this.lieu,
+      observation: data.observation.present
+          ? data.observation.value
+          : this.observation,
+      dateLivraison: data.dateLivraison.present
+          ? data.dateLivraison.value
+          : this.dateLivraison,
+      satisfaction: data.satisfaction.present
+          ? data.satisfaction.value
+          : this.satisfaction,
+      synchronise: data.synchronise.present
+          ? data.synchronise.value
+          : this.synchronise,
+      active: data.active.present ? data.active.value : this.active,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FeedbackData(')
+          ..write('id: $id, ')
+          ..write('localUuid: $localUuid, ')
+          ..write('serverId: $serverId, ')
+          ..write('writeDate: $writeDate, ')
+          ..write('voyageId: $voyageId, ')
+          ..write('contactId: $contactId, ')
+          ..write('nom: $nom, ')
+          ..write('telephone: $telephone, ')
+          ..write('lieu: $lieu, ')
+          ..write('observation: $observation, ')
+          ..write('dateLivraison: $dateLivraison, ')
+          ..write('satisfaction: $satisfaction, ')
+          ..write('synchronise: $synchronise, ')
+          ..write('active: $active')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    localUuid,
+    serverId,
+    writeDate,
+    voyageId,
+    contactId,
+    nom,
+    telephone,
+    lieu,
+    observation,
+    dateLivraison,
+    satisfaction,
+    synchronise,
+    active,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is FeedbackData &&
+          other.id == this.id &&
+          other.localUuid == this.localUuid &&
+          other.serverId == this.serverId &&
+          other.writeDate == this.writeDate &&
+          other.voyageId == this.voyageId &&
+          other.contactId == this.contactId &&
+          other.nom == this.nom &&
+          other.telephone == this.telephone &&
+          other.lieu == this.lieu &&
+          other.observation == this.observation &&
+          other.dateLivraison == this.dateLivraison &&
+          other.satisfaction == this.satisfaction &&
+          other.synchronise == this.synchronise &&
+          other.active == this.active);
+}
+
+class FeedbacksCompanion extends UpdateCompanion<FeedbackData> {
+  final Value<int> id;
+  final Value<String?> localUuid;
+  final Value<int?> serverId;
+  final Value<DateTime?> writeDate;
+  final Value<int> voyageId;
+  final Value<int?> contactId;
+  final Value<String?> nom;
+  final Value<String?> telephone;
+  final Value<String?> lieu;
+  final Value<String?> observation;
+  final Value<DateTime?> dateLivraison;
+  final Value<String?> satisfaction;
+  final Value<bool> synchronise;
+  final Value<bool> active;
+  const FeedbacksCompanion({
+    this.id = const Value.absent(),
+    this.localUuid = const Value.absent(),
+    this.serverId = const Value.absent(),
+    this.writeDate = const Value.absent(),
+    this.voyageId = const Value.absent(),
+    this.contactId = const Value.absent(),
+    this.nom = const Value.absent(),
+    this.telephone = const Value.absent(),
+    this.lieu = const Value.absent(),
+    this.observation = const Value.absent(),
+    this.dateLivraison = const Value.absent(),
+    this.satisfaction = const Value.absent(),
+    this.synchronise = const Value.absent(),
+    this.active = const Value.absent(),
+  });
+  FeedbacksCompanion.insert({
+    this.id = const Value.absent(),
+    this.localUuid = const Value.absent(),
+    this.serverId = const Value.absent(),
+    this.writeDate = const Value.absent(),
+    required int voyageId,
+    this.contactId = const Value.absent(),
+    this.nom = const Value.absent(),
+    this.telephone = const Value.absent(),
+    this.lieu = const Value.absent(),
+    this.observation = const Value.absent(),
+    this.dateLivraison = const Value.absent(),
+    this.satisfaction = const Value.absent(),
+    this.synchronise = const Value.absent(),
+    this.active = const Value.absent(),
+  }) : voyageId = Value(voyageId);
+  static Insertable<FeedbackData> custom({
+    Expression<int>? id,
+    Expression<String>? localUuid,
+    Expression<int>? serverId,
+    Expression<DateTime>? writeDate,
+    Expression<int>? voyageId,
+    Expression<int>? contactId,
+    Expression<String>? nom,
+    Expression<String>? telephone,
+    Expression<String>? lieu,
+    Expression<String>? observation,
+    Expression<DateTime>? dateLivraison,
+    Expression<String>? satisfaction,
+    Expression<bool>? synchronise,
+    Expression<bool>? active,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (localUuid != null) 'local_uuid': localUuid,
+      if (serverId != null) 'server_id': serverId,
+      if (writeDate != null) 'write_date': writeDate,
+      if (voyageId != null) 'voyage_id': voyageId,
+      if (contactId != null) 'contact_id': contactId,
+      if (nom != null) 'nom': nom,
+      if (telephone != null) 'telephone': telephone,
+      if (lieu != null) 'lieu': lieu,
+      if (observation != null) 'observation': observation,
+      if (dateLivraison != null) 'date_livraison': dateLivraison,
+      if (satisfaction != null) 'satisfaction': satisfaction,
+      if (synchronise != null) 'synchronise': synchronise,
+      if (active != null) 'active': active,
+    });
+  }
+
+  FeedbacksCompanion copyWith({
+    Value<int>? id,
+    Value<String?>? localUuid,
+    Value<int?>? serverId,
+    Value<DateTime?>? writeDate,
+    Value<int>? voyageId,
+    Value<int?>? contactId,
+    Value<String?>? nom,
+    Value<String?>? telephone,
+    Value<String?>? lieu,
+    Value<String?>? observation,
+    Value<DateTime?>? dateLivraison,
+    Value<String?>? satisfaction,
+    Value<bool>? synchronise,
+    Value<bool>? active,
+  }) {
+    return FeedbacksCompanion(
+      id: id ?? this.id,
+      localUuid: localUuid ?? this.localUuid,
+      serverId: serverId ?? this.serverId,
+      writeDate: writeDate ?? this.writeDate,
+      voyageId: voyageId ?? this.voyageId,
+      contactId: contactId ?? this.contactId,
+      nom: nom ?? this.nom,
+      telephone: telephone ?? this.telephone,
+      lieu: lieu ?? this.lieu,
+      observation: observation ?? this.observation,
+      dateLivraison: dateLivraison ?? this.dateLivraison,
+      satisfaction: satisfaction ?? this.satisfaction,
+      synchronise: synchronise ?? this.synchronise,
+      active: active ?? this.active,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (localUuid.present) {
+      map['local_uuid'] = Variable<String>(localUuid.value);
+    }
+    if (serverId.present) {
+      map['server_id'] = Variable<int>(serverId.value);
+    }
+    if (writeDate.present) {
+      map['write_date'] = Variable<DateTime>(writeDate.value);
+    }
+    if (voyageId.present) {
+      map['voyage_id'] = Variable<int>(voyageId.value);
+    }
+    if (contactId.present) {
+      map['contact_id'] = Variable<int>(contactId.value);
+    }
+    if (nom.present) {
+      map['nom'] = Variable<String>(nom.value);
+    }
+    if (telephone.present) {
+      map['telephone'] = Variable<String>(telephone.value);
+    }
+    if (lieu.present) {
+      map['lieu'] = Variable<String>(lieu.value);
+    }
+    if (observation.present) {
+      map['observation'] = Variable<String>(observation.value);
+    }
+    if (dateLivraison.present) {
+      map['date_livraison'] = Variable<DateTime>(dateLivraison.value);
+    }
+    if (satisfaction.present) {
+      map['satisfaction'] = Variable<String>(satisfaction.value);
+    }
+    if (synchronise.present) {
+      map['synchronise'] = Variable<bool>(synchronise.value);
+    }
+    if (active.present) {
+      map['active'] = Variable<bool>(active.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FeedbacksCompanion(')
+          ..write('id: $id, ')
+          ..write('localUuid: $localUuid, ')
+          ..write('serverId: $serverId, ')
+          ..write('writeDate: $writeDate, ')
+          ..write('voyageId: $voyageId, ')
+          ..write('contactId: $contactId, ')
+          ..write('nom: $nom, ')
+          ..write('telephone: $telephone, ')
+          ..write('lieu: $lieu, ')
+          ..write('observation: $observation, ')
+          ..write('dateLivraison: $dateLivraison, ')
+          ..write('satisfaction: $satisfaction, ')
+          ..write('synchronise: $synchronise, ')
+          ..write('active: $active')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -14601,6 +15419,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $DechargementsTable dechargements = $DechargementsTable(this);
   late final $SyncQueueTable syncQueue = $SyncQueueTable(this);
   late final $OdooSessionsTable odooSessions = $OdooSessionsTable(this);
+  late final $FeedbacksTable feedbacks = $FeedbacksTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -14619,6 +15438,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     dechargements,
     syncQueue,
     odooSessions,
+    feedbacks,
   ];
 }
 
@@ -14776,6 +15596,24 @@ final class $$VoyagesTableReferences
     ).filter((f) => f.voyageId.id.sqlEquals($_itemColumn<int>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_dechargementsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$FeedbacksTable, List<FeedbackData>>
+  _feedbacksRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.feedbacks,
+    aliasName: $_aliasNameGenerator(db.voyages.id, db.feedbacks.voyageId),
+  );
+
+  $$FeedbacksTableProcessedTableManager get feedbacksRefs {
+    final manager = $$FeedbacksTableTableManager(
+      $_db,
+      $_db.feedbacks,
+    ).filter((f) => f.voyageId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_feedbacksRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -15092,6 +15930,31 @@ class $$VoyagesTableFilterComposer
           }) => $$DechargementsTableFilterComposer(
             $db: $db,
             $table: $db.dechargements,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> feedbacksRefs(
+    Expression<bool> Function($$FeedbacksTableFilterComposer f) f,
+  ) {
+    final $$FeedbacksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.feedbacks,
+      getReferencedColumn: (t) => t.voyageId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$FeedbacksTableFilterComposer(
+            $db: $db,
+            $table: $db.feedbacks,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -15643,6 +16506,31 @@ class $$VoyagesTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> feedbacksRefs<T extends Object>(
+    Expression<T> Function($$FeedbacksTableAnnotationComposer a) f,
+  ) {
+    final $$FeedbacksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.feedbacks,
+      getReferencedColumn: (t) => t.voyageId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$FeedbacksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.feedbacks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$VoyagesTableTableManager
@@ -15662,6 +16550,7 @@ class $$VoyagesTableTableManager
             bool reservationsRefs,
             bool chargementsRefs,
             bool dechargementsRefs,
+            bool feedbacksRefs,
           })
         > {
   $$VoyagesTableTableManager(_$AppDatabase db, $VoyagesTable table)
@@ -15884,6 +16773,7 @@ class $$VoyagesTableTableManager
                 reservationsRefs = false,
                 chargementsRefs = false,
                 dechargementsRefs = false,
+                feedbacksRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -15891,6 +16781,7 @@ class $$VoyagesTableTableManager
                     if (reservationsRefs) db.reservations,
                     if (chargementsRefs) db.chargements,
                     if (dechargementsRefs) db.dechargements,
+                    if (feedbacksRefs) db.feedbacks,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -15958,6 +16849,27 @@ class $$VoyagesTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (feedbacksRefs)
+                        await $_getPrefetchedData<
+                          VoyageData,
+                          $VoyagesTable,
+                          FeedbackData
+                        >(
+                          currentTable: table,
+                          referencedTable: $$VoyagesTableReferences
+                              ._feedbacksRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$VoyagesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).feedbacksRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.voyageId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -15982,6 +16894,7 @@ typedef $$VoyagesTableProcessedTableManager =
         bool reservationsRefs,
         bool chargementsRefs,
         bool dechargementsRefs,
+        bool feedbacksRefs,
       })
     >;
 typedef $$VehiclesTableCreateCompanionBuilder =
@@ -21641,6 +22554,496 @@ typedef $$OdooSessionsTableProcessedTableManager =
       OdooSessionData,
       PrefetchHooks Function()
     >;
+typedef $$FeedbacksTableCreateCompanionBuilder =
+    FeedbacksCompanion Function({
+      Value<int> id,
+      Value<String?> localUuid,
+      Value<int?> serverId,
+      Value<DateTime?> writeDate,
+      required int voyageId,
+      Value<int?> contactId,
+      Value<String?> nom,
+      Value<String?> telephone,
+      Value<String?> lieu,
+      Value<String?> observation,
+      Value<DateTime?> dateLivraison,
+      Value<String?> satisfaction,
+      Value<bool> synchronise,
+      Value<bool> active,
+    });
+typedef $$FeedbacksTableUpdateCompanionBuilder =
+    FeedbacksCompanion Function({
+      Value<int> id,
+      Value<String?> localUuid,
+      Value<int?> serverId,
+      Value<DateTime?> writeDate,
+      Value<int> voyageId,
+      Value<int?> contactId,
+      Value<String?> nom,
+      Value<String?> telephone,
+      Value<String?> lieu,
+      Value<String?> observation,
+      Value<DateTime?> dateLivraison,
+      Value<String?> satisfaction,
+      Value<bool> synchronise,
+      Value<bool> active,
+    });
+
+final class $$FeedbacksTableReferences
+    extends BaseReferences<_$AppDatabase, $FeedbacksTable, FeedbackData> {
+  $$FeedbacksTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $VoyagesTable _voyageIdTable(_$AppDatabase db) => db.voyages
+      .createAlias($_aliasNameGenerator(db.feedbacks.voyageId, db.voyages.id));
+
+  $$VoyagesTableProcessedTableManager get voyageId {
+    final $_column = $_itemColumn<int>('voyage_id')!;
+
+    final manager = $$VoyagesTableTableManager(
+      $_db,
+      $_db.voyages,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_voyageIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$FeedbacksTableFilterComposer
+    extends Composer<_$AppDatabase, $FeedbacksTable> {
+  $$FeedbacksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get localUuid => $composableBuilder(
+    column: $table.localUuid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get writeDate => $composableBuilder(
+    column: $table.writeDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get contactId => $composableBuilder(
+    column: $table.contactId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nom => $composableBuilder(
+    column: $table.nom,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get telephone => $composableBuilder(
+    column: $table.telephone,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lieu => $composableBuilder(
+    column: $table.lieu,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get observation => $composableBuilder(
+    column: $table.observation,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get dateLivraison => $composableBuilder(
+    column: $table.dateLivraison,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get satisfaction => $composableBuilder(
+    column: $table.satisfaction,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get synchronise => $composableBuilder(
+    column: $table.synchronise,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get active => $composableBuilder(
+    column: $table.active,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$VoyagesTableFilterComposer get voyageId {
+    final $$VoyagesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.voyageId,
+      referencedTable: $db.voyages,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$VoyagesTableFilterComposer(
+            $db: $db,
+            $table: $db.voyages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$FeedbacksTableOrderingComposer
+    extends Composer<_$AppDatabase, $FeedbacksTable> {
+  $$FeedbacksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get localUuid => $composableBuilder(
+    column: $table.localUuid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get writeDate => $composableBuilder(
+    column: $table.writeDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get contactId => $composableBuilder(
+    column: $table.contactId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get nom => $composableBuilder(
+    column: $table.nom,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get telephone => $composableBuilder(
+    column: $table.telephone,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lieu => $composableBuilder(
+    column: $table.lieu,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get observation => $composableBuilder(
+    column: $table.observation,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get dateLivraison => $composableBuilder(
+    column: $table.dateLivraison,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get satisfaction => $composableBuilder(
+    column: $table.satisfaction,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get synchronise => $composableBuilder(
+    column: $table.synchronise,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get active => $composableBuilder(
+    column: $table.active,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$VoyagesTableOrderingComposer get voyageId {
+    final $$VoyagesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.voyageId,
+      referencedTable: $db.voyages,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$VoyagesTableOrderingComposer(
+            $db: $db,
+            $table: $db.voyages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$FeedbacksTableAnnotationComposer
+    extends Composer<_$AppDatabase, $FeedbacksTable> {
+  $$FeedbacksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get localUuid =>
+      $composableBuilder(column: $table.localUuid, builder: (column) => column);
+
+  GeneratedColumn<int> get serverId =>
+      $composableBuilder(column: $table.serverId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get writeDate =>
+      $composableBuilder(column: $table.writeDate, builder: (column) => column);
+
+  GeneratedColumn<int> get contactId =>
+      $composableBuilder(column: $table.contactId, builder: (column) => column);
+
+  GeneratedColumn<String> get nom =>
+      $composableBuilder(column: $table.nom, builder: (column) => column);
+
+  GeneratedColumn<String> get telephone =>
+      $composableBuilder(column: $table.telephone, builder: (column) => column);
+
+  GeneratedColumn<String> get lieu =>
+      $composableBuilder(column: $table.lieu, builder: (column) => column);
+
+  GeneratedColumn<String> get observation => $composableBuilder(
+    column: $table.observation,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get dateLivraison => $composableBuilder(
+    column: $table.dateLivraison,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get satisfaction => $composableBuilder(
+    column: $table.satisfaction,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get synchronise => $composableBuilder(
+    column: $table.synchronise,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get active =>
+      $composableBuilder(column: $table.active, builder: (column) => column);
+
+  $$VoyagesTableAnnotationComposer get voyageId {
+    final $$VoyagesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.voyageId,
+      referencedTable: $db.voyages,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$VoyagesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.voyages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$FeedbacksTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $FeedbacksTable,
+          FeedbackData,
+          $$FeedbacksTableFilterComposer,
+          $$FeedbacksTableOrderingComposer,
+          $$FeedbacksTableAnnotationComposer,
+          $$FeedbacksTableCreateCompanionBuilder,
+          $$FeedbacksTableUpdateCompanionBuilder,
+          (FeedbackData, $$FeedbacksTableReferences),
+          FeedbackData,
+          PrefetchHooks Function({bool voyageId})
+        > {
+  $$FeedbacksTableTableManager(_$AppDatabase db, $FeedbacksTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$FeedbacksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$FeedbacksTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$FeedbacksTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String?> localUuid = const Value.absent(),
+                Value<int?> serverId = const Value.absent(),
+                Value<DateTime?> writeDate = const Value.absent(),
+                Value<int> voyageId = const Value.absent(),
+                Value<int?> contactId = const Value.absent(),
+                Value<String?> nom = const Value.absent(),
+                Value<String?> telephone = const Value.absent(),
+                Value<String?> lieu = const Value.absent(),
+                Value<String?> observation = const Value.absent(),
+                Value<DateTime?> dateLivraison = const Value.absent(),
+                Value<String?> satisfaction = const Value.absent(),
+                Value<bool> synchronise = const Value.absent(),
+                Value<bool> active = const Value.absent(),
+              }) => FeedbacksCompanion(
+                id: id,
+                localUuid: localUuid,
+                serverId: serverId,
+                writeDate: writeDate,
+                voyageId: voyageId,
+                contactId: contactId,
+                nom: nom,
+                telephone: telephone,
+                lieu: lieu,
+                observation: observation,
+                dateLivraison: dateLivraison,
+                satisfaction: satisfaction,
+                synchronise: synchronise,
+                active: active,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String?> localUuid = const Value.absent(),
+                Value<int?> serverId = const Value.absent(),
+                Value<DateTime?> writeDate = const Value.absent(),
+                required int voyageId,
+                Value<int?> contactId = const Value.absent(),
+                Value<String?> nom = const Value.absent(),
+                Value<String?> telephone = const Value.absent(),
+                Value<String?> lieu = const Value.absent(),
+                Value<String?> observation = const Value.absent(),
+                Value<DateTime?> dateLivraison = const Value.absent(),
+                Value<String?> satisfaction = const Value.absent(),
+                Value<bool> synchronise = const Value.absent(),
+                Value<bool> active = const Value.absent(),
+              }) => FeedbacksCompanion.insert(
+                id: id,
+                localUuid: localUuid,
+                serverId: serverId,
+                writeDate: writeDate,
+                voyageId: voyageId,
+                contactId: contactId,
+                nom: nom,
+                telephone: telephone,
+                lieu: lieu,
+                observation: observation,
+                dateLivraison: dateLivraison,
+                satisfaction: satisfaction,
+                synchronise: synchronise,
+                active: active,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$FeedbacksTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({voyageId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (voyageId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.voyageId,
+                                referencedTable: $$FeedbacksTableReferences
+                                    ._voyageIdTable(db),
+                                referencedColumn: $$FeedbacksTableReferences
+                                    ._voyageIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$FeedbacksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $FeedbacksTable,
+      FeedbackData,
+      $$FeedbacksTableFilterComposer,
+      $$FeedbacksTableOrderingComposer,
+      $$FeedbacksTableAnnotationComposer,
+      $$FeedbacksTableCreateCompanionBuilder,
+      $$FeedbacksTableUpdateCompanionBuilder,
+      (FeedbackData, $$FeedbacksTableReferences),
+      FeedbackData,
+      PrefetchHooks Function({bool voyageId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -21671,4 +23074,6 @@ class $AppDatabaseManager {
       $$SyncQueueTableTableManager(_db, _db.syncQueue);
   $$OdooSessionsTableTableManager get odooSessions =>
       $$OdooSessionsTableTableManager(_db, _db.odooSessions);
+  $$FeedbacksTableTableManager get feedbacks =>
+      $$FeedbacksTableTableManager(_db, _db.feedbacks);
 }

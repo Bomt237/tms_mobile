@@ -14,6 +14,7 @@ import '../models/chargement.dart';
 import '../models/dechargement.dart';
 import '../models/vehicle_document.dart';
 import '../models/vehicle.dart';
+import 'sync_service.dart';
 
 class OdooService {
   // Configuration dynamique lue depuis SharedPreferences
@@ -27,8 +28,14 @@ class OdooService {
   String? _username;
   String? _fullName;
 
+  // Protection contre les boucles infinies de reconnexion
+  bool _isReconnecting = false;
+  DateTime? _lastReconnectAttempt;
+  static const Duration _reconnectCooldown = Duration(seconds: 5);
+
   // Base de données locale pour persister les sessions
-  final AppDatabase _database = AppDatabase();
+  // Utiliser l'instance singleton de SyncService pour éviter les instances multiples
+  AppDatabase get _database => SyncService().database;
   // Singleton pattern
   static final OdooService _instance = OdooService._internal();
   factory OdooService() => _instance;
@@ -345,8 +352,25 @@ class OdooService {
   /// Restaurer la session
   Future<void> restoreSession() async {
     try {
-      // D'abord essayer depuis la base de données locale
-      final dbSession = await _database.getActiveSession();
+      print('🔄 [restoreSession] Début de la restauration de session...');
+      print('🔄 [restoreSession] État actuel: sessionId=${_sessionId != null ? "présent" : "absent"}, userId=${_userId != null ? "présent" : "absent"}');
+      
+      // S'assurer que la configuration est chargée d'abord
+      await configureFromPrefs();
+      print('🔄 [restoreSession] Configuration chargée: $_server:$_port/$_dbName');
+      
+      // D'abord essayer depuis la base de données locale (avec timeout)
+      OdooSessionData? dbSession;
+      try {
+        dbSession = await _database.getActiveSession()
+            .timeout(Duration(seconds: 3), onTimeout: () {
+          print('⚠️ [restoreSession] Timeout lors de la récupération de la session depuis la DB');
+          return null;
+        });
+      } catch (e) {
+        print('⚠️ [restoreSession] Erreur lors de la récupération de la session depuis la DB: $e');
+        dbSession = null;
+      }
 
       if (dbSession != null) {
         _sessionId = dbSession.sessionId;
@@ -358,7 +382,7 @@ class OdooService {
         _dbName = dbSession.database;
         _partnerId = dbSession.partnerId;
 
-        print('🔄 [restoreSession] Session restaurée depuis la DB:');
+        print('✅ [restoreSession] Session restaurée depuis la DB:');
         print('  Session ID: $_sessionId');
         print('  User ID: $_userId');
         print('  Username: $_username');
@@ -376,23 +400,37 @@ class OdooService {
       _userId = prefs.getInt('odoo_user_id');
       _username = prefs.getString('odoo_username');
       _fullName = prefs.getString('odoo_fullname');
+      
+      // Charger aussi la configuration depuis SharedPreferences si pas encore chargée
+      if (_server == null || _port == null || _dbName == null) {
+        _server = prefs.getString('odoo_server');
+        _port = prefs.getInt('odoo_port');
+        _dbName = prefs.getString('odoo_database');
+      }
 
-      print('🔄 [restoreSession] Session restaurée depuis SharedPreferences:');
-      print('  Session ID: $_sessionId');
-      print('  User ID: $_userId');
-      print('  Username: $_username');
+      if (_sessionId != null || _userId != null) {
+        print('✅ [restoreSession] Session restaurée depuis SharedPreferences:');
+        print('  Session ID: $_sessionId');
+        print('  User ID: $_userId');
+        print('  Username: $_username');
+        print('  Server: $_server:$_port');
+        print('  Database: $_dbName');
 
-      if (_sessionId == null || _userId == null) {
-        print('⚠️ [restoreSession] Session ou userId manquant, effacement...');
-        await _clearSession();
+        if (_sessionId == null || _userId == null) {
+          print('⚠️ [restoreSession] Session ou userId manquant, effacement...');
+          await _clearSession();
+        } else {
+          // Migrer vers la DB si on a une session valide
+          await _saveSessionToDb();
+        }
       } else {
-        // Migrer vers la DB si on a une session valide
-        await _saveSessionToDb();
+        print('⚠️ [restoreSession] Aucune session trouvée dans la DB ni SharedPreferences');
       }
     } catch (e) {
       print(
         '❌ [restoreSession] Erreur lors de la restauration de la session: $e',
       );
+      print('Stack trace: ${StackTrace.current}');
     }
   }
 
@@ -541,15 +579,38 @@ class OdooService {
         if (data['result'] != null && data['result']['uid'] != null) {
           // Try to extract session_id from cookie header if present
           final cookie = response.headers['set-cookie'];
+          print('🍪 [authenticate] Cookie header: $cookie');
           if (cookie != null) {
             try {
               _sessionId = cookie.split(';')[0].split('=')[1];
-            } catch (_) {
-              // ignore parsing error, session may still work via server side
+              print('✅ [authenticate] Session ID extrait du cookie: $_sessionId');
+            } catch (e) {
+              print('⚠️ [authenticate] Erreur extraction session_id du cookie: $e');
+              // Essayer d'extraire différemment
+              final cookieParts = cookie.split('session_id=');
+              if (cookieParts.length > 1) {
+                _sessionId = cookieParts[1].split(';')[0].trim();
+                print('✅ [authenticate] Session ID extrait (méthode alternative): $_sessionId');
+              }
+            }
+          } else {
+            print('⚠️ [authenticate] Aucun cookie dans la réponse');
+            // Essayer de récupérer depuis les headers
+            final allCookies = response.headers['set-cookie'] ?? response.headers['cookie'];
+            if (allCookies != null) {
+              print('🍪 [authenticate] Autres cookies: $allCookies');
             }
           }
+          
           _userId = data['result']['uid'];
           _username = username;
+          
+          // S'assurer que la configuration est chargée avant de sauvegarder
+          if (_server == null || _port == null || _dbName == null) {
+            await configureFromPrefs();
+            print('⚙️ [authenticate] Configuration rechargée: $_server:$_port/$_dbName');
+          }
+          
           // fetch and cache full name
           await _fetchAndCacheFullName();
           // récupérer et stocker le partner_id (non bloquant)
@@ -560,12 +621,28 @@ class OdooService {
               '⚠️ [authenticate] Impossible de récupérer le partner_id: $e',
             );
           }
+          
           print('✅ [authenticate] Authentification réussie:');
           print('  Session ID: $_sessionId');
           print('  User ID: $_userId');
           print('  Username: $_username');
-          await _saveSession();
-          return true;
+          print('  Server: $_server:$_port');
+          print('  Database: $_dbName');
+          
+          // Sauvegarder la session
+          if (_sessionId != null && _userId != null) {
+            await _saveSession();
+            print('✅ [authenticate] Session sauvegardée');
+          } else {
+            print('❌ [authenticate] Impossible de sauvegarder: sessionId ou userId manquant');
+            print('  _sessionId: $_sessionId');
+            print('  _userId: $_userId');
+            print('  Cookie header: ${response.headers['set-cookie']}');
+            // Si le sessionId n'a pas été extrait, la session n'est pas valide
+            return false;
+          }
+          
+          return _sessionId != null && _userId != null;
         }
         print(
           '❌ [authenticate] Authentification échouée: ${data['error'] ?? 'Pas de résultat'}',
@@ -640,15 +717,37 @@ class OdooService {
     }
   }
 
-  /// Vérifier la session
-  Future<bool> checkSession() async {
-    if (_sessionId == null) return false;
+  /// Vérifier la session et reconnecter automatiquement si expirée
+  Future<bool> checkSession({bool autoReconnect = true}) async {
+    if (_sessionId == null) {
+      // Si pas de session, essayer de restaurer depuis le stockage
+      await restoreSession();
+      if (_sessionId == null) {
+        print('⚠️ [checkSession] Aucune session à vérifier');
+        return false;
+      }
+    }
+
+    // Si une reconnexion est déjà en cours, attendre qu'elle se termine
+    if (_isReconnecting) {
+      print('⏳ [checkSession] Reconnexion en cours, attente...');
+      int attempts = 0;
+      while (_isReconnecting && attempts < 30) {
+        await Future.delayed(Duration(milliseconds: 100));
+        attempts++;
+      }
+      if (_isReconnecting) {
+        print('⚠️ [checkSession] Timeout attente reconnexion');
+        // Si la reconnexion prend trop de temps, considérer que la session locale est valide
+        return _sessionId != null && _userId != null;
+      }
+    }
 
     try {
       final response = await http.post(
         Uri.parse('$_baseUrl/web/session/get_session_info'),
         headers: {'Cookie': 'session_id=$_sessionId'},
-      );
+      ).timeout(Duration(seconds: 5));
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -659,14 +758,114 @@ class OdooService {
             _userId = uid;
             await _saveSession();
           }
+          print('✅ [checkSession] Session valide');
           return true;
         }
-        return false;
       }
+      
+      // Session invalide ou expirée
+      print('⚠️ [checkSession] Session invalide ou expirée (status: ${response.statusCode})');
+      
+      // Tentative de reconnexion automatique si activée
+      if (autoReconnect) {
+        return await _reconnectIfPossible();
+      }
+      
+      // Si pas de reconnexion, garder la session locale pour accès hors ligne
       return false;
     } catch (e) {
-      print('⚠️ Erreur lors de la vérification de session: $e');
+      print('⚠️ [checkSession] Erreur lors de la vérification de session: $e');
+      
+      // En cas d'erreur réseau, considérer la session locale comme valide
+      // (pour permettre l'accès aux données locales)
+      if (e.toString().contains('Connection') || e.toString().contains('timeout')) {
+        print('⚠️ [checkSession] Erreur réseau, session locale conservée');
+        return _sessionId != null && _userId != null;
+      }
+      
+      // Tentative de reconnexion automatique si activée
+      if (autoReconnect) {
+        return await _reconnectIfPossible();
+      }
+      
+      // Si pas de reconnexion, garder la session locale pour accès hors ligne
       return false;
+    }
+  }
+
+  /// Tenter de se reconnecter automatiquement si les credentials sont disponibles
+  Future<bool> _reconnectIfPossible() async {
+    // Protection contre les boucles infinies
+    if (_isReconnecting) {
+      print('⚠️ [reconnectIfPossible] Reconnexion déjà en cours, attente...');
+      // Attendre que la reconnexion en cours se termine
+      int attempts = 0;
+      while (_isReconnecting && attempts < 30) {
+        await Future.delayed(Duration(milliseconds: 100));
+        attempts++;
+      }
+      if (_isReconnecting) {
+        print('⚠️ [reconnectIfPossible] Timeout attente reconnexion en cours');
+        // Si la reconnexion prend trop de temps, considérer que la session locale est valide
+        return _sessionId != null && _userId != null;
+      }
+      // Vérifier si la reconnexion a réussi
+      if (_sessionId != null && _userId != null) {
+        print('✅ [reconnectIfPossible] Reconnexion réussie par un autre processus');
+        return true;
+      }
+      return false;
+    }
+    
+    // Cooldown pour éviter les tentatives trop fréquentes
+    if (_lastReconnectAttempt != null) {
+      final timeSinceLastAttempt = DateTime.now().difference(_lastReconnectAttempt!);
+      if (timeSinceLastAttempt < _reconnectCooldown) {
+        print('⚠️ [reconnectIfPossible] Trop de tentatives récentes, attente...');
+        // Même si on ne peut pas reconnecter maintenant, garder la session locale
+        return _sessionId != null && _userId != null;
+      }
+    }
+    
+    try {
+      _isReconnecting = true;
+      _lastReconnectAttempt = DateTime.now();
+      
+      print('🔄 [reconnectIfPossible] Tentative de reconnexion automatique...');
+      
+      // Récupérer les credentials sauvegardés
+      final prefs = await SharedPreferences.getInstance();
+      final username = prefs.getString('odoo_username');
+      final password = prefs.getString('odoo_password');
+      
+      if (username == null || password == null || username.isEmpty || password.isEmpty) {
+        print('❌ [reconnectIfPossible] Pas de credentials sauvegardés');
+        // Ne pas effacer la session si pas de credentials - garder pour accès local
+        return _sessionId != null && _userId != null;
+      }
+      
+      // S'assurer que la configuration est chargée
+      await configureFromPrefs();
+      
+      // Tenter de se reconnecter
+      final success = await authenticate(username, password);
+      
+      if (success) {
+        print('✅ [reconnectIfPossible] Reconnexion automatique réussie');
+        // Attendre un peu avant de permettre une nouvelle vérification
+        await Future.delayed(Duration(milliseconds: 500));
+        return true;
+      } else {
+        print('❌ [reconnectIfPossible] Échec de la reconnexion automatique');
+        // Ne pas effacer la session si la reconnexion échoue - garder pour accès local
+        return _sessionId != null && _userId != null;
+      }
+    } catch (e) {
+      print('❌ [reconnectIfPossible] Erreur lors de la reconnexion: $e');
+      // Ne pas effacer la session en cas d'erreur - garder pour accès local
+      return _sessionId != null && _userId != null;
+    } finally {
+      _isReconnecting = false;
     }
   }
 
@@ -741,8 +940,9 @@ class OdooService {
     try {
       print("Session id $_sessionId");
       print("User id $_userId");
-      // Ensure session is current and userId up-to-date
-      await checkSession();
+      // Ne pas appeler checkSession() ici pour éviter les boucles infinies
+      // La session vient d'être créée par authenticate(), elle est valide
+      // await checkSession();
       final response = await http.post(
         Uri.parse('$_baseUrl/web/dataset/call_kw'),
         headers: {
@@ -945,33 +1145,105 @@ class OdooService {
                 }
 
                 // Traiter les champs ID avec format [id, name]
-                final idNameFields = [
-                  'vehicle_id',
-                  'chauffeur_id',
-                  'cargaison_id',
-                ];
-                // Conserver la structure Odoo [id, name] pour permettre au parser
-                // de récupérer correctement l'id ET le libellé.
-                for (final field in idNameFields) {
-                  // Ne rien faire si c'est déjà une liste [id, name] ou un int
-                  // Si null/false, mettre à null pour laisser le parser gérer
-                  if (cleanedRecord[field] == false) {
-                    cleanedRecord[field] = null;
+                // Convertir les listes [id, name] en Maps complets pour le parser
+                if (cleanedRecord['vehicle_id'] != null &&
+                    cleanedRecord['vehicle_id'] != false) {
+                  final vehicleData = cleanedRecord['vehicle_id'];
+                  if (vehicleData is List && vehicleData.isNotEmpty) {
+                    cleanedRecord['vehicle_id'] = {
+                      'id': vehicleData[0],
+                      'name': vehicleData.length > 1 ? vehicleData[1] : '',
+                      'licensePlate': '',
+                      'typeVehicule': 'camion',
+                      'typeCarrosserie': 'plateau',
+                      'documents': [],
+                      'createdAt': DateTime.now().toIso8601String(),
+                      'updatedAt': DateTime.now().toIso8601String(),
+                    };
+                  } else if (vehicleData is int) {
+                    cleanedRecord['vehicle_id'] = {
+                      'id': vehicleData,
+                      'name': '',
+                      'licensePlate': '',
+                      'typeVehicule': 'camion',
+                      'typeCarrosserie': 'plateau',
+                      'documents': [],
+                      'createdAt': DateTime.now().toIso8601String(),
+                      'updatedAt': DateTime.now().toIso8601String(),
+                    };
                   }
+                } else if (cleanedRecord['vehicle_id'] == false) {
+                  cleanedRecord['vehicle_id'] = null;
                 }
 
-                // Traiter les listes d'IDs
+                if (cleanedRecord['chauffeur_id'] != null &&
+                    cleanedRecord['chauffeur_id'] != false) {
+                  final chauffeurData = cleanedRecord['chauffeur_id'];
+                  if (chauffeurData is List && chauffeurData.isNotEmpty) {
+                    cleanedRecord['chauffeur_id'] = {
+                      'id': chauffeurData[0],
+                      'name': chauffeurData.length > 1 ? chauffeurData[1] : '',
+                      'documents': [],
+                    };
+                  } else if (chauffeurData is int) {
+                    cleanedRecord['chauffeur_id'] = {
+                      'id': chauffeurData,
+                      'name': '',
+                      'documents': [],
+                    };
+                  }
+                } else if (cleanedRecord['chauffeur_id'] == false) {
+                  cleanedRecord['chauffeur_id'] = null;
+                }
+
+                if (cleanedRecord['cargaison_id'] != null &&
+                    cleanedRecord['cargaison_id'] != false) {
+                  final cargaisonData = cleanedRecord['cargaison_id'];
+                  if (cargaisonData is List && cargaisonData.isNotEmpty) {
+                    cleanedRecord['cargaison_id'] = {
+                      'id': cargaisonData[0],
+                      'name': cargaisonData.length > 1 ? cargaisonData[1] : '',
+                      'description': '',
+                      'poidsTotal': 0.0,
+                      'volumeTotal': 0.0,
+                      'produits': [],
+                    };
+                  } else if (cargaisonData is int) {
+                    cleanedRecord['cargaison_id'] = {
+                      'id': cargaisonData,
+                      'name': '',
+                      'description': '',
+                      'poidsTotal': 0.0,
+                      'volumeTotal': 0.0,
+                      'produits': [],
+                    };
+                  }
+                } else if (cleanedRecord['cargaison_id'] == false) {
+                  cleanedRecord['cargaison_id'] = null;
+                }
+
+                // Traiter les listes d'IDs pour les agences
                 final idListFields = [
                   'agence_depart_ids',
                   'agence_arrivee_ids',
                 ];
                 for (final field in idListFields) {
-                  if (cleanedRecord[field] is List) {
+                  if (cleanedRecord[field] == null || cleanedRecord[field] == false) {
+                    cleanedRecord[field] = null;
+                  } else if (cleanedRecord[field] is List) {
+                    // Si c'est une liste, prendre le premier élément si disponible
                     final list = cleanedRecord[field] as List;
-                    cleanedRecord[field] = list.isEmpty ? '' : list.join(',');
-                  } else {
-                    cleanedRecord[field] = '';
+                    if (list.isNotEmpty) {
+                      // Si la liste contient [id, name], prendre l'id
+                      cleanedRecord[field] = list[0];
+                    } else {
+                      cleanedRecord[field] = null;
+                    }
+                  } else if (cleanedRecord[field] is int) {
+                    // Si c'est déjà un int, le garder tel quel
+                    // Le parser _parseAgenceFromJson gère les ints
                   }
+                  // Si c'est une string, laisser tel quel (le parser gère)
                 }
 
                 // Traiter les champs numériques
@@ -1845,6 +2117,69 @@ class OdooService {
       print('[createDepense] ❌ Erreur lors de la création de la dépense: $e');
       return false;
     }
+  }
+
+  /// Appeler une action sur un incident (traiter, résoudre, fermer)
+  Future<bool> callIncidentAction(int incidentId, String actionName) async {
+    if (!isAuthenticated) throw Exception('Non authentifié');
+    if (_userId == null) {
+      print(
+        '❌ [callIncidentAction] userId est null, impossible d\'appeler l\'action',
+      );
+      throw Exception('userId non défini');
+    }
+    try {
+      print("[callIncidentAction] Action: $actionName, Incident ID: $incidentId");
+      final response = await http.post(
+        Uri.parse('$_baseUrl/web/dataset/call_kw'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$_sessionId',
+        },
+        body: jsonEncode({
+          'jsonrpc': '2.0',
+          'method': 'call',
+          'params': {
+            'model': 'sil.incident',
+            'method': actionName,
+            'args': [
+              [incidentId],
+            ],
+            'kwargs': {},
+          },
+          'id': 1,
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['error'] != null) {
+          print('[callIncidentAction] ❌ Erreur: ${data['error']}');
+          return false;
+        }
+        return data['result'] != null;
+      }
+      print('[callIncidentAction] ❌ HTTP ${response.statusCode}: ${response.body}');
+      return false;
+    } catch (e) {
+      print('[callIncidentAction] ❌ Erreur lors de l\'appel de l\'action: $e');
+      return false;
+    }
+  }
+
+  /// Traiter un incident (signale → en_cours)
+  Future<bool> traiterIncident(int incidentId) async {
+    return await callIncidentAction(incidentId, 'action_traiter');
+  }
+
+  /// Résoudre un incident (en_cours → resolu)
+  Future<bool> resoudreIncident(int incidentId) async {
+    return await callIncidentAction(incidentId, 'action_resoudre');
+  }
+
+  /// Fermer un incident (resolu → ferme)
+  Future<bool> fermerIncident(int incidentId) async {
+    return await callIncidentAction(incidentId, 'action_fermer');
   }
 
   /// Créer un incident
@@ -2952,17 +3287,34 @@ class OdooService {
                 ? DateTime.tryParse(writeDateStr) ?? DateTime.now()
                 : DateTime.now();
 
+            // Convertir le type d'incident depuis le backend
+            final typeStr = r['type_incident'] as String? ?? 'autre';
+            final typeIncident = TypesIncident.values.firstWhere(
+              (e) => e.name == typeStr,
+              orElse: () => TypesIncident.autre,
+            );
+
+            // Convertir la gravité depuis le backend
+            final graviteStr = r['gravite'] as String? ?? 'modere';
+            final gravite = GraviteIncident.values.firstWhere(
+              (e) => e.name == graviteStr,
+              orElse: () => GraviteIncident.modere,
+            );
+
+            // Statut par défaut 'signale' (aligné avec le backend)
+            final statusStr = r['status'] as String? ?? 'signale';
+
             return Incident(
               id: r['id'],
               voyageId: voyageId,
               vehicleId: vehicleId,
-              typeIncident: r['type_incident'] ?? 'autre',
-              gravite: r['gravite'] ?? 'faible',
+              typeIncident: typeIncident,
+              gravite: gravite,
               dateIncident: dateIncident,
               latitude: (r['latitude'] as num?)?.toDouble() ?? 0.0,
               longitude: (r['longitude'] as num?)?.toDouble() ?? 0.0,
               description: r['description'] ?? '',
-              status: r['status'] ?? 'en_attente',
+              status: statusStr,
               createdAt: createDate,
               updatedAt: writeDate,
             );
