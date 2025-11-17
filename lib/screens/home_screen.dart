@@ -272,8 +272,12 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Error Banner
-              if (provider.lastError != null) _buildErrorBanner(provider),
+              // Error Banner (masqué pour "Non authentifié" car géré automatiquement)
+              if (provider.lastError != null &&
+                  !provider.lastError!.toLowerCase().contains(
+                    'non authentifié',
+                  ))
+                _buildErrorBanner(provider),
 
               // Partial sync Banner
               if (_partialSyncMessage != null)

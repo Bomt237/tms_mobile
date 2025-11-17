@@ -4,6 +4,7 @@ import '../models/incident.dart';
 import '../models/voyage.dart';
 import '../providers/app_provider.dart';
 import '../services/sync_service.dart';
+import '../utils/app_theme.dart';
 import 'incident_detail_screen.dart';
 import 'incident_screen.dart';
 
@@ -62,12 +63,29 @@ class _IncidentsListScreenState extends State<IncidentsListScreen> {
       body: Consumer<AppProvider>(
         builder: (context, provider, child) {
           List<Incident> incidents = provider.incidents;
+          
+          // Debug: afficher le nombre total d'incidents
+          debugPrint('🔎 [IncidentsList] Total incidents: ${incidents.length}');
+          if (widget.voyage != null) {
+            debugPrint('🔎 [IncidentsList] Filtrage par voyage: ${widget.voyage!.id}');
+          }
+          if (widget.vehicleId != null) {
+            debugPrint('🔎 [IncidentsList] Filtrage par véhicule: ${widget.vehicleId}');
+          }
 
           // Filtrer par voyage si spécifié
           if (widget.voyage != null) {
+            final voyageId = widget.voyage!.id;
             incidents = incidents
-                .where((i) => i.voyageId == widget.voyage!.id)
+                .where((i) {
+                  final matches = i.voyageId == voyageId;
+                  if (!matches && i.voyageId != null) {
+                    debugPrint('🔎 [IncidentsList] Incident ${i.id}: voyageId=${i.voyageId} != $voyageId');
+                  }
+                  return matches;
+                })
                 .toList();
+            debugPrint('🔎 [IncidentsList] Incidents après filtrage voyage: ${incidents.length}');
           }
 
           // Filtrer par véhicule si spécifié
@@ -75,6 +93,7 @@ class _IncidentsListScreenState extends State<IncidentsListScreen> {
             incidents = incidents
                 .where((i) => i.vehicleId == widget.vehicleId)
                 .toList();
+            debugPrint('🔎 [IncidentsList] Incidents après filtrage véhicule: ${incidents.length}');
           }
 
           // Filtrer par statut
@@ -259,6 +278,40 @@ class _IncidentsListScreenState extends State<IncidentsListScreen> {
                               ),
                             ),
                             SizedBox(width: 8),
+                            // Indicateur de statut de synchronisation
+                            if (!incident.synchronise)
+                              Container(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.orange.withOpacity(0.1),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: Colors.orange.withOpacity(0.3),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.sync,
+                                      size: 12,
+                                      color: Colors.orange,
+                                    ),
+                                    SizedBox(width: 4),
+                                    Text(
+                                      'En attente',
+                                      style: theme.textTheme.bodySmall?.copyWith(
+                                        color: Colors.orange,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             Container(
                               padding: EdgeInsets.symmetric(
                                 horizontal: 8,
@@ -298,6 +351,53 @@ class _IncidentsListScreenState extends State<IncidentsListScreen> {
                 overflow: TextOverflow.ellipsis,
               ),
               SizedBox(height: 12),
+              // Nom du voyage si disponible
+              if (incident.voyageId != null)
+                Consumer<AppProvider>(
+                  builder: (context, provider, child) {
+                    try {
+                      final voyage = provider.voyages.firstWhere(
+                        (v) => v.id == incident.voyageId,
+                      );
+                      return Container(
+                        margin: EdgeInsets.only(bottom: 8),
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppTheme.primaryColor.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: AppTheme.primaryColor.withOpacity(0.3),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.route,
+                              size: 14,
+                              color: AppTheme.primaryColor,
+                            ),
+                            SizedBox(width: 6),
+                            Text(
+                              voyage.name,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: AppTheme.primaryColor,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    } catch (e) {
+                      // Voyage non trouvé
+                      return SizedBox.shrink();
+                    }
+                  },
+                ),
               Row(
                 children: [
                   Icon(

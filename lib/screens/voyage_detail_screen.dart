@@ -11,8 +11,10 @@ import 'chargement_screen.dart';
 import 'dechargement_screen.dart';
 import 'depense_screen.dart';
 import 'incident_screen.dart';
+import 'incidents_list_screen.dart';
 import 'maps_navigation_screen.dart';
 import '../services/odoo_service_clean.dart';
+import '../models/incident.dart';
 
 class VoyageDetailScreen extends StatefulWidget {
   final Voyage voyage;
@@ -752,9 +754,311 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
                 _buildInfoRow('Téléphone', _voyage.chauffeur.phone!),
             ],
           ),
+
+          SizedBox(height: 20),
+
+          // Section Incidents
+          Consumer<AppProvider>(
+            builder: (context, provider, child) {
+              final voyageIncidents = provider.incidents
+                  .where((i) => i.voyageId == _voyage.id)
+                  .toList();
+              
+              return _buildModernInfoSection(
+                title: 'Incidents',
+                icon: Icons.warning_amber_rounded,
+                trailing: TextButton.icon(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => IncidentsListScreen(voyage: _voyage),
+                      ),
+                    );
+                  },
+                  icon: Icon(
+                    Icons.list_alt,
+                    size: 18,
+                    color: AppTheme.primaryColor,
+                  ),
+                  label: Text(
+                    'Voir tout',
+                    style: TextStyle(color: AppTheme.primaryColor),
+                  ),
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  ),
+                ),
+                children: [
+                  if (voyageIncidents.isEmpty)
+                    Padding(
+                      padding: EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        children: [
+                          Icon(Icons.check_circle_outline, 
+                            color: Colors.green, size: 16),
+                          SizedBox(width: 8),
+                          Text(
+                            'Aucun incident signalé',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: Colors.green[700],
+                              fontStyle: FontStyle.italic,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else ...[
+                    // Nombre total d'incidents
+                    Padding(
+                      padding: EdgeInsets.only(bottom: 12),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.orange.withOpacity(0.1),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: Colors.orange.withOpacity(0.3),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.warning, 
+                                  color: Colors.orange, size: 16),
+                                SizedBox(width: 6),
+                                Text(
+                                  '${voyageIncidents.length} incident${voyageIncidents.length > 1 ? 's' : ''}',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.orange[800],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    // Répartition par type
+                    ..._buildIncidentTypeSummary(voyageIncidents),
+                    SizedBox(height: 8),
+                    // Répartition par gravité
+                    ..._buildIncidentGravitySummary(voyageIncidents),
+                    SizedBox(height: 8),
+                    // Répartition par statut
+                    ..._buildIncidentStatusSummary(voyageIncidents),
+                  ],
+                ],
+              );
+            },
+          ),
         ],
       ),
     );
+  }
+  
+  List<Widget> _buildIncidentTypeSummary(List<Incident> incidents) {
+    final typeCounts = <TypesIncident, int>{};
+    for (final incident in incidents) {
+      typeCounts[incident.typeIncident] = 
+          (typeCounts[incident.typeIncident] ?? 0) + 1;
+    }
+    
+    if (typeCounts.isEmpty) return [];
+    
+    return [
+      Padding(
+        padding: EdgeInsets.only(bottom: 8),
+        child: Text(
+          'Par type:',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: Colors.grey[600],
+          ),
+        ),
+      ),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: typeCounts.entries.map((entry) {
+          return Container(
+            padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: Colors.blue.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(
+                color: Colors.blue.withOpacity(0.3),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(entry.key.icon, size: 14, color: Colors.blue),
+                SizedBox(width: 4),
+                Text(
+                  '${entry.key.displayName}: ${entry.value}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Colors.blue[800],
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          );
+        }).toList(),
+      ),
+    ];
+  }
+  
+  List<Widget> _buildIncidentGravitySummary(List<Incident> incidents) {
+    final gravityCounts = <GraviteIncident, int>{};
+    for (final incident in incidents) {
+      gravityCounts[incident.gravite] = 
+          (gravityCounts[incident.gravite] ?? 0) + 1;
+    }
+    
+    if (gravityCounts.isEmpty) return [];
+    
+    return [
+      Padding(
+        padding: EdgeInsets.only(bottom: 8),
+        child: Text(
+          'Par gravité:',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: Colors.grey[600],
+          ),
+        ),
+      ),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: gravityCounts.entries.map((entry) {
+          return Container(
+            padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: entry.key.color.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(
+                color: entry.key.color.withOpacity(0.3),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: entry.key.color,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                SizedBox(width: 4),
+                Text(
+                  '${entry.key.displayName}: ${entry.value}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: entry.key.color,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          );
+        }).toList(),
+      ),
+    ];
+  }
+  
+  List<Widget> _buildIncidentStatusSummary(List<Incident> incidents) {
+    final statusCounts = <String, int>{};
+    for (final incident in incidents) {
+      statusCounts[incident.status] = 
+          (statusCounts[incident.status] ?? 0) + 1;
+    }
+    
+    if (statusCounts.isEmpty) return [];
+    
+    return [
+      Padding(
+        padding: EdgeInsets.only(bottom: 8),
+        child: Text(
+          'Par statut:',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: Colors.grey[600],
+          ),
+        ),
+      ),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: statusCounts.entries.map((entry) {
+          final statusColor = _getIncidentStatusColor(entry.key);
+          return Container(
+            padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: statusColor.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(
+                color: statusColor.withOpacity(0.3),
+              ),
+            ),
+            child: Text(
+              '${_getIncidentStatusLabel(entry.key)}: ${entry.value}',
+              style: TextStyle(
+                fontSize: 11,
+                color: statusColor,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    ];
+  }
+  
+  Color _getIncidentStatusColor(String status) {
+    switch (status) {
+      case 'signale':
+        return Colors.orange;
+      case 'en_cours':
+        return Colors.blue;
+      case 'resolu':
+        return Colors.green;
+      case 'ferme':
+        return Colors.grey;
+      default:
+        return Colors.grey;
+    }
+  }
+  
+  String _getIncidentStatusLabel(String status) {
+    switch (status) {
+      case 'signale':
+        return 'Signalé';
+      case 'en_cours':
+        return 'En cours';
+      case 'resolu':
+        return 'Résolu';
+      case 'ferme':
+        return 'Fermé';
+      default:
+        return status;
+    }
   }
 
   Widget _buildModernInfoSection({
@@ -1423,12 +1727,60 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
     },
   );
 
-  void _signalerIncident() {
+  void _signalerIncident() async {
+    if (_isNavigating) return;
+    _isNavigating = true;
+    final result = await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => IncidentScreen(voyage: _voyage)),
+    );
+    _isNavigating = false;
+    
+    // Si un incident a été créé, proposer de voir la liste
+    if (result == true && mounted) {
+      _showIncidentCreatedDialog();
+    }
+  }
+  
+  void _showIncidentCreatedDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(Icons.check_circle, color: Colors.green),
+            SizedBox(width: 8),
+            Text('Incident créé'),
+          ],
+        ),
+        content: Text(
+          'Votre incident a été enregistré localement et sera synchronisé automatiquement avec le serveur.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text('OK'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(context);
+              _voirIncidents();
+            },
+            child: Text('Voir les incidents'),
+          ),
+        ],
+      ),
+    );
+  }
+  
+  void _voirIncidents() {
     if (_isNavigating) return;
     _isNavigating = true;
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (context) => IncidentScreen(voyage: _voyage)),
+      MaterialPageRoute(
+        builder: (context) => IncidentsListScreen(voyage: _voyage),
+      ),
     ).then((_) => _isNavigating = false);
   }
 

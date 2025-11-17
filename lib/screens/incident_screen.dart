@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../models/voyage.dart';
 import '../models/incident.dart';
 import '../providers/app_provider.dart';
+import 'incidents_list_screen.dart';
 
 class IncidentScreen extends StatefulWidget {
   final Voyage? voyage;
@@ -943,21 +944,101 @@ class _IncidentScreenState extends State<IncidentScreen> {
       };
 
       await provider.createIncident(incidentData);
+      
+      // Recharger les incidents pour afficher le nouveau
+      await provider.loadIncidents();
 
       setState(() {
         _isLoading = false;
       });
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Incident signalé avec succès'),
-          backgroundColor: Theme.of(context).colorScheme.primary,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      // Afficher un message avec action pour voir l'incident
+      final shouldNavigate = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => AlertDialog(
+          title: Row(
+            children: [
+              Icon(Icons.check_circle, color: Colors.green),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text('Incident signalé avec succès'),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Votre incident a été enregistré localement.',
+              ),
+              SizedBox(height: 8),
+              Container(
+                padding: EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.orange.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.sync, size: 16, color: Colors.orange),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'En attente de synchronisation...',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.orange[800],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(context, false);
+              },
+              child: Text('Fermer'),
+            ),
+            ElevatedButton.icon(
+              onPressed: () {
+                Navigator.pop(context, true);
+              },
+              icon: Icon(Icons.list_alt),
+              label: Text('Voir les incidents'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.primary,
+                foregroundColor: Colors.white,
+              ),
+            ),
+          ],
         ),
       );
 
-      Navigator.pop(context);
+      // Si l'utilisateur veut voir les incidents, naviguer vers la liste
+      if (shouldNavigate == true) {
+        if (mounted) {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (context) => IncidentsListScreen(
+                voyage: widget.voyage,
+                vehicleId: widget.vehicleId,
+              ),
+            ),
+          );
+        }
+      } else {
+        // Sinon, retourner en arrière
+        if (mounted) {
+          Navigator.pop(context, true);
+        }
+      }
     } catch (e) {
       setState(() {
         _isLoading = false;
