@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'providers/app_provider.dart';
 import 'services/notification_service.dart';
 import 'services/document_alert_service.dart';
@@ -17,6 +18,9 @@ import 'utils/app_theme.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  
+  // Initialiser le formatage des dates pour la locale française
+  await initializeDateFormatting('fr_FR', null);
   
   // Initialiser Firebase
   try {

@@ -17,6 +17,7 @@ import 'settings_screen.dart';
 import 'maps_navigation_screen.dart';
 import '../widgets/voyage_header.dart';
 import 'vehicle_documents_screen.dart';
+import 'planning_calendar_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   @override
@@ -143,6 +144,24 @@ class _HomeScreenState extends State<HomeScreen> {
               );
             },
           ),
+          // Bouton de rafraîchissement visible uniquement dans l'onglet "Mes Voyages"
+          if (_currentIndex == 1)
+            Consumer<AppProvider>(
+              builder: (context, provider, child) {
+                return IconButton(
+                  icon: Icon(Icons.refresh),
+                  tooltip: 'Actualiser la liste des voyages',
+                  onPressed: provider.isLoading
+                      ? null
+                      : () async {
+                          // Effectuer une synchronisation complète
+                          await SyncService().performFullSync();
+                          // Recharger les voyages depuis le provider
+                          await provider.loadVoyages();
+                        },
+                );
+              },
+            ),
           // Menu utilisateur
           PopupMenuButton<String>(
             icon: Icon(Icons.account_circle),
@@ -1751,219 +1770,13 @@ class _HomeScreenState extends State<HomeScreen> {
     return MessagerieScreen();
   }
 
-  // Tab 5: Planning (Réservations simples depuis sil.reservation)
+  // Tab 5: Planning (Calendrier moderne avec vues mois/semaine/jour/liste)
   Widget _buildPlanningTab() {
-    return Consumer<AppProvider>(
-      builder: (context, provider, child) {
-        // Debug: afficher le nombre de réservations/plannings simples chargés
-        // ignore: avoid_print
-        print(
-          '🔎 [UI] Réservations affichées: ${provider.reservations.length}',
-        );
-        final reservations = provider.reservations;
-
-        if (reservations.isEmpty) {
-          return RefreshIndicator(
-            onRefresh: () async {
-              await SyncService().performFullSync();
-            },
-            child: ListView(
-              children: [
-                const SizedBox(height: 120),
-                _buildEmptyPlanningState(),
-              ],
-            ),
-          );
-        }
-
-        return RefreshIndicator(
-          onRefresh: () async {
-            await SyncService().performFullSync();
-          },
-          child: ListView.builder(
-            padding: EdgeInsets.fromLTRB(16, 12, 16, 16),
-            itemCount: reservations.length + 1,
-            itemBuilder: (context, index) {
-              if (index == 0) {
-                return _buildPlanningHeader(provider, reservations.length);
-              }
-              final r = reservations[index - 1];
-              return _buildReservationCard(r);
-            },
-          ),
-        );
-      },
-    );
+    return PlanningCalendarScreen();
   }
 
-  // Retiré: accès direct DB remplacé par provider.loadReservations()
-
-  Widget _buildEmptyPlanningState() {
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.calendar_month,
-              size: 64,
-              color: Colors.grey.withOpacity(0.4),
-            ),
-            SizedBox(height: 16),
-            Text(
-              'Aucune réservation/planning disponible',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w500,
-                color: Colors.grey[700],
-              ),
-            ),
-            SizedBox(height: 8),
-            Text(
-              'Tirez pour rafraîchir après une synchronisation ou vérifiez votre connexion.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: Colors.grey[600]),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPlanningHeader(AppProvider provider, int total) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12.0, top: 4.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.calendar_today,
-                color: AppTheme.primaryColor,
-                size: 20,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Planning - $total réservation${total > 1 ? 's' : ''}',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                ),
-              ),
-              const Spacer(),
-              if (provider.lastSyncAt != null)
-                Row(
-                  children: [
-                    Icon(Icons.sync, size: 14, color: Colors.blueGrey),
-                    const SizedBox(width: 4),
-                    Text(
-                      _formatTimestamp(provider.lastSyncAt!),
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: Colors.blueGrey[700],
-                      ),
-                    ),
-                  ],
-                ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          const Divider(height: 1),
-          const SizedBox(height: 8),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildReservationCard(Reservation r) {
-    final statusColor = _mapReservationStatusColor(r.status ?? '');
-    return Card(
-      elevation: 2,
-      margin: EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () {
-          // Placeholder: ouvrir un détail planning futur
-        },
-        child: Padding(
-          padding: EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: statusColor.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: statusColor.withOpacity(0.3)),
-                    ),
-                    child: Text(
-                      (r.status ?? '').isEmpty ? '—' : (r.status ?? ''),
-                      style: TextStyle(
-                        color: statusColor,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  Spacer(),
-                  if (r.writeDate != null)
-                    Text(
-                      _formatTimestamp(r.writeDate!),
-                      style: TextStyle(fontSize: 11, color: Colors.grey[600]),
-                    ),
-                ],
-              ),
-              SizedBox(height: 8),
-              Text(
-                r.name,
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-              ),
-              if (r.notesPlanification != null &&
-                  r.notesPlanification!.isNotEmpty) ...[
-                SizedBox(height: 8),
-                Container(
-                  width: double.infinity,
-                  padding: EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: Colors.blue.withOpacity(0.05),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.blue.withOpacity(0.2)),
-                  ),
-                  child: Text(
-                    r.notesPlanification!,
-                    style: TextStyle(fontSize: 13, color: Colors.blue[800]),
-                  ),
-                ),
-              ],
-              if (r.voyageId != 0) ...[
-                SizedBox(height: 8),
-                Row(
-                  children: [
-                    Icon(Icons.route, size: 16, color: AppTheme.primaryColor),
-                    SizedBox(width: 6),
-                    Text(
-                      'Voyage lié: #${r.voyageId}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.primaryColor,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  // Les méthodes _buildEmptyPlanningState, _buildPlanningHeader et _buildReservationCard
+  // ont été supprimées car remplacées par PlanningCalendarScreen
 
   Color _mapReservationStatusColor(String status) {
     switch (status) {

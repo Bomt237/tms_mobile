@@ -1,4 +1,17 @@
 import 'package:flutter/material.dart';
+import 'planning_calendar_screen.dart';
+
+// Redirection vers le nouveau calendrier moderne
+class PlanningScreen extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return PlanningCalendarScreen();
+  }
+}
+
+// Ancien code conservé pour référence (peut être supprimé plus tard)
+/*
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/planning.dart';
 import '../providers/app_provider.dart';
@@ -627,3 +640,4 @@ class _PlanningScreenState extends State<PlanningScreen> with TickerProviderStat
     super.dispose();
   }
 }
+*/

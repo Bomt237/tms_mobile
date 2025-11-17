@@ -46,26 +46,53 @@ class Voyage {
     if (json == null || json == '') {
       return Agence(id: 0, name: 'Non défini', adresse: '');
     }
-    if (json is List) {
-      return Agence(
-        id: json[0] as int,
-        name: json.length > 1 ? json[1] as String : 'Sans nom',
-        adresse: '',
-      );
+    
+    // Si json est un Map avec 'id' et 'data', extraire les informations
+    Map<String, dynamic>? agenceData;
+    dynamic agenceIdJson;
+    
+    if (json is Map && json.containsKey('id') && json.containsKey('data')) {
+      agenceIdJson = json['id'];
+      agenceData = json['data'] as Map<String, dynamic>?;
+    } else {
+      agenceIdJson = json;
     }
-    if (json is String && json.contains(',')) {
-      final ids = json.split(',');
-      return Agence(
-        id: int.parse(ids[0]),
-        name: 'Agence ${ids[0]}',
-        adresse: '',
-      );
+    
+    int agenceId;
+    String agenceName;
+    double? latitude;
+    double? longitude;
+    
+    if (agenceIdJson is List) {
+      agenceId = agenceIdJson[0] is int ? agenceIdJson[0] : (agenceIdJson[0] is List ? agenceIdJson[0][0] : int.parse(agenceIdJson[0].toString()));
+      agenceName = agenceIdJson.length > 1 ? agenceIdJson[1] as String : 'Sans nom';
+    } else if (agenceIdJson is String && agenceIdJson.contains(',')) {
+      final ids = agenceIdJson.split(',');
+      agenceId = int.parse(ids[0]);
+      agenceName = 'Agence ${ids[0]}';
+    } else if (agenceIdJson is int || (agenceIdJson is String && int.tryParse(agenceIdJson) != null)) {
+      agenceId = agenceIdJson is int ? agenceIdJson : int.parse(agenceIdJson);
+      agenceName = 'Agence $agenceId';
+    } else {
+      throw FormatException('Format d\'agence invalide: $agenceIdJson');
     }
-    if (json is int || (json is String && int.tryParse(json) != null)) {
-      final id = json is int ? json : int.parse(json);
-      return Agence(id: id, name: 'Agence $id', adresse: '');
+    
+    // Utiliser les données enrichies si disponibles
+    if (agenceData != null) {
+      latitude = agenceData['latitude'] is num ? (agenceData['latitude'] as num).toDouble() : null;
+      longitude = agenceData['longitude'] is num ? (agenceData['longitude'] as num).toDouble() : null;
+      if (agenceData['name'] != null) {
+        agenceName = agenceData['name'] as String;
+      }
     }
-    throw FormatException('Format d\'agence invalide: $json');
+    
+    return Agence(
+      id: agenceId,
+      name: agenceName,
+      adresse: '',
+      latitude: latitude,
+      longitude: longitude,
+    );
   }
 
   final String? instructionsParticulieres;
@@ -195,6 +222,31 @@ class Voyage {
               .toInt();
         }
 
+        // Enrichir les données des agences avec les coordonnées GPS si disponibles
+        if (cleanedJson.containsKey('agence_depart_data')) {
+          final agenceData = cleanedJson['agence_depart_data'] as Map<String, dynamic>?;
+          if (agenceData != null && cleanedJson['agence_depart_ids'] != null) {
+            // Créer un objet enrichi pour l'agence de départ
+            cleanedJson['agence_depart_ids'] = {
+              'id': cleanedJson['agence_depart_ids'],
+              'data': agenceData,
+            };
+          }
+          cleanedJson.remove('agence_depart_data');
+        }
+        
+        if (cleanedJson.containsKey('agence_arrivee_data')) {
+          final agenceData = cleanedJson['agence_arrivee_data'] as Map<String, dynamic>?;
+          if (agenceData != null && cleanedJson['agence_arrivee_ids'] != null) {
+            // Créer un objet enrichi pour l'agence d'arrivée
+            cleanedJson['agence_arrivee_ids'] = {
+              'id': cleanedJson['agence_arrivee_ids'],
+              'data': agenceData,
+            };
+          }
+          cleanedJson.remove('agence_arrivee_data');
+        }
+        
         // Normaliser aussi les clés en camelCase attendues par certains parseurs
         // (compatibilité avec d'anciennes versions générées)
         cleanedJson['dateDepartPrevue'] =

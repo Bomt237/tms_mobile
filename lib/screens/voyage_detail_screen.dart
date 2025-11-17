@@ -2044,6 +2044,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
   void _voirCarte() {
     if (_isNavigating) return;
 
+    // Essayer d'abord l'agence d'arrivée
     if (_voyage.agenceArrivee.latitude != null &&
         _voyage.agenceArrivee.longitude != null) {
       _isNavigating = true;
@@ -2060,9 +2061,71 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
           ),
         ),
       ).then((_) => _isNavigating = false);
-    } else {
-      _showWarningSnackbar('Coordonnées GPS de destination non disponibles');
+      return;
     }
+
+    // Sinon, essayer l'agence de départ
+    if (_voyage.agenceDepart.latitude != null &&
+        _voyage.agenceDepart.longitude != null) {
+      _isNavigating = true;
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => MapsNavigationScreen(
+            voyage: _voyage,
+            destination: LatLng(
+              _voyage.agenceDepart.latitude!,
+              _voyage.agenceDepart.longitude!,
+            ),
+            destinationName: _voyage.agenceDepart.name,
+          ),
+        ),
+      ).then((_) => _isNavigating = false);
+      return;
+    }
+
+    // Sinon, essayer les coordonnées GPS du voyage (latitudeArrivee/longitudeArrivee)
+    if (_voyage.latitudeArrivee != null &&
+        _voyage.longitudeArrivee != null) {
+      _isNavigating = true;
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => MapsNavigationScreen(
+            voyage: _voyage,
+            destination: LatLng(
+              _voyage.latitudeArrivee!,
+              _voyage.longitudeArrivee!,
+            ),
+            destinationName: 'Destination',
+          ),
+        ),
+      ).then((_) => _isNavigating = false);
+      return;
+    }
+
+    // Sinon, essayer les positions GPS du voyage
+    if (_voyage.positionsGps.isNotEmpty) {
+      final lastPosition = _voyage.positionsGps.last;
+      _isNavigating = true;
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => MapsNavigationScreen(
+            voyage: _voyage,
+            destination: LatLng(
+              lastPosition.latitude,
+              lastPosition.longitude,
+            ),
+            destinationName: 'Dernière position GPS',
+          ),
+        ),
+      ).then((_) => _isNavigating = false);
+      return;
+    }
+
+    // Aucune coordonnée GPS disponible
+    _showWarningSnackbar('Coordonnées GPS de destination non disponibles');
   }
 
   void _prendrePhotos() {

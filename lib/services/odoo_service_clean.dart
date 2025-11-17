@@ -1315,7 +1315,11 @@ class OdooService {
                 print('Record problématique: $rec');
               }
             }
-            return voyages;
+
+            // Enrichir les voyages avec les coordonnées GPS des agences
+            final enrichedVoyages = await _enrichVoyagesWithAgencyGps(voyages);
+
+            return enrichedVoyages;
           }
         }
         // si pas 200 ou pas de result et dernières tentatives échouent, on réessaie
@@ -1331,6 +1335,160 @@ class OdooService {
     } catch (e) {
       print('❌ Erreur lors de la récupération des voyages: $e');
       // Ne pas faire échouer complètement: renvoyer une liste vide
+      return [];
+    }
+  }
+
+  /// Enrichir les voyages avec les coordonnées GPS des agences
+  Future<List<Voyage>> _enrichVoyagesWithAgencyGps(List<Voyage> voyages) async {
+    try {
+      // Collecter tous les IDs d'agences uniques
+      final Set<int> agenceIds = {};
+      for (final voyage in voyages) {
+        if (voyage.agenceDepart.id > 0) {
+          agenceIds.add(voyage.agenceDepart.id);
+        }
+        if (voyage.agenceArrivee.id > 0) {
+          agenceIds.add(voyage.agenceArrivee.id);
+        }
+      }
+
+      if (agenceIds.isEmpty) {
+        return voyages; // Pas d'agences à enrichir
+      }
+
+      // Récupérer les agences avec leurs coordonnées GPS
+      final agencesGps = await _getAgencesGps(agenceIds.toList());
+
+      // Créer un Map pour accès rapide
+      final Map<int, Map<String, dynamic>> agencesMap = {};
+      for (final agence in agencesGps) {
+        agencesMap[agence['id'] as int] = agence;
+      }
+
+      // Enrichir les voyages avec les coordonnées GPS
+      final List<Voyage> enrichedVoyages = [];
+      for (final voyage in voyages) {
+        Agence? enrichedAgenceDepart;
+        Agence? enrichedAgenceArrivee;
+
+        // Enrichir l'agence de départ
+        if (voyage.agenceDepart.id > 0 &&
+            agencesMap.containsKey(voyage.agenceDepart.id)) {
+          final agenceData = agencesMap[voyage.agenceDepart.id]!;
+          final latitude = agenceData['agence_latitude'] is num
+              ? (agenceData['agence_latitude'] as num).toDouble()
+              : null;
+          final longitude = agenceData['agence_longitude'] is num
+              ? (agenceData['agence_longitude'] as num).toDouble()
+              : null;
+
+          if (latitude != null || longitude != null) {
+            enrichedAgenceDepart = Agence(
+              id: voyage.agenceDepart.id,
+              name: voyage.agenceDepart.name,
+              adresse: voyage.agenceDepart.adresse,
+              ville: voyage.agenceDepart.ville,
+              pays: voyage.agenceDepart.pays,
+              latitude: latitude,
+              longitude: longitude,
+              contact: voyage.agenceDepart.contact,
+              telephone: voyage.agenceDepart.telephone,
+            );
+          }
+        }
+
+        // Enrichir l'agence d'arrivée
+        if (voyage.agenceArrivee.id > 0 &&
+            agencesMap.containsKey(voyage.agenceArrivee.id)) {
+          final agenceData = agencesMap[voyage.agenceArrivee.id]!;
+          final latitude = agenceData['agence_latitude'] is num
+              ? (agenceData['agence_latitude'] as num).toDouble()
+              : null;
+          final longitude = agenceData['agence_longitude'] is num
+              ? (agenceData['agence_longitude'] as num).toDouble()
+              : null;
+
+          if (latitude != null || longitude != null) {
+            enrichedAgenceArrivee = Agence(
+              id: voyage.agenceArrivee.id,
+              name: voyage.agenceArrivee.name,
+              adresse: voyage.agenceArrivee.adresse,
+              ville: voyage.agenceArrivee.ville,
+              pays: voyage.agenceArrivee.pays,
+              latitude: latitude,
+              longitude: longitude,
+              contact: voyage.agenceArrivee.contact,
+              telephone: voyage.agenceArrivee.telephone,
+            );
+          }
+        }
+
+        // Créer un nouveau voyage avec les agences enrichies
+        final enrichedVoyage = voyage.copyWith(
+          agenceDepart: enrichedAgenceDepart ?? voyage.agenceDepart,
+          agenceArrivee: enrichedAgenceArrivee ?? voyage.agenceArrivee,
+        );
+
+        enrichedVoyages.add(enrichedVoyage);
+      }
+
+      return enrichedVoyages;
+    } catch (e) {
+      print('⚠️ Erreur lors de l\'enrichissement des agences avec GPS: $e');
+      // En cas d'erreur, retourner les voyages non enrichis
+      return voyages;
+    }
+  }
+
+  /// Récupérer les agences avec leurs coordonnées GPS depuis Odoo
+  Future<List<Map<String, dynamic>>> _getAgencesGps(List<int> agenceIds) async {
+    if (!isAuthenticated || agenceIds.isEmpty) {
+      return [];
+    }
+
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/web/dataset/call_kw'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Cookie': 'session_id=$_sessionId',
+            },
+            body: jsonEncode({
+              "jsonrpc": "2.0",
+              "method": "call",
+              "params": {
+                "model": "res.branch", // Le modèle hérité par sil.agence
+                "method": "search_read",
+                "args": [],
+                "kwargs": {
+                  "domain": [
+                    ["id", "in", agenceIds],
+                  ],
+                  "fields": [
+                    "id",
+                    "name",
+                    "agence_latitude",
+                    "agence_longitude",
+                  ],
+                },
+              },
+              "id": 3,
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['result'] != null) {
+          final List<dynamic> raw = data['result'] as List;
+          return raw.map((r) => r as Map<String, dynamic>).toList();
+        }
+      }
+      return [];
+    } catch (e) {
+      print('❌ Erreur lors de la récupération des agences GPS: $e');
       return [];
     }
   }

@@ -344,6 +344,36 @@ class _MapsNavigationScreenState extends State<MapsNavigationScreen> {
 
   Future<void> _getCurrentLocation() async {
     try {
+      // Vérifier et demander les permissions avant d'obtenir la position
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+        if (permission == LocationPermission.denied) {
+          print('⚠️ Permission de localisation refusée');
+          if (mounted) {
+            _showPermissionDialog();
+          }
+          return;
+        }
+      }
+
+      if (permission == LocationPermission.deniedForever) {
+        print('⚠️ Permission de localisation définitivement refusée');
+        if (mounted) {
+          _showPermissionDialog();
+        }
+        return;
+      }
+
+      // Vérifier que le service de localisation est activé
+      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        if (mounted) {
+          _showLocationServiceDialog();
+        }
+        return;
+      }
+
       final position = await _locationService.getCurrentPosition();
       if (position != null) {
         setState(() {
@@ -353,7 +383,61 @@ class _MapsNavigationScreenState extends State<MapsNavigationScreen> {
       }
     } catch (e) {
       print('❌ Erreur lors de l\'obtention de la position: $e');
+      if (mounted && e.toString().contains('denied')) {
+        _showPermissionDialog();
+      }
     }
+  }
+
+  void _showPermissionDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Permission de localisation requise'),
+        content: Text(
+          'Cette application a besoin de votre position pour afficher la carte et la navigation. '
+          'Veuillez autoriser l\'accès à la localisation dans les paramètres de l\'application.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text('Annuler'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              Geolocator.openLocationSettings();
+            },
+            child: Text('Ouvrir les paramètres'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showLocationServiceDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Service de localisation désactivé'),
+        content: Text(
+          'Le service de localisation GPS est désactivé. Veuillez l\'activer pour utiliser la navigation.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text('Annuler'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              Geolocator.openLocationSettings();
+            },
+            child: Text('Ouvrir les paramètres'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _setupDestination() {
@@ -379,6 +463,20 @@ class _MapsNavigationScreenState extends State<MapsNavigationScreen> {
 
   Future<void> _startLocationTracking() async {
     if (_isTrackingLocation) return;
+    
+    // Vérifier les permissions avant de démarrer le suivi
+    LocationPermission permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied || 
+        permission == LocationPermission.deniedForever) {
+      print('⚠️ Permission de localisation requise pour le suivi');
+      return;
+    }
+
+    bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) {
+      print('⚠️ Service de localisation désactivé');
+      return;
+    }
     
     setState(() {
       _isTrackingLocation = true;
@@ -408,6 +506,12 @@ class _MapsNavigationScreenState extends State<MapsNavigationScreen> {
       },
       onError: (error) {
         print('❌ Erreur de suivi GPS: $error');
+        if (mounted && error.toString().contains('denied')) {
+          setState(() {
+            _isTrackingLocation = false;
+          });
+          _showPermissionDialog();
+        }
       },
     );
   }
