@@ -44,9 +44,15 @@ Map<String, dynamic> _$DepenseToJson(Depense instance) => <String, dynamic>{
 
 const _$TypesDepenseEnumMap = {
   TypesDepense.carburant: 'carburant',
-  TypesDepense.maintenance: 'maintenance',
   TypesDepense.peage: 'peage',
+  TypesDepense.parking: 'parking',
+  TypesDepense.maintenance: 'maintenance',
   TypesDepense.repas: 'repas',
+  TypesDepense.hebergement: 'hebergement',
+  TypesDepense.telephone: 'telephone',
+  TypesDepense.facture_transporteur: 'facture_transporteur',
+  TypesDepense.commission_transporteur: 'commission_transporteur',
+  TypesDepense.assurance_transporteur: 'assurance_transporteur',
   TypesDepense.autre: 'autre',
 };
 

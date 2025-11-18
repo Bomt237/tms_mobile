@@ -410,10 +410,15 @@ class Voyage {
       compteurDepart: Value(compteurDepart),
       compteurRetour: Value(compteurRetour),
       vehicleId: Value(vehicle.id),
+      vehicleName: Value(vehicle.name), // Sauvegarder le nom du véhicule
       chauffeurId: Value(chauffeur.id),
+      chauffeurName: Value(chauffeur.name), // Sauvegarder le nom du chauffeur
       cargaisonId: Value(cargaison.id),
+      cargaisonName: Value(cargaison.name), // Sauvegarder le nom de la cargaison
       agenceDepartId: Value(agenceDepart.id),
+      agenceDepartName: Value(agenceDepart.name), // Sauvegarder le nom de l'agence de départ
       agenceArriveeId: Value(agenceArrivee.id),
+      agenceArriveeName: Value(agenceArrivee.name), // Sauvegarder le nom de l'agence d'arrivée
       instructionsParticulieres: Value(instructionsParticulieres),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),

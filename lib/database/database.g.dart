@@ -241,6 +241,17 @@ class $VoyagesTable extends Voyages with TableInfo<$VoyagesTable, VoyageData> {
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _agenceDepartNameMeta = const VerificationMeta(
+    'agenceDepartName',
+  );
+  @override
+  late final GeneratedColumn<String> agenceDepartName = GeneratedColumn<String>(
+    'agence_depart_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _agenceArriveeIdMeta = const VerificationMeta(
     'agenceArriveeId',
   );
@@ -252,6 +263,18 @@ class $VoyagesTable extends Voyages with TableInfo<$VoyagesTable, VoyageData> {
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _agenceArriveeNameMeta = const VerificationMeta(
+    'agenceArriveeName',
+  );
+  @override
+  late final GeneratedColumn<String> agenceArriveeName =
+      GeneratedColumn<String>(
+        'agence_arrivee_name',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _agenceDepartIdsMeta = const VerificationMeta(
     'agenceDepartIds',
   );
@@ -565,7 +588,9 @@ class $VoyagesTable extends Voyages with TableInfo<$VoyagesTable, VoyageData> {
     cargaisonId,
     cargaisonName,
     agenceDepartId,
+    agenceDepartName,
     agenceArriveeId,
+    agenceArriveeName,
     agenceDepartIds,
     zoneDeportIds,
     agenceArriveeIds,
@@ -782,6 +807,15 @@ class $VoyagesTable extends Voyages with TableInfo<$VoyagesTable, VoyageData> {
     } else if (isInserting) {
       context.missing(_agenceDepartIdMeta);
     }
+    if (data.containsKey('agence_depart_name')) {
+      context.handle(
+        _agenceDepartNameMeta,
+        agenceDepartName.isAcceptableOrUnknown(
+          data['agence_depart_name']!,
+          _agenceDepartNameMeta,
+        ),
+      );
+    }
     if (data.containsKey('agence_arrivee_id')) {
       context.handle(
         _agenceArriveeIdMeta,
@@ -792,6 +826,15 @@ class $VoyagesTable extends Voyages with TableInfo<$VoyagesTable, VoyageData> {
       );
     } else if (isInserting) {
       context.missing(_agenceArriveeIdMeta);
+    }
+    if (data.containsKey('agence_arrivee_name')) {
+      context.handle(
+        _agenceArriveeNameMeta,
+        agenceArriveeName.isAcceptableOrUnknown(
+          data['agence_arrivee_name']!,
+          _agenceArriveeNameMeta,
+        ),
+      );
     }
     if (data.containsKey('agence_depart_ids')) {
       context.handle(
@@ -1100,10 +1143,18 @@ class $VoyagesTable extends Voyages with TableInfo<$VoyagesTable, VoyageData> {
         DriftSqlType.int,
         data['${effectivePrefix}agence_depart_id'],
       )!,
+      agenceDepartName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}agence_depart_name'],
+      ),
       agenceArriveeId: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}agence_arrivee_id'],
       )!,
+      agenceArriveeName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}agence_arrivee_name'],
+      ),
       agenceDepartIds: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}agence_depart_ids'],
@@ -1235,7 +1286,9 @@ class VoyageData extends DataClass implements Insertable<VoyageData> {
   final int cargaisonId;
   final String? cargaisonName;
   final int agenceDepartId;
+  final String? agenceDepartName;
   final int agenceArriveeId;
+  final String? agenceArriveeName;
   final String? agenceDepartIds;
   final String? zoneDeportIds;
   final String? agenceArriveeIds;
@@ -1283,7 +1336,9 @@ class VoyageData extends DataClass implements Insertable<VoyageData> {
     required this.cargaisonId,
     this.cargaisonName,
     required this.agenceDepartId,
+    this.agenceDepartName,
     required this.agenceArriveeId,
+    this.agenceArriveeName,
     this.agenceDepartIds,
     this.zoneDeportIds,
     this.agenceArriveeIds,
@@ -1358,7 +1413,13 @@ class VoyageData extends DataClass implements Insertable<VoyageData> {
       map['cargaison_name'] = Variable<String>(cargaisonName);
     }
     map['agence_depart_id'] = Variable<int>(agenceDepartId);
+    if (!nullToAbsent || agenceDepartName != null) {
+      map['agence_depart_name'] = Variable<String>(agenceDepartName);
+    }
     map['agence_arrivee_id'] = Variable<int>(agenceArriveeId);
+    if (!nullToAbsent || agenceArriveeName != null) {
+      map['agence_arrivee_name'] = Variable<String>(agenceArriveeName);
+    }
     if (!nullToAbsent || agenceDepartIds != null) {
       map['agence_depart_ids'] = Variable<String>(agenceDepartIds);
     }
@@ -1470,7 +1531,13 @@ class VoyageData extends DataClass implements Insertable<VoyageData> {
           ? const Value.absent()
           : Value(cargaisonName),
       agenceDepartId: Value(agenceDepartId),
+      agenceDepartName: agenceDepartName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(agenceDepartName),
       agenceArriveeId: Value(agenceArriveeId),
+      agenceArriveeName: agenceArriveeName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(agenceArriveeName),
       agenceDepartIds: agenceDepartIds == null && nullToAbsent
           ? const Value.absent()
           : Value(agenceDepartIds),
@@ -1567,7 +1634,11 @@ class VoyageData extends DataClass implements Insertable<VoyageData> {
       cargaisonId: serializer.fromJson<int>(json['cargaisonId']),
       cargaisonName: serializer.fromJson<String?>(json['cargaisonName']),
       agenceDepartId: serializer.fromJson<int>(json['agenceDepartId']),
+      agenceDepartName: serializer.fromJson<String?>(json['agenceDepartName']),
       agenceArriveeId: serializer.fromJson<int>(json['agenceArriveeId']),
+      agenceArriveeName: serializer.fromJson<String?>(
+        json['agenceArriveeName'],
+      ),
       agenceDepartIds: serializer.fromJson<String?>(json['agenceDepartIds']),
       zoneDeportIds: serializer.fromJson<String?>(json['zoneDeportIds']),
       agenceArriveeIds: serializer.fromJson<String?>(json['agenceArriveeIds']),
@@ -1628,7 +1699,9 @@ class VoyageData extends DataClass implements Insertable<VoyageData> {
       'cargaisonId': serializer.toJson<int>(cargaisonId),
       'cargaisonName': serializer.toJson<String?>(cargaisonName),
       'agenceDepartId': serializer.toJson<int>(agenceDepartId),
+      'agenceDepartName': serializer.toJson<String?>(agenceDepartName),
       'agenceArriveeId': serializer.toJson<int>(agenceArriveeId),
+      'agenceArriveeName': serializer.toJson<String?>(agenceArriveeName),
       'agenceDepartIds': serializer.toJson<String?>(agenceDepartIds),
       'zoneDeportIds': serializer.toJson<String?>(zoneDeportIds),
       'agenceArriveeIds': serializer.toJson<String?>(agenceArriveeIds),
@@ -1681,7 +1754,9 @@ class VoyageData extends DataClass implements Insertable<VoyageData> {
     int? cargaisonId,
     Value<String?> cargaisonName = const Value.absent(),
     int? agenceDepartId,
+    Value<String?> agenceDepartName = const Value.absent(),
     int? agenceArriveeId,
+    Value<String?> agenceArriveeName = const Value.absent(),
     Value<String?> agenceDepartIds = const Value.absent(),
     Value<String?> zoneDeportIds = const Value.absent(),
     Value<String?> agenceArriveeIds = const Value.absent(),
@@ -1743,7 +1818,13 @@ class VoyageData extends DataClass implements Insertable<VoyageData> {
         ? cargaisonName.value
         : this.cargaisonName,
     agenceDepartId: agenceDepartId ?? this.agenceDepartId,
+    agenceDepartName: agenceDepartName.present
+        ? agenceDepartName.value
+        : this.agenceDepartName,
     agenceArriveeId: agenceArriveeId ?? this.agenceArriveeId,
+    agenceArriveeName: agenceArriveeName.present
+        ? agenceArriveeName.value
+        : this.agenceArriveeName,
     agenceDepartIds: agenceDepartIds.present
         ? agenceDepartIds.value
         : this.agenceDepartIds,
@@ -1847,9 +1928,15 @@ class VoyageData extends DataClass implements Insertable<VoyageData> {
       agenceDepartId: data.agenceDepartId.present
           ? data.agenceDepartId.value
           : this.agenceDepartId,
+      agenceDepartName: data.agenceDepartName.present
+          ? data.agenceDepartName.value
+          : this.agenceDepartName,
       agenceArriveeId: data.agenceArriveeId.present
           ? data.agenceArriveeId.value
           : this.agenceArriveeId,
+      agenceArriveeName: data.agenceArriveeName.present
+          ? data.agenceArriveeName.value
+          : this.agenceArriveeName,
       agenceDepartIds: data.agenceDepartIds.present
           ? data.agenceDepartIds.value
           : this.agenceDepartIds,
@@ -1944,7 +2031,9 @@ class VoyageData extends DataClass implements Insertable<VoyageData> {
           ..write('cargaisonId: $cargaisonId, ')
           ..write('cargaisonName: $cargaisonName, ')
           ..write('agenceDepartId: $agenceDepartId, ')
+          ..write('agenceDepartName: $agenceDepartName, ')
           ..write('agenceArriveeId: $agenceArriveeId, ')
+          ..write('agenceArriveeName: $agenceArriveeName, ')
           ..write('agenceDepartIds: $agenceDepartIds, ')
           ..write('zoneDeportIds: $zoneDeportIds, ')
           ..write('agenceArriveeIds: $agenceArriveeIds, ')
@@ -1997,7 +2086,9 @@ class VoyageData extends DataClass implements Insertable<VoyageData> {
     cargaisonId,
     cargaisonName,
     agenceDepartId,
+    agenceDepartName,
     agenceArriveeId,
+    agenceArriveeName,
     agenceDepartIds,
     zoneDeportIds,
     agenceArriveeIds,
@@ -2049,7 +2140,9 @@ class VoyageData extends DataClass implements Insertable<VoyageData> {
           other.cargaisonId == this.cargaisonId &&
           other.cargaisonName == this.cargaisonName &&
           other.agenceDepartId == this.agenceDepartId &&
+          other.agenceDepartName == this.agenceDepartName &&
           other.agenceArriveeId == this.agenceArriveeId &&
+          other.agenceArriveeName == this.agenceArriveeName &&
           other.agenceDepartIds == this.agenceDepartIds &&
           other.zoneDeportIds == this.zoneDeportIds &&
           other.agenceArriveeIds == this.agenceArriveeIds &&
@@ -2099,7 +2192,9 @@ class VoyagesCompanion extends UpdateCompanion<VoyageData> {
   final Value<int> cargaisonId;
   final Value<String?> cargaisonName;
   final Value<int> agenceDepartId;
+  final Value<String?> agenceDepartName;
   final Value<int> agenceArriveeId;
+  final Value<String?> agenceArriveeName;
   final Value<String?> agenceDepartIds;
   final Value<String?> zoneDeportIds;
   final Value<String?> agenceArriveeIds;
@@ -2147,7 +2242,9 @@ class VoyagesCompanion extends UpdateCompanion<VoyageData> {
     this.cargaisonId = const Value.absent(),
     this.cargaisonName = const Value.absent(),
     this.agenceDepartId = const Value.absent(),
+    this.agenceDepartName = const Value.absent(),
     this.agenceArriveeId = const Value.absent(),
+    this.agenceArriveeName = const Value.absent(),
     this.agenceDepartIds = const Value.absent(),
     this.zoneDeportIds = const Value.absent(),
     this.agenceArriveeIds = const Value.absent(),
@@ -2196,7 +2293,9 @@ class VoyagesCompanion extends UpdateCompanion<VoyageData> {
     required int cargaisonId,
     this.cargaisonName = const Value.absent(),
     required int agenceDepartId,
+    this.agenceDepartName = const Value.absent(),
     required int agenceArriveeId,
+    this.agenceArriveeName = const Value.absent(),
     this.agenceDepartIds = const Value.absent(),
     this.zoneDeportIds = const Value.absent(),
     this.agenceArriveeIds = const Value.absent(),
@@ -2255,7 +2354,9 @@ class VoyagesCompanion extends UpdateCompanion<VoyageData> {
     Expression<int>? cargaisonId,
     Expression<String>? cargaisonName,
     Expression<int>? agenceDepartId,
+    Expression<String>? agenceDepartName,
     Expression<int>? agenceArriveeId,
+    Expression<String>? agenceArriveeName,
     Expression<String>? agenceDepartIds,
     Expression<String>? zoneDeportIds,
     Expression<String>? agenceArriveeIds,
@@ -2304,7 +2405,9 @@ class VoyagesCompanion extends UpdateCompanion<VoyageData> {
       if (cargaisonId != null) 'cargaison_id': cargaisonId,
       if (cargaisonName != null) 'cargaison_name': cargaisonName,
       if (agenceDepartId != null) 'agence_depart_id': agenceDepartId,
+      if (agenceDepartName != null) 'agence_depart_name': agenceDepartName,
       if (agenceArriveeId != null) 'agence_arrivee_id': agenceArriveeId,
+      if (agenceArriveeName != null) 'agence_arrivee_name': agenceArriveeName,
       if (agenceDepartIds != null) 'agence_depart_ids': agenceDepartIds,
       if (zoneDeportIds != null) 'zone_deport_ids': zoneDeportIds,
       if (agenceArriveeIds != null) 'agence_arrivee_ids': agenceArriveeIds,
@@ -2358,7 +2461,9 @@ class VoyagesCompanion extends UpdateCompanion<VoyageData> {
     Value<int>? cargaisonId,
     Value<String?>? cargaisonName,
     Value<int>? agenceDepartId,
+    Value<String?>? agenceDepartName,
     Value<int>? agenceArriveeId,
+    Value<String?>? agenceArriveeName,
     Value<String?>? agenceDepartIds,
     Value<String?>? zoneDeportIds,
     Value<String?>? agenceArriveeIds,
@@ -2407,7 +2512,9 @@ class VoyagesCompanion extends UpdateCompanion<VoyageData> {
       cargaisonId: cargaisonId ?? this.cargaisonId,
       cargaisonName: cargaisonName ?? this.cargaisonName,
       agenceDepartId: agenceDepartId ?? this.agenceDepartId,
+      agenceDepartName: agenceDepartName ?? this.agenceDepartName,
       agenceArriveeId: agenceArriveeId ?? this.agenceArriveeId,
+      agenceArriveeName: agenceArriveeName ?? this.agenceArriveeName,
       agenceDepartIds: agenceDepartIds ?? this.agenceDepartIds,
       zoneDeportIds: zoneDeportIds ?? this.zoneDeportIds,
       agenceArriveeIds: agenceArriveeIds ?? this.agenceArriveeIds,
@@ -2503,8 +2610,14 @@ class VoyagesCompanion extends UpdateCompanion<VoyageData> {
     if (agenceDepartId.present) {
       map['agence_depart_id'] = Variable<int>(agenceDepartId.value);
     }
+    if (agenceDepartName.present) {
+      map['agence_depart_name'] = Variable<String>(agenceDepartName.value);
+    }
     if (agenceArriveeId.present) {
       map['agence_arrivee_id'] = Variable<int>(agenceArriveeId.value);
+    }
+    if (agenceArriveeName.present) {
+      map['agence_arrivee_name'] = Variable<String>(agenceArriveeName.value);
     }
     if (agenceDepartIds.present) {
       map['agence_depart_ids'] = Variable<String>(agenceDepartIds.value);
@@ -2610,7 +2723,9 @@ class VoyagesCompanion extends UpdateCompanion<VoyageData> {
           ..write('cargaisonId: $cargaisonId, ')
           ..write('cargaisonName: $cargaisonName, ')
           ..write('agenceDepartId: $agenceDepartId, ')
+          ..write('agenceDepartName: $agenceDepartName, ')
           ..write('agenceArriveeId: $agenceArriveeId, ')
+          ..write('agenceArriveeName: $agenceArriveeName, ')
           ..write('agenceDepartIds: $agenceDepartIds, ')
           ..write('zoneDeportIds: $zoneDeportIds, ')
           ..write('agenceArriveeIds: $agenceArriveeIds, ')
@@ -15465,7 +15580,9 @@ typedef $$VoyagesTableCreateCompanionBuilder =
       required int cargaisonId,
       Value<String?> cargaisonName,
       required int agenceDepartId,
+      Value<String?> agenceDepartName,
       required int agenceArriveeId,
+      Value<String?> agenceArriveeName,
       Value<String?> agenceDepartIds,
       Value<String?> zoneDeportIds,
       Value<String?> agenceArriveeIds,
@@ -15515,7 +15632,9 @@ typedef $$VoyagesTableUpdateCompanionBuilder =
       Value<int> cargaisonId,
       Value<String?> cargaisonName,
       Value<int> agenceDepartId,
+      Value<String?> agenceDepartName,
       Value<int> agenceArriveeId,
+      Value<String?> agenceArriveeName,
       Value<String?> agenceDepartIds,
       Value<String?> zoneDeportIds,
       Value<String?> agenceArriveeIds,
@@ -15734,8 +15853,18 @@ class $$VoyagesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get agenceDepartName => $composableBuilder(
+    column: $table.agenceDepartName,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<int> get agenceArriveeId => $composableBuilder(
     column: $table.agenceArriveeId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get agenceArriveeName => $composableBuilder(
+    column: $table.agenceArriveeName,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -16079,8 +16208,18 @@ class $$VoyagesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get agenceDepartName => $composableBuilder(
+    column: $table.agenceDepartName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get agenceArriveeId => $composableBuilder(
     column: $table.agenceArriveeId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get agenceArriveeName => $composableBuilder(
+    column: $table.agenceArriveeName,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -16310,8 +16449,18 @@ class $$VoyagesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get agenceDepartName => $composableBuilder(
+    column: $table.agenceDepartName,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<int> get agenceArriveeId => $composableBuilder(
     column: $table.agenceArriveeId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get agenceArriveeName => $composableBuilder(
+    column: $table.agenceArriveeName,
     builder: (column) => column,
   );
 
@@ -16587,7 +16736,9 @@ class $$VoyagesTableTableManager
                 Value<int> cargaisonId = const Value.absent(),
                 Value<String?> cargaisonName = const Value.absent(),
                 Value<int> agenceDepartId = const Value.absent(),
+                Value<String?> agenceDepartName = const Value.absent(),
                 Value<int> agenceArriveeId = const Value.absent(),
+                Value<String?> agenceArriveeName = const Value.absent(),
                 Value<String?> agenceDepartIds = const Value.absent(),
                 Value<String?> zoneDeportIds = const Value.absent(),
                 Value<String?> agenceArriveeIds = const Value.absent(),
@@ -16635,7 +16786,9 @@ class $$VoyagesTableTableManager
                 cargaisonId: cargaisonId,
                 cargaisonName: cargaisonName,
                 agenceDepartId: agenceDepartId,
+                agenceDepartName: agenceDepartName,
                 agenceArriveeId: agenceArriveeId,
+                agenceArriveeName: agenceArriveeName,
                 agenceDepartIds: agenceDepartIds,
                 zoneDeportIds: zoneDeportIds,
                 agenceArriveeIds: agenceArriveeIds,
@@ -16685,7 +16838,9 @@ class $$VoyagesTableTableManager
                 required int cargaisonId,
                 Value<String?> cargaisonName = const Value.absent(),
                 required int agenceDepartId,
+                Value<String?> agenceDepartName = const Value.absent(),
                 required int agenceArriveeId,
+                Value<String?> agenceArriveeName = const Value.absent(),
                 Value<String?> agenceDepartIds = const Value.absent(),
                 Value<String?> zoneDeportIds = const Value.absent(),
                 Value<String?> agenceArriveeIds = const Value.absent(),
@@ -16733,7 +16888,9 @@ class $$VoyagesTableTableManager
                 cargaisonId: cargaisonId,
                 cargaisonName: cargaisonName,
                 agenceDepartId: agenceDepartId,
+                agenceDepartName: agenceDepartName,
                 agenceArriveeId: agenceArriveeId,
+                agenceArriveeName: agenceArriveeName,
                 agenceDepartIds: agenceDepartIds,
                 zoneDeportIds: zoneDeportIds,
                 agenceArriveeIds: agenceArriveeIds,

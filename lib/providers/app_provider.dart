@@ -1800,12 +1800,12 @@ class AppProvider extends ChangeNotifier {
     );
     final agenceDepart = Agence(
       id: r.agenceDepartId,
-      name: 'Agence #${r.agenceDepartId}',
+      name: r.agenceDepartName ?? 'Agence #${r.agenceDepartId}',
       adresse: '',
     );
     final agenceArrivee = Agence(
       id: r.agenceArriveeId,
-      name: 'Agence #${r.agenceArriveeId}',
+      name: r.agenceArriveeName ?? 'Agence #${r.agenceArriveeId}',
       adresse: '',
     );
     return Voyage(

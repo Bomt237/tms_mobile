@@ -30,7 +30,9 @@ class Voyages extends Table {
   IntColumn get cargaisonId => integer()();
   TextColumn get cargaisonName => text().nullable()();
   IntColumn get agenceDepartId => integer()();
+  TextColumn get agenceDepartName => text().nullable()();
   IntColumn get agenceArriveeId => integer()();
+  TextColumn get agenceArriveeName => text().nullable()();
   TextColumn get agenceDepartIds => text().nullable()();
   TextColumn get zoneDeportIds => text().nullable()();
   TextColumn get agenceArriveeIds => text().nullable()();
@@ -377,7 +379,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   @override
-  int get schemaVersion => 7; // v7: ajout table Feedbacks
+  int get schemaVersion => 8; // v8: ajout colonnes agenceDepartName et agenceArriveeName
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -540,7 +542,7 @@ class AppDatabase extends _$AppDatabase {
         );
       }
       if (from < 7) {
-        // Créer la table feedbacks sans dépendre des getters générés
+        // v7: Créer la table feedbacks sans dépendre des getters générés
         await migrator.database.customStatement('''
           CREATE TABLE IF NOT EXISTS feedbacks (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -560,6 +562,11 @@ class AppDatabase extends _$AppDatabase {
             FOREIGN KEY(voyage_id) REFERENCES voyages (id)
           )
         ''');
+      }
+      if (from < 8) {
+        // v8: Ajout colonnes pour les noms des agences
+        await migrator.addColumn(voyages, voyages.agenceDepartName);
+        await migrator.addColumn(voyages, voyages.agenceArriveeName);
       }
     },
   );

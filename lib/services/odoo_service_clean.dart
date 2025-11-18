@@ -1261,7 +1261,8 @@ class OdooService {
                   cleanedRecord['cargaison_id'] = null;
                 }
 
-                // Traiter les listes d'IDs pour les agences
+                // Traiter les listes d'IDs pour les agences (Many2many)
+                // Odoo retourne [[id1, name1], [id2, name2], ...] pour Many2many
                 final idListFields = [
                   'agence_depart_ids',
                   'agence_arrivee_ids',
@@ -1274,8 +1275,19 @@ class OdooService {
                     // Si c'est une liste, prendre le premier élément si disponible
                     final list = cleanedRecord[field] as List;
                     if (list.isNotEmpty) {
-                      // Si la liste contient [id, name], prendre l'id
-                      cleanedRecord[field] = list[0];
+                      // Pour Many2many, Odoo retourne [[id, name], ...]
+                      // Prendre le premier tuple [id, name] pour le parser
+                      final firstElement = list[0];
+                      if (firstElement is List && firstElement.length >= 2) {
+                        // C'est un tuple [id, name], le garder tel quel
+                        cleanedRecord[field] = firstElement;
+                      } else if (firstElement is int) {
+                        // C'est juste un ID, le garder tel quel
+                        cleanedRecord[field] = firstElement;
+                      } else {
+                        // Format inattendu, prendre l'ID si disponible
+                        cleanedRecord[field] = firstElement;
+                      }
                     } else {
                       cleanedRecord[field] = null;
                     }
@@ -1370,7 +1382,7 @@ class OdooService {
         return voyages; // Pas d'agences à enrichir
       }
 
-      // Récupérer les agences avec leurs coordonnées GPS
+      // Récupérer les agences avec leurs coordonnées GPS et noms
       final agencesGps = await _getAgencesGps(agenceIds.toList());
 
       // Créer un Map pour accès rapide
@@ -1379,61 +1391,74 @@ class OdooService {
         agencesMap[agence['id'] as int] = agence;
       }
 
-      // Enrichir les voyages avec les coordonnées GPS
+      // Enrichir les voyages avec les coordonnées GPS et noms
       final List<Voyage> enrichedVoyages = [];
       for (final voyage in voyages) {
         Agence? enrichedAgenceDepart;
         Agence? enrichedAgenceArrivee;
 
         // Enrichir l'agence de départ
-        if (voyage.agenceDepart.id > 0 &&
-            agencesMap.containsKey(voyage.agenceDepart.id)) {
-          final agenceData = agencesMap[voyage.agenceDepart.id]!;
-          final latitude = agenceData['agence_latitude'] is num
-              ? (agenceData['agence_latitude'] as num).toDouble()
-              : null;
-          final longitude = agenceData['agence_longitude'] is num
-              ? (agenceData['agence_longitude'] as num).toDouble()
-              : null;
+        if (voyage.agenceDepart.id > 0) {
+          if (agencesMap.containsKey(voyage.agenceDepart.id)) {
+            final agenceData = agencesMap[voyage.agenceDepart.id]!;
+            final latitude = agenceData['agence_latitude'] is num
+                ? (agenceData['agence_latitude'] as num).toDouble()
+                : null;
+            final longitude = agenceData['agence_longitude'] is num
+                ? (agenceData['agence_longitude'] as num).toDouble()
+                : null;
+            // Récupérer le nom depuis les données Odoo
+            final agenceName =
+                agenceData['name'] as String? ?? voyage.agenceDepart.name;
 
-          if (latitude != null || longitude != null) {
+            // Toujours enrichir avec le nom, même si pas de GPS
             enrichedAgenceDepart = Agence(
               id: voyage.agenceDepart.id,
-              name: voyage.agenceDepart.name,
+              name: agenceName,
               adresse: voyage.agenceDepart.adresse,
               ville: voyage.agenceDepart.ville,
               pays: voyage.agenceDepart.pays,
-              latitude: latitude,
-              longitude: longitude,
+              latitude: latitude ?? voyage.agenceDepart.latitude,
+              longitude: longitude ?? voyage.agenceDepart.longitude,
               contact: voyage.agenceDepart.contact,
               telephone: voyage.agenceDepart.telephone,
             );
+          } else {
+            // Si l'agence n'est pas trouvée dans la map, garder l'original
+            // (peut arriver si l'agence n'existe plus ou si la requête a échoué)
+            enrichedAgenceDepart = voyage.agenceDepart;
           }
         }
 
         // Enrichir l'agence d'arrivée
-        if (voyage.agenceArrivee.id > 0 &&
-            agencesMap.containsKey(voyage.agenceArrivee.id)) {
-          final agenceData = agencesMap[voyage.agenceArrivee.id]!;
-          final latitude = agenceData['agence_latitude'] is num
-              ? (agenceData['agence_latitude'] as num).toDouble()
-              : null;
-          final longitude = agenceData['agence_longitude'] is num
-              ? (agenceData['agence_longitude'] as num).toDouble()
-              : null;
+        if (voyage.agenceArrivee.id > 0) {
+          if (agencesMap.containsKey(voyage.agenceArrivee.id)) {
+            final agenceData = agencesMap[voyage.agenceArrivee.id]!;
+            final latitude = agenceData['agence_latitude'] is num
+                ? (agenceData['agence_latitude'] as num).toDouble()
+                : null;
+            final longitude = agenceData['agence_longitude'] is num
+                ? (agenceData['agence_longitude'] as num).toDouble()
+                : null;
+            // Récupérer le nom depuis les données Odoo
+            final agenceName =
+                agenceData['name'] as String? ?? voyage.agenceArrivee.name;
 
-          if (latitude != null || longitude != null) {
+            // Toujours enrichir avec le nom, même si pas de GPS
             enrichedAgenceArrivee = Agence(
               id: voyage.agenceArrivee.id,
-              name: voyage.agenceArrivee.name,
+              name: agenceName,
               adresse: voyage.agenceArrivee.adresse,
               ville: voyage.agenceArrivee.ville,
               pays: voyage.agenceArrivee.pays,
-              latitude: latitude,
-              longitude: longitude,
+              latitude: latitude ?? voyage.agenceArrivee.latitude,
+              longitude: longitude ?? voyage.agenceArrivee.longitude,
               contact: voyage.agenceArrivee.contact,
               telephone: voyage.agenceArrivee.telephone,
             );
+          } else {
+            // Si l'agence n'est pas trouvée dans la map, garder l'original
+            enrichedAgenceArrivee = voyage.agenceArrivee;
           }
         }
 
@@ -3537,6 +3562,10 @@ class OdooService {
                     "odometer",
                     "manager_id",
                     "type_vehicule",
+                    "type_carrosserie",
+                    "disponibilite",
+                    "create_date",
+                    "write_date",
                   ],
                   "order": "name asc",
                 },
