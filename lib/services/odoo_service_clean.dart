@@ -1319,6 +1319,19 @@ class OdooService {
             // Enrichir les voyages avec les coordonnées GPS des agences
             final enrichedVoyages = await _enrichVoyagesWithAgencyGps(voyages);
 
+            // Sauvegarder automatiquement en local (principe local-first)
+            try {
+              final db = SyncService().database;
+              for (final voyage in enrichedVoyages) {
+                await db.upsertVoyageByServerId(voyage.toCompanion());
+              }
+              print(
+                '✅ ${enrichedVoyages.length} voyage(s) sauvegardé(s) localement',
+              );
+            } catch (e) {
+              print('⚠️ Erreur lors de la sauvegarde locale des voyages: $e');
+            }
+
             return enrichedVoyages;
           }
         }
@@ -1591,6 +1604,26 @@ class OdooService {
     if (_userId == null) return [];
 
     try {
+      // Récupérer le partner_id pour filtrer par chauffeur_id
+      final partnerId = await getUserPartnerId();
+      if (partnerId == null) {
+        print(
+          '⚠️ Impossible de récupérer le partner_id, récupération de toutes les réservations',
+        );
+      }
+
+      // Construire le domaine de filtrage
+      final domain = <dynamic>[];
+      if (partnerId != null) {
+        // Filtrer par chauffeur_id (qui correspond au partner_id dans Odoo)
+        domain.add(['chauffeur_id', '=', partnerId]);
+      }
+
+      // Si since est fourni, ajouter un filtre sur write_date
+      if (since != null) {
+        domain.add(['write_date', '>=', since.toIso8601String()]);
+      }
+
       final response = await http
           .post(
             Uri.parse('$baseUrl/web/dataset/call_kw'),
@@ -1606,7 +1639,7 @@ class OdooService {
                 "method": "search_read",
                 "args": [],
                 "kwargs": {
-                  "domain": [],
+                  "domain": domain,
                   "fields": [
                     "id",
                     "name",
@@ -1634,7 +1667,24 @@ class OdooService {
         final data = jsonDecode(response.body);
         if (data['result'] != null) {
           final List raw = data['result'] as List;
-          return raw.map((e) => Reservation.fromJson(e)).toList();
+          final reservations = raw.map((e) => Reservation.fromJson(e)).toList();
+
+          // Sauvegarder automatiquement en local (principe local-first)
+          try {
+            final db = SyncService().database;
+            for (final reservation in reservations) {
+              await db.upsertReservationByServerId(reservation.toCompanion());
+            }
+            print(
+              '✅ ${reservations.length} réservation(s) sauvegardée(s) localement',
+            );
+          } catch (e) {
+            print(
+              '⚠️ Erreur lors de la sauvegarde locale des réservations: $e',
+            );
+          }
+
+          return reservations;
         }
       }
       return [];
@@ -1691,7 +1741,22 @@ class OdooService {
         final data = jsonDecode(response.body);
         if (data['result'] != null) {
           final List raw = data['result'] as List;
-          return raw.map((e) => Chargement.fromJson(e)).toList();
+          final chargements = raw.map((e) => Chargement.fromJson(e)).toList();
+
+          // Sauvegarder automatiquement en local (principe local-first)
+          try {
+            final db = SyncService().database;
+            for (final chargement in chargements) {
+              await db.upsertChargementByServerId(chargement.toCompanion());
+            }
+            print(
+              '✅ ${chargements.length} chargement(s) sauvegardé(s) localement',
+            );
+          } catch (e) {
+            print('⚠️ Erreur lors de la sauvegarde locale des chargements: $e');
+          }
+
+          return chargements;
         }
       }
       return [];
@@ -1745,7 +1810,26 @@ class OdooService {
         final data = jsonDecode(response.body);
         if (data['result'] != null) {
           final List raw = data['result'] as List;
-          return raw.map((e) => Dechargement.fromJson(e)).toList();
+          final dechargements = raw
+              .map((e) => Dechargement.fromJson(e))
+              .toList();
+
+          // Sauvegarder automatiquement en local (principe local-first)
+          try {
+            final db = SyncService().database;
+            for (final dechargement in dechargements) {
+              await db.upsertDechargementByServerId(dechargement.toCompanion());
+            }
+            print(
+              '✅ ${dechargements.length} déchargement(s) sauvegardé(s) localement',
+            );
+          } catch (e) {
+            print(
+              '⚠️ Erreur lors de la sauvegarde locale des déchargements: $e',
+            );
+          }
+
+          return dechargements;
         }
       }
       return [];
@@ -1804,7 +1888,56 @@ class OdooService {
       if (resp.statusCode == 200) {
         final data = jsonDecode(resp.body);
         if (data['result'] != null) {
-          return List<Map<String, dynamic>>.from(data['result']);
+          final feedbacks = List<Map<String, dynamic>>.from(data['result']);
+
+          // Sauvegarder automatiquement en local (principe local-first)
+          try {
+            final db = SyncService().database;
+            for (final fb in feedbacks) {
+              // Parser les données du feedback
+              final voyageId =
+                  (fb['voyage_id'] is List &&
+                      (fb['voyage_id'] as List).isNotEmpty)
+                  ? (fb['voyage_id'] as List)[0] as int?
+                  : fb['voyage_id'] as int?;
+              final contactId =
+                  (fb['contact_id'] is List &&
+                      (fb['contact_id'] as List).isNotEmpty)
+                  ? (fb['contact_id'] as List)[0] as int?
+                  : fb['contact_id'] as int?;
+              final dateLivraisonStr = fb['date_livraison'];
+              final dateLivraison =
+                  (dateLivraisonStr != null && dateLivraisonStr is String)
+                  ? DateTime.tryParse(dateLivraisonStr)
+                  : null;
+              final writeDateStr = fb['write_date'];
+              final writeDate = (writeDateStr != null && writeDateStr is String)
+                  ? DateTime.tryParse(writeDateStr)
+                  : null;
+
+              final companion = FeedbacksCompanion(
+                serverId: Value(fb['id'] as int?),
+                voyageId: Value(voyageId ?? 0),
+                contactId: Value(contactId),
+                nom: Value(fb['nom'] as String?),
+                telephone: Value(fb['telephone'] as String?),
+                lieu: Value(fb['lieu'] as String?),
+                observation: Value(fb['observation'] as String?),
+                dateLivraison: Value(dateLivraison),
+                satisfaction: Value(fb['satisfaction'] as String?),
+                writeDate: Value(writeDate),
+                synchronise: const Value(true),
+                active: const Value(true),
+              );
+
+              await db.upsertFeedbackByServerId(companion);
+            }
+            print('✅ ${feedbacks.length} feedback(s) sauvegardé(s) localement');
+          } catch (e) {
+            print('⚠️ Erreur lors de la sauvegarde locale des feedbacks: $e');
+          }
+
+          return feedbacks;
         }
       }
       return [];
@@ -2004,12 +2137,25 @@ class OdooService {
           final List raw = data['result'] as List;
           // Note: ir.attachment a une structure différente, il faudra peut-être l'adapter
           // Pour l'instant, on utilise un modèle simplifié VehicleDocument
-          return raw.map((e) {
+          final documents = raw.map((e) {
             final cleaned = _cleanSilDocJson(
               Map<String, dynamic>.from(e as Map),
             );
             return VehicleDocument.fromJson(cleaned);
           }).toList();
+
+          // Sauvegarder automatiquement en local (principe local-first)
+          try {
+            final db = SyncService().database;
+            for (final document in documents) {
+              await db.upsertDocumentByServerId(document.toCompanion());
+            }
+            print('✅ ${documents.length} document(s) sauvegardé(s) localement');
+          } catch (e) {
+            print('⚠️ Erreur lors de la sauvegarde locale des documents: $e');
+          }
+
+          return documents;
         }
       }
       return [];
@@ -3404,7 +3550,20 @@ class OdooService {
         final data = jsonDecode(response.body);
         if (data['result'] != null) {
           final List raw = data['result'] as List;
-          return raw.map((e) => Vehicle.fromJson(e)).toList();
+          final vehicles = raw.map((e) => Vehicle.fromJson(e)).toList();
+
+          // Sauvegarder automatiquement en local (principe local-first)
+          try {
+            final db = SyncService().database;
+            for (final vehicle in vehicles) {
+              await db.upsertVehicleByServerId(vehicle.toCompanion());
+            }
+            print('✅ ${vehicles.length} véhicule(s) sauvegardé(s) localement');
+          } catch (e) {
+            print('⚠️ Erreur lors de la sauvegarde locale des véhicules: $e');
+          }
+
+          return vehicles;
         }
       }
       return [];
@@ -3467,7 +3626,7 @@ class OdooService {
         final data = jsonDecode(response.body);
         if (data['result'] != null) {
           final List<dynamic> records = data['result'];
-          return records.map((r) {
+          final incidents = records.map((r) {
             final voyageId =
                 (r['voyage_id'] is List && (r['voyage_id'] as List).isNotEmpty)
                 ? (r['voyage_id'] as List)[0] as int?
@@ -3524,6 +3683,19 @@ class OdooService {
               updatedAt: writeDate,
             );
           }).toList();
+
+          // Sauvegarder automatiquement en local (principe local-first)
+          try {
+            final db = SyncService().database;
+            for (final incident in incidents) {
+              await db.upsertIncidentByServerId(incident.toCompanion());
+            }
+            print('✅ ${incidents.length} incident(s) sauvegardé(s) localement');
+          } catch (e) {
+            print('⚠️ Erreur lors de la sauvegarde locale des incidents: $e');
+          }
+
+          return incidents;
         }
       }
       return [];
@@ -3585,7 +3757,7 @@ class OdooService {
         final data = jsonDecode(response.body);
         if (data['result'] != null) {
           final List<dynamic> records = data['result'];
-          return records.map((r) {
+          final depenses = records.map((r) {
             final voyageId =
                 (r['voyage_id'] is List && (r['voyage_id'] as List).isNotEmpty)
                 ? (r['voyage_id'] as List)[0] as int?
@@ -3632,6 +3804,19 @@ class OdooService {
               updatedAt: writeDate,
             );
           }).toList();
+
+          // Sauvegarder automatiquement en local (principe local-first)
+          try {
+            final db = SyncService().database;
+            for (final depense in depenses) {
+              await db.upsertDepenseByServerId(depense.toCompanion());
+            }
+            print('✅ ${depenses.length} dépense(s) sauvegardée(s) localement');
+          } catch (e) {
+            print('⚠️ Erreur lors de la sauvegarde locale des dépenses: $e');
+          }
+
+          return depenses;
         }
       }
       return [];

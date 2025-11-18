@@ -78,13 +78,22 @@ class SyncService {
   void _onConnectivityChanged(ConnectivityResult result) async {
     try {
       if (result != ConnectivityResult.none) {
-        debugPrint('📶 Connexion détectée, démarrage de la synchronisation');
-        await _performSync();
+        debugPrint('📶 [SYNC SERVICE] Connexion détectée, démarrage de la synchronisation automatique');
+        // Vérifier qu'il y a des opérations en attente avant de synchroniser
+        final pendingItems = await _database.getPendingSyncItems();
+        if (pendingItems.isNotEmpty) {
+          debugPrint('📤 [SYNC SERVICE] ${pendingItems.length} opération(s) en attente à synchroniser');
+          await _performSync();
+        } else {
+          debugPrint('✅ [SYNC SERVICE] Aucune opération en attente, synchronisation des données distantes uniquement');
+          // Même sans opérations en attente, synchroniser les données distantes
+          await _performSync();
+        }
       } else {
-        debugPrint('📵 Connexion perdue, mode hors-ligne');
+        debugPrint('📵 [SYNC SERVICE] Connexion perdue, mode hors-ligne');
       }
     } catch (e, stack) {
-      debugPrint('❌ Erreur dans le listener de connectivité: $e');
+      debugPrint('❌ [SYNC SERVICE] Erreur dans le listener de connectivité: $e');
       debugPrint(stack.toString());
     }
   }

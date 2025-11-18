@@ -765,7 +765,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
               final voyageDepenses = provider.expenses
                   .where((d) => d.voyageId == _voyage.id)
                   .toList();
-              
+
               return _buildModernInfoSection(
                 title: 'Dépenses',
                 icon: Icons.attach_money_rounded,
@@ -774,7 +774,8 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (context) => DepensesListScreen(voyage: _voyage),
+                        builder: (context) =>
+                            DepensesListScreen(voyage: _voyage),
                       ),
                     );
                   },
@@ -797,8 +798,11 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
                       padding: EdgeInsets.only(bottom: 8),
                       child: Row(
                         children: [
-                          Icon(Icons.check_circle_outline, 
-                            color: Colors.green, size: 16),
+                          Icon(
+                            Icons.check_circle_outline,
+                            color: Colors.green,
+                            size: 16,
+                          ),
                           SizedBox(width: 8),
                           Text(
                             'Aucune dépense enregistrée',
@@ -832,8 +836,11 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(Icons.attach_money, 
-                                  color: Colors.green, size: 16),
+                                Icon(
+                                  Icons.attach_money,
+                                  color: Colors.green,
+                                  size: 16,
+                                ),
                                 SizedBox(width: 6),
                                 Text(
                                   'Total: ${_formatMontant(voyageDepenses.fold<double>(0, (sum, d) => sum + d.montantHt))} FCFA',
@@ -868,7 +875,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
               final voyageIncidents = provider.incidents
                   .where((i) => i.voyageId == _voyage.id)
                   .toList();
-              
+
               return _buildModernInfoSection(
                 title: 'Incidents',
                 icon: Icons.warning_amber_rounded,
@@ -877,7 +884,8 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (context) => IncidentsListScreen(voyage: _voyage),
+                        builder: (context) =>
+                            IncidentsListScreen(voyage: _voyage),
                       ),
                     );
                   },
@@ -900,8 +908,11 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
                       padding: EdgeInsets.only(bottom: 8),
                       child: Row(
                         children: [
-                          Icon(Icons.check_circle_outline, 
-                            color: Colors.green, size: 16),
+                          Icon(
+                            Icons.check_circle_outline,
+                            color: Colors.green,
+                            size: 16,
+                          ),
                           SizedBox(width: 8),
                           Text(
                             'Aucun incident signalé',
@@ -935,8 +946,11 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(Icons.warning, 
-                                  color: Colors.orange, size: 16),
+                                Icon(
+                                  Icons.warning,
+                                  color: Colors.orange,
+                                  size: 16,
+                                ),
                                 SizedBox(width: 6),
                                 Text(
                                   '${voyageIncidents.length} incident${voyageIncidents.length > 1 ? 's' : ''}',
@@ -969,16 +983,16 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
       ),
     );
   }
-  
+
   List<Widget> _buildIncidentTypeSummary(List<Incident> incidents) {
     final typeCounts = <TypesIncident, int>{};
     for (final incident in incidents) {
-      typeCounts[incident.typeIncident] = 
+      typeCounts[incident.typeIncident] =
           (typeCounts[incident.typeIncident] ?? 0) + 1;
     }
-    
+
     if (typeCounts.isEmpty) return [];
-    
+
     return [
       Padding(
         padding: EdgeInsets.only(bottom: 8),
@@ -1000,9 +1014,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
             decoration: BoxDecoration(
               color: Colors.blue.withOpacity(0.1),
               borderRadius: BorderRadius.circular(6),
-              border: Border.all(
-                color: Colors.blue.withOpacity(0.3),
-              ),
+              border: Border.all(color: Colors.blue.withOpacity(0.3)),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -1024,16 +1036,16 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
       ),
     ];
   }
-  
+
   List<Widget> _buildIncidentGravitySummary(List<Incident> incidents) {
     final gravityCounts = <GraviteIncident, int>{};
     for (final incident in incidents) {
-      gravityCounts[incident.gravite] = 
+      gravityCounts[incident.gravite] =
           (gravityCounts[incident.gravite] ?? 0) + 1;
     }
-    
+
     if (gravityCounts.isEmpty) return [];
-    
+
     return [
       Padding(
         padding: EdgeInsets.only(bottom: 8),
@@ -1055,9 +1067,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
             decoration: BoxDecoration(
               color: entry.key.color.withOpacity(0.1),
               borderRadius: BorderRadius.circular(6),
-              border: Border.all(
-                color: entry.key.color.withOpacity(0.3),
-              ),
+              border: Border.all(color: entry.key.color.withOpacity(0.3)),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -1086,16 +1096,15 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
       ),
     ];
   }
-  
+
   List<Widget> _buildIncidentStatusSummary(List<Incident> incidents) {
     final statusCounts = <String, int>{};
     for (final incident in incidents) {
-      statusCounts[incident.status] = 
-          (statusCounts[incident.status] ?? 0) + 1;
+      statusCounts[incident.status] = (statusCounts[incident.status] ?? 0) + 1;
     }
-    
+
     if (statusCounts.isEmpty) return [];
-    
+
     return [
       Padding(
         padding: EdgeInsets.only(bottom: 8),
@@ -1118,9 +1127,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
             decoration: BoxDecoration(
               color: statusColor.withOpacity(0.1),
               borderRadius: BorderRadius.circular(6),
-              border: Border.all(
-                color: statusColor.withOpacity(0.3),
-              ),
+              border: Border.all(color: statusColor.withOpacity(0.3)),
             ),
             child: Text(
               '${_getIncidentStatusLabel(entry.key)}: ${entry.value}',
@@ -1135,7 +1142,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
       ),
     ];
   }
-  
+
   Color _getIncidentStatusColor(String status) {
     switch (status) {
       case 'signale':
@@ -1150,7 +1157,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
         return Colors.grey;
     }
   }
-  
+
   String _getIncidentStatusLabel(String status) {
     switch (status) {
       case 'signale':
@@ -1165,16 +1172,16 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
         return status;
     }
   }
-  
+
   List<Widget> _buildDepenseTypeSummary(List<Depense> depenses) {
     final typeCounts = <TypesDepense, double>{};
     for (final depense in depenses) {
-      typeCounts[depense.typeDepense] = 
+      typeCounts[depense.typeDepense] =
           (typeCounts[depense.typeDepense] ?? 0) + depense.montantHt;
     }
-    
+
     if (typeCounts.isEmpty) return [];
-    
+
     return [
       Padding(
         padding: EdgeInsets.only(bottom: 8),
@@ -1191,15 +1198,15 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
         spacing: 8,
         runSpacing: 8,
         children: typeCounts.entries.map((entry) {
-          final count = depenses.where((d) => d.typeDepense == entry.key).length;
+          final count = depenses
+              .where((d) => d.typeDepense == entry.key)
+              .length;
           return Container(
             padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
               color: Colors.blue.withOpacity(0.1),
               borderRadius: BorderRadius.circular(6),
-              border: Border.all(
-                color: Colors.blue.withOpacity(0.3),
-              ),
+              border: Border.all(color: Colors.blue.withOpacity(0.3)),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -1221,16 +1228,16 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
       ),
     ];
   }
-  
+
   List<Widget> _buildDepenseStatusSummary(List<Depense> depenses) {
     final statusCounts = <String, double>{};
     for (final depense in depenses) {
-      statusCounts[depense.status] = 
+      statusCounts[depense.status] =
           (statusCounts[depense.status] ?? 0) + depense.montantHt;
     }
-    
+
     if (statusCounts.isEmpty) return [];
-    
+
     return [
       Padding(
         padding: EdgeInsets.only(bottom: 8),
@@ -1254,9 +1261,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
             decoration: BoxDecoration(
               color: statusColor.withOpacity(0.1),
               borderRadius: BorderRadius.circular(6),
-              border: Border.all(
-                color: statusColor.withOpacity(0.3),
-              ),
+              border: Border.all(color: statusColor.withOpacity(0.3)),
             ),
             child: Text(
               '${_getDepenseStatusLabel(entry.key)}: ${_formatMontant(entry.value)} FCFA ($count)',
@@ -1271,7 +1276,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
       ),
     ];
   }
-  
+
   Color _getDepenseStatusColor(String status) {
     switch (status) {
       case 'a_valider':
@@ -1286,7 +1291,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
         return Colors.grey;
     }
   }
-  
+
   String _getDepenseStatusLabel(String status) {
     switch (status) {
       case 'a_valider':
@@ -1301,12 +1306,15 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
         return status;
     }
   }
-  
+
   String _formatMontant(double montant) {
-    return montant.toStringAsFixed(0).replaceAllMapped(
-      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-      (Match m) => '${m[1]} ',
-    ).trim();
+    return montant
+        .toStringAsFixed(0)
+        .replaceAllMapped(
+          RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+          (Match m) => '${m[1]} ',
+        )
+        .trim();
   }
 
   Widget _buildModernInfoSection({
@@ -1437,7 +1445,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
                 ],
               ),
               FutureBuilder<List<Map<String, dynamic>>>(
-                future: OdooService().getFeedbacks(voyageId: _voyage.id),
+                future: _loadFeedbacks(),
                 builder: (context, snapshot) {
                   if (snapshot.connectionState == ConnectionState.waiting) {
                     return Center(
@@ -1468,6 +1476,40 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
         ],
       ),
     );
+  }
+
+  // Charger les feedbacks depuis la base locale (principe local-first)
+  Future<List<Map<String, dynamic>>> _loadFeedbacks() async {
+    try {
+      // D'abord, charger depuis la base locale
+      final db = SyncService().database;
+      final localFeedbacks = await db.getFeedbacksByVoyage(_voyage.id);
+
+      // Si on est en ligne et qu'on a des données, essayer de récupérer depuis Odoo
+      // (getFeedbacks() sauvegarde automatiquement en local)
+      final odooService = OdooService();
+      if (odooService.isAuthenticated) {
+        try {
+          // Cette méthode sauvegarde automatiquement en local
+          final remoteFeedbacks = await odooService.getFeedbacks(
+            voyageId: _voyage.id,
+          );
+          // Retourner les feedbacks distants (plus à jour)
+          return remoteFeedbacks;
+        } catch (e) {
+          // En cas d'erreur (hors ligne), utiliser les données locales
+          debugPrint(
+            '⚠️ Erreur lors de la récupération des feedbacks depuis Odoo: $e',
+          );
+        }
+      }
+
+      // Retourner les données locales
+      return localFeedbacks;
+    } catch (e) {
+      debugPrint('❌ Erreur lors du chargement des feedbacks: $e');
+      return [];
+    }
   }
 
   Widget _buildFeedbackItem(Map<String, dynamic> fb) {
@@ -1983,13 +2025,13 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
       MaterialPageRoute(builder: (context) => IncidentScreen(voyage: _voyage)),
     );
     _isNavigating = false;
-    
+
     // Si un incident a été créé, proposer de voir la liste
     if (result == true && mounted) {
       _showIncidentCreatedDialog();
     }
   }
-  
+
   void _showIncidentCreatedDialog() {
     showDialog(
       context: context,
@@ -2020,7 +2062,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
       ),
     );
   }
-  
+
   void _voirIncidents() {
     if (_isNavigating) return;
     _isNavigating = true;
@@ -2085,8 +2127,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
     }
 
     // Sinon, essayer les coordonnées GPS du voyage (latitudeArrivee/longitudeArrivee)
-    if (_voyage.latitudeArrivee != null &&
-        _voyage.longitudeArrivee != null) {
+    if (_voyage.latitudeArrivee != null && _voyage.longitudeArrivee != null) {
       _isNavigating = true;
       Navigator.push(
         context,
@@ -2113,10 +2154,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
         MaterialPageRoute(
           builder: (context) => MapsNavigationScreen(
             voyage: _voyage,
-            destination: LatLng(
-              lastPosition.latitude,
-              lastPosition.longitude,
-            ),
+            destination: LatLng(lastPosition.latitude, lastPosition.longitude),
             destinationName: 'Dernière position GPS',
           ),
         ),

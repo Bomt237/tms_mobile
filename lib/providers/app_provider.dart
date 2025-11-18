@@ -151,10 +151,18 @@ class AppProvider extends ChangeNotifier {
         if (sessionOk) {
           _isAuthenticated = true;
           if (!wasConnected) {
-            // Si on vient juste de regagner la connexion, lancer une synchro
+            // Si on vient juste de regagner la connexion, lancer une synchro automatique
+            // La synchronisation va envoyer toutes les données créées en offline
+            debugPrint(
+              '🔄 [CONNECTIVITY] Reconnexion détectée, synchronisation automatique...',
+            );
             try {
-              await SyncService().performFullSync();
+              // Utiliser unawaited pour ne pas bloquer l'UI
+              unawaited(SyncService().performFullSync());
             } catch (e) {
+              debugPrint(
+                '❌ [CONNECTIVITY] Erreur lors de la synchronisation automatique: $e',
+              );
               _setError(e.toString());
             }
           }
@@ -164,6 +172,7 @@ class AppProvider extends ChangeNotifier {
       } else {
         // Pas de connexion internet
         _isAuthenticated = false;
+        debugPrint('📵 [CONNECTIVITY] Connexion perdue, mode hors ligne');
       }
       notifyListeners();
     });
@@ -273,9 +282,14 @@ class AppProvider extends ChangeNotifier {
       );
       notifyListeners();
 
-      // Charger les données seulement si authentifié
-      if (_isAuthenticated) {
-        debugPrint('📥 [initializeApp] Chargement des données...');
+      // Charger les données locales si une session existe (même hors ligne)
+      // Cela permet d'afficher les données en mode hors ligne
+      final hasLocalSession =
+          _odooService.sessionId != null && _odooService.userId != null;
+      if (_isAuthenticated || hasLocalSession) {
+        debugPrint(
+          '📥 [initializeApp] Chargement des données (locale: $hasLocalSession, authentifié: $_isAuthenticated)...',
+        );
         await _loadVoyages();
         await _loadExpenses();
         await _loadIncidents();
@@ -284,7 +298,7 @@ class AppProvider extends ChangeNotifier {
         debugPrint('✅ [initializeApp] Données chargées');
       } else {
         debugPrint(
-          '⚠️ [initializeApp] Non authentifié, pas de chargement de données',
+          '⚠️ [initializeApp] Pas de session locale, pas de chargement de données',
         );
       }
 
@@ -353,14 +367,15 @@ class AppProvider extends ChangeNotifier {
         _isConnected = false;
         // En mode hors ligne, on garde l'authentification si une session existe
         // (pour permettre l'accès aux données locales)
-        if (_odooService.sessionId == null) {
+        if (_odooService.sessionId == null || _odooService.userId == null) {
           _isAuthenticated = false;
           debugPrint(
             '📴 [checkOnlineStatus] Pas de connexion et pas de session locale',
           );
         } else {
+          _isAuthenticated = true; // Forcer l'authentification pour accès local
           debugPrint(
-            '📴 [checkOnlineStatus] Pas de connexion mais session locale trouvée',
+            '📴 [checkOnlineStatus] Pas de connexion mais session locale trouvée - authentification activée pour accès local',
           );
         }
       } else {
@@ -453,10 +468,51 @@ class AppProvider extends ChangeNotifier {
       final db = SyncService().database;
       final q = db.select(db.voyages);
       final did = driverId;
+      List<VoyageData> rows = [];
+
+      // Essayer d'abord avec le filtre chauffeurId (userId)
       if (did != null) {
-        q.where((tbl) => tbl.chauffeurId.equals(did));
+        final qFiltered = db.select(db.voyages)
+          ..where((tbl) => tbl.chauffeurId.equals(did));
+        rows = await qFiltered.get();
+        debugPrint(
+          '🔍 [loadVoyages] Recherche avec chauffeurId (userId)=$did: ${rows.length} voyage(s) trouvé(s)',
+        );
       }
-      final rows = await q.get();
+
+      // Si aucun résultat, essayer avec le partnerId (dans Odoo, chauffeur_id est souvent le partner_id)
+      // Utiliser le partnerId stocké localement dans OdooService (pas besoin de connexion)
+      if (rows.isEmpty) {
+        final partnerId = _odooService.partnerId;
+        if (partnerId != null && partnerId != did) {
+          final qPartner = db.select(db.voyages)
+            ..where((tbl) => tbl.chauffeurId.equals(partnerId));
+          rows = await qPartner.get();
+          debugPrint(
+            '🔍 [loadVoyages] Recherche avec chauffeurId (partnerId)=$partnerId: ${rows.length} voyage(s) trouvé(s)',
+          );
+        }
+      }
+
+      // Si toujours aucun résultat, essayer sans filtre (pour debug et fallback hors ligne)
+      if (rows.isEmpty) {
+        rows = await q.get();
+        debugPrint(
+          '🔍 [loadVoyages] Recherche sans filtre: ${rows.length} voyage(s) trouvé(s) dans la DB',
+        );
+        // Si on trouve des voyages sans filtre, peut-être que le chauffeurId ne correspond pas
+        if (rows.isNotEmpty) {
+          debugPrint(
+            '⚠️ [loadVoyages] Voyages trouvés mais chauffeurId ne correspond pas. Exemples de chauffeurId: ${rows.take(3).map((r) => r.chauffeurId).join(', ')}',
+          );
+          // En mode hors ligne, utiliser tous les voyages trouvés
+          if (!_isConnected) {
+            debugPrint(
+              '📴 [loadVoyages] Mode hors ligne: utilisation de tous les voyages trouvés',
+            );
+          }
+        }
+      }
       if (rows.isNotEmpty) {
         // Récupérer les véhicules associés pour enrichir les objets
         final vehicleIds = rows.map((r) => r.vehicleId).toSet().toList();
@@ -471,17 +527,27 @@ class AppProvider extends ChangeNotifier {
               ..sort(
                 (a, b) => a.dateDepartPrevue.compareTo(b.dateDepartPrevue),
               );
-      } else if (_isAuthenticated) {
-        // Fallback bootstrap: si aucune donnée locale, récupérer une première snapshot depuis Odoo
-        final remoteVoyages = await _odooService.getVoyages();
-        _voyages = remoteVoyages;
-        // Sauvegarder dans la DB pour cohérence future
-        for (final v in remoteVoyages) {
-          try {
-            await db.upsertVoyageByServerId(v.toCompanion());
-          } catch (_) {}
+      } else if (_isAuthenticated && _isConnected) {
+        // Fallback bootstrap: si aucune donnée locale ET en ligne, récupérer une première snapshot depuis Odoo
+        // Ne pas essayer d'appeler Odoo si on est hors ligne
+        try {
+          final remoteVoyages = await _odooService.getVoyages();
+          _voyages = remoteVoyages;
+          // Sauvegarder dans la DB pour cohérence future
+          for (final v in remoteVoyages) {
+            try {
+              await db.upsertVoyageByServerId(v.toCompanion());
+            } catch (_) {}
+          }
+        } catch (e) {
+          debugPrint(
+            '⚠️ [loadVoyages] Erreur lors de la récupération depuis Odoo (hors ligne?): $e',
+          );
+          // En cas d'erreur (hors ligne), garder la liste vide plutôt que d'essayer _getOfflineVoyages()
+          _voyages = [];
         }
       } else {
+        // Mode hors ligne ou non authentifié : utiliser les données offline ou liste vide
         _voyages = _getOfflineVoyages();
       }
       if (_voyages.isNotEmpty) {

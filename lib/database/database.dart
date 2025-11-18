@@ -908,10 +908,28 @@ class AppDatabase extends _$AppDatabase {
   // Feedbacks (utilise une requête brute pour éviter la dépendance aux getters générés)
   Future<List<Map<String, dynamic>>> getFeedbacksByVoyage(int voyageId) async {
     final rows = await customSelect(
-      'SELECT * FROM feedbacks WHERE voyage_id = ?',
+      'SELECT * FROM feedbacks WHERE voyage_id = ? AND active = 1',
       variables: [Variable<int>(voyageId)],
     ).get();
     return rows.map((r) => r.data).toList();
+  }
+
+  Future<void> upsertFeedbackByServerId(FeedbacksCompanion feedback) async {
+    final serverIdVal = feedback.serverId.present
+        ? feedback.serverId.value
+        : null;
+    if (serverIdVal != null) {
+      final existing = await (select(
+        feedbacks,
+      )..where((t) => t.serverId.equals(serverIdVal))).getSingleOrNull();
+      if (existing != null) {
+        await update(
+          feedbacks,
+        ).replace(feedback.copyWith(id: Value(existing.id)));
+        return;
+      }
+    }
+    await into(feedbacks).insertOnConflictUpdate(feedback);
   }
 
   // Méthodes pour la queue de synchronisation

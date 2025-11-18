@@ -5,7 +5,6 @@ import 'package:intl/intl.dart';
 import '../models/planning.dart';
 import '../providers/app_provider.dart';
 import '../utils/app_theme.dart';
-import 'planning_detail_screen.dart';
 
 class PlanningCalendarScreen extends StatefulWidget {
   @override
@@ -23,7 +22,7 @@ class _PlanningCalendarScreenState extends State<PlanningCalendarScreen> {
   void initState() {
     super.initState();
     _selectedPlannings = ValueNotifier(_getPlanningsForDay(_selectedDay));
-    
+
     // Charger les plannings au démarrage
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Provider.of<AppProvider>(context, listen: false).loadPlannings();
@@ -52,21 +51,21 @@ class _PlanningCalendarScreenState extends State<PlanningCalendarScreen> {
   Map<DateTime, List<Planning>> _getPlanningsMap() {
     final provider = Provider.of<AppProvider>(context, listen: false);
     final Map<DateTime, List<Planning>> planningsMap = {};
-    
+
     for (final planning in provider.plannings) {
       final date = DateTime(
         planning.dateDebut.year,
         planning.dateDebut.month,
         planning.dateDebut.day,
       );
-      
+
       if (planningsMap.containsKey(date)) {
         planningsMap[date]!.add(planning);
       } else {
         planningsMap[date] = [planning];
       }
     }
-    
+
     return planningsMap;
   }
 
@@ -95,7 +94,12 @@ class _PlanningCalendarScreenState extends State<PlanningCalendarScreen> {
                 value: 'month',
                 child: Row(
                   children: [
-                    Icon(Icons.calendar_month, color: _viewMode == 'month' ? AppTheme.primaryColor : Colors.grey),
+                    Icon(
+                      Icons.calendar_month,
+                      color: _viewMode == 'month'
+                          ? AppTheme.primaryColor
+                          : Colors.grey,
+                    ),
                     SizedBox(width: 8),
                     Text('Mois'),
                   ],
@@ -105,7 +109,12 @@ class _PlanningCalendarScreenState extends State<PlanningCalendarScreen> {
                 value: 'week',
                 child: Row(
                   children: [
-                    Icon(Icons.view_week, color: _viewMode == 'week' ? AppTheme.primaryColor : Colors.grey),
+                    Icon(
+                      Icons.view_week,
+                      color: _viewMode == 'week'
+                          ? AppTheme.primaryColor
+                          : Colors.grey,
+                    ),
                     SizedBox(width: 8),
                     Text('Semaine'),
                   ],
@@ -115,7 +124,12 @@ class _PlanningCalendarScreenState extends State<PlanningCalendarScreen> {
                 value: 'day',
                 child: Row(
                   children: [
-                    Icon(Icons.today, color: _viewMode == 'day' ? AppTheme.primaryColor : Colors.grey),
+                    Icon(
+                      Icons.today,
+                      color: _viewMode == 'day'
+                          ? AppTheme.primaryColor
+                          : Colors.grey,
+                    ),
                     SizedBox(width: 8),
                     Text('Jour'),
                   ],
@@ -125,7 +139,12 @@ class _PlanningCalendarScreenState extends State<PlanningCalendarScreen> {
                 value: 'list',
                 child: Row(
                   children: [
-                    Icon(Icons.list, color: _viewMode == 'list' ? AppTheme.primaryColor : Colors.grey),
+                    Icon(
+                      Icons.list,
+                      color: _viewMode == 'list'
+                          ? AppTheme.primaryColor
+                          : Colors.grey,
+                    ),
                     SizedBox(width: 8),
                     Text('Liste'),
                   ],
@@ -137,10 +156,7 @@ class _PlanningCalendarScreenState extends State<PlanningCalendarScreen> {
             icon: Icon(Icons.filter_list),
             onPressed: _showFilterDialog,
           ),
-          IconButton(
-            icon: Icon(Icons.refresh),
-            onPressed: _refreshPlannings,
-          ),
+          IconButton(icon: Icon(Icons.refresh), onPressed: _refreshPlannings),
         ],
       ),
       body: Consumer<AppProvider>(
@@ -162,18 +178,13 @@ class _PlanningCalendarScreenState extends State<PlanningCalendarScreen> {
           }
         },
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _signalConflict,
-        backgroundColor: Colors.orange,
-        child: Icon(Icons.warning, color: Colors.white),
-        tooltip: 'Signaler un conflit',
-      ),
+      // FloatingActionButton retiré - section en lecture seule
     );
   }
 
   Widget _buildCalendarView(AppProvider provider) {
     final planningsMap = _getPlanningsMap();
-    
+
     return Column(
       children: [
         TableCalendar<Planning>(
@@ -215,8 +226,14 @@ class _PlanningCalendarScreenState extends State<PlanningCalendarScreen> {
               borderRadius: BorderRadius.circular(8),
             ),
             formatButtonTextStyle: TextStyle(color: Colors.white),
-            leftChevronIcon: Icon(Icons.chevron_left, color: AppTheme.primaryColor),
-            rightChevronIcon: Icon(Icons.chevron_right, color: AppTheme.primaryColor),
+            leftChevronIcon: Icon(
+              Icons.chevron_left,
+              color: AppTheme.primaryColor,
+            ),
+            rightChevronIcon: Icon(
+              Icons.chevron_right,
+              color: AppTheme.primaryColor,
+            ),
           ),
           onDaySelected: (selectedDay, focusedDay) {
             setState(() {
@@ -231,11 +248,11 @@ class _PlanningCalendarScreenState extends State<PlanningCalendarScreen> {
           calendarBuilders: CalendarBuilders(
             markerBuilder: (context, date, events) {
               if (events.isEmpty) return SizedBox.shrink();
-              
+
               final urgentCount = events.where((e) => e.estUrgent).length;
               final highCount = events.where((e) => e.estHautePriorite).length;
               final normalCount = events.length - urgentCount - highCount;
-              
+
               return Positioned(
                 bottom: 1,
                 child: Row(
@@ -288,10 +305,7 @@ class _PlanningCalendarScreenState extends State<PlanningCalendarScreen> {
                       SizedBox(height: 16),
                       Text(
                         'Aucune mission ce jour',
-                        style: TextStyle(
-                          fontSize: 18,
-                          color: Colors.grey[600],
-                        ),
+                        style: TextStyle(fontSize: 18, color: Colors.grey[600]),
                       ),
                     ],
                   ),
@@ -314,7 +328,7 @@ class _PlanningCalendarScreenState extends State<PlanningCalendarScreen> {
 
   Widget _buildDayView(AppProvider provider) {
     final plannings = _getPlanningsForDay(_selectedDay);
-    
+
     return Column(
       children: [
         // En-tête avec date sélectionnée
@@ -370,10 +384,7 @@ class _PlanningCalendarScreenState extends State<PlanningCalendarScreen> {
                       SizedBox(height: 16),
                       Text(
                         'Aucune mission ce jour',
-                        style: TextStyle(
-                          fontSize: 18,
-                          color: Colors.grey[600],
-                        ),
+                        style: TextStyle(fontSize: 18, color: Colors.grey[600]),
                       ),
                     ],
                   ),
@@ -392,7 +403,7 @@ class _PlanningCalendarScreenState extends State<PlanningCalendarScreen> {
 
   Widget _buildListView(AppProvider provider) {
     final plannings = provider.plannings;
-    
+
     if (plannings.isEmpty) {
       return Center(
         child: Column(
@@ -402,10 +413,7 @@ class _PlanningCalendarScreenState extends State<PlanningCalendarScreen> {
             SizedBox(height: 16),
             Text(
               'Aucune mission planifiée',
-              style: TextStyle(
-                fontSize: 18,
-                color: Colors.grey[600],
-              ),
+              style: TextStyle(fontSize: 18, color: Colors.grey[600]),
             ),
           ],
         ),
@@ -429,9 +437,8 @@ class _PlanningCalendarScreenState extends State<PlanningCalendarScreen> {
       elevation: 3,
       margin: EdgeInsets.only(bottom: 16),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: InkWell(
-        onTap: () => _openPlanningDetail(planning),
-        borderRadius: BorderRadius.circular(12),
+      // Section en lecture seule - pas de navigation au clic
+      child: Container(
         child: Padding(
           padding: EdgeInsets.all(16),
           child: Column(
@@ -503,20 +510,17 @@ class _PlanningCalendarScreenState extends State<PlanningCalendarScreen> {
                     ),
                 ],
               ),
-              
+
               SizedBox(height: 12),
-              
+
               // Titre et référence
               Text(
                 planning.name,
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
-              
+
               SizedBox(height: 8),
-              
+
               // Type d'activité
               Row(
                 children: [
@@ -536,12 +540,12 @@ class _PlanningCalendarScreenState extends State<PlanningCalendarScreen> {
                   ),
                 ],
               ),
-              
+
               SizedBox(height: 12),
-              
+
               // Informations temporelles
               _buildTimeInfo(planning),
-              
+
               if (planning.motif != null) ...[
                 SizedBox(height: 12),
                 Container(
@@ -568,50 +572,8 @@ class _PlanningCalendarScreenState extends State<PlanningCalendarScreen> {
                   ),
                 ),
               ],
-              
-              SizedBox(height: 16),
-              
-              // Boutons d'action
-              Row(
-                children: [
-                  if (planning.estPlanifie)
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: () => _startMission(planning),
-                        icon: Icon(Icons.play_arrow),
-                        label: Text('Démarrer'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.green,
-                          foregroundColor: Colors.white,
-                        ),
-                      ),
-                    ),
-                  
-                  if (planning.estPlanifie && planning.voyageId != null && planning.voyageId! > 0) ...[
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => _navigateToVoyageDetail(planning),
-                        icon: Icon(Icons.route),
-                        label: Text('Voyage'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppTheme.primaryColor,
-                        ),
-                      ),
-                    ),
-                  ],
-                  
-                  SizedBox(width: 8),
-                  
-                  IconButton(
-                    onPressed: () => _openPlanningDetail(planning),
-                    icon: Icon(Icons.info_outline),
-                    style: IconButton.styleFrom(
-                      backgroundColor: Colors.grey.withOpacity(0.1),
-                    ),
-                  ),
-                ],
-              ),
+
+              // Section en lecture seule - pas de boutons d'action
             ],
           ),
         ),
@@ -676,95 +638,8 @@ class _PlanningCalendarScreenState extends State<PlanningCalendarScreen> {
     );
   }
 
-  // Actions
-  void _startMission(Planning planning) async {
-    final provider = Provider.of<AppProvider>(context, listen: false);
-    
-    final success = await provider.startPlanning(planning.id);
-    
-    if (success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('✅ Mission démarrée'),
-          backgroundColor: Colors.green,
-        ),
-      );
-      await _refreshPlannings();
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('❌ Erreur lors du démarrage'),
-          backgroundColor: Colors.red,
-        ),
-      );
-    }
-  }
-
-  void _navigateToVoyageDetail(Planning planning) {
-    try {
-      final provider = Provider.of<AppProvider>(context, listen: false);
-      final voyage = provider.voyages.firstWhere(
-        (v) => v.id == planning.voyageId,
-        orElse: () => throw Exception('Voyage non trouvé'),
-      );
-      
-      Navigator.pushNamed(context, '/voyage_detail', arguments: voyage);
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Erreur: $e')),
-      );
-    }
-  }
-
-  void _openPlanningDetail(Planning planning) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => PlanningDetailScreen(planning: planning),
-      ),
-    );
-  }
-
-  void _signalConflict() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Signaler un Conflit'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('Décrivez le problème ou conflit avec votre planning :'),
-            SizedBox(height: 16),
-            TextField(
-              maxLines: 3,
-              decoration: InputDecoration(
-                hintText: 'Description du conflit...',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text('Annuler'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('Conflit signalé aux planificateurs'),
-                  backgroundColor: Colors.orange,
-                ),
-              );
-            },
-            child: Text('Signaler'),
-          ),
-        ],
-      ),
-    );
-  }
+  // Actions retirées - section en lecture seule
+  // Les méthodes _startMission, _navigateToVoyageDetail, _signalConflict ont été retirées
 
   void _showFilterDialog() {
     showDialog(
@@ -803,4 +678,3 @@ class _PlanningCalendarScreenState extends State<PlanningCalendarScreen> {
     }
   }
 }
-
