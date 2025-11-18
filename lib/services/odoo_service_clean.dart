@@ -1596,15 +1596,113 @@ class OdooService {
           for (final field in numericFields) {
             if (rec[field] == null || rec[field] == false) rec[field] = 0.0;
           }
-          // Listes d'IDs → string "1,2" si nécessaire (agences)
+
+          // Transformer vehicle_id, chauffeur_id, cargaison_id en objets Map (comme dans getVoyages)
+          if (rec['vehicle_id'] != null && rec['vehicle_id'] != false) {
+            final vehicleData = rec['vehicle_id'];
+            if (vehicleData is List && vehicleData.isNotEmpty) {
+              rec['vehicle_id'] = {
+                'id': vehicleData[0],
+                'name': vehicleData.length > 1 ? vehicleData[1] : '',
+                'licensePlate': '',
+                'typeVehicule': 'camion',
+                'typeCarrosserie': 'plateau',
+                'documents': [],
+                'createdAt': DateTime.now().toIso8601String(),
+                'updatedAt': DateTime.now().toIso8601String(),
+              };
+            } else if (vehicleData is int) {
+              rec['vehicle_id'] = {
+                'id': vehicleData,
+                'name': '',
+                'licensePlate': '',
+                'typeVehicule': 'camion',
+                'typeCarrosserie': 'plateau',
+                'documents': [],
+                'createdAt': DateTime.now().toIso8601String(),
+                'updatedAt': DateTime.now().toIso8601String(),
+              };
+            }
+          } else if (rec['vehicle_id'] == false) {
+            rec['vehicle_id'] = null;
+          }
+
+          if (rec['chauffeur_id'] != null && rec['chauffeur_id'] != false) {
+            final chauffeurData = rec['chauffeur_id'];
+            if (chauffeurData is List && chauffeurData.isNotEmpty) {
+              rec['chauffeur_id'] = {
+                'id': chauffeurData[0],
+                'name': chauffeurData.length > 1 ? chauffeurData[1] : '',
+                'documents': [],
+              };
+            } else if (chauffeurData is int) {
+              rec['chauffeur_id'] = {
+                'id': chauffeurData,
+                'name': '',
+                'documents': [],
+              };
+            }
+          } else if (rec['chauffeur_id'] == false) {
+            rec['chauffeur_id'] = null;
+          }
+
+          if (rec['cargaison_id'] != null && rec['cargaison_id'] != false) {
+            final cargaisonData = rec['cargaison_id'];
+            if (cargaisonData is List && cargaisonData.isNotEmpty) {
+              rec['cargaison_id'] = {
+                'id': cargaisonData[0],
+                'name': cargaisonData.length > 1 ? cargaisonData[1] : '',
+                'description': '',
+                'poidsTotal': 0.0,
+                'volumeTotal': 0.0,
+                'produits': [],
+              };
+            } else if (cargaisonData is int) {
+              rec['cargaison_id'] = {
+                'id': cargaisonData,
+                'name': '',
+                'description': '',
+                'poidsTotal': 0.0,
+                'volumeTotal': 0.0,
+                'produits': [],
+              };
+            }
+          } else if (rec['cargaison_id'] == false) {
+            rec['cargaison_id'] = null;
+          }
+
+          // Traiter les listes d'IDs pour les agences (Many2many)
+          // Odoo retourne [[id1, name1], [id2, name2], ...] pour Many2many
+          // ou parfois juste un int pour Many2one
           final idListFields = ['agence_depart_ids', 'agence_arrivee_ids'];
           for (final field in idListFields) {
-            if (rec[field] is List) {
+            if (rec[field] == null || rec[field] == false) {
+              rec[field] = null;
+            } else if (rec[field] is List) {
+              // Si c'est une liste, prendre le premier élément si disponible
               final list = rec[field] as List;
-              rec[field] = list.isEmpty ? '' : list.join(',');
-            } else if (rec[field] == false || rec[field] == null) {
-              rec[field] = '';
+              if (list.isNotEmpty) {
+                // Pour Many2many, Odoo retourne [[id, name], ...]
+                // Prendre le premier tuple [id, name] pour le parser
+                final firstElement = list[0];
+                if (firstElement is List && firstElement.length >= 2) {
+                  // C'est un tuple [id, name], le garder tel quel
+                  rec[field] = firstElement;
+                } else if (firstElement is int) {
+                  // C'est juste un ID, le garder tel quel
+                  rec[field] = firstElement;
+                } else {
+                  // Format inattendu, prendre l'ID si disponible
+                  rec[field] = firstElement;
+                }
+              } else {
+                rec[field] = null;
+              }
+            } else if (rec[field] is int) {
+              // Si c'est déjà un int, le garder tel quel
+              // Le parser _parseAgenceFromJson gère les ints
             }
+            // Si c'est une string, laisser tel quel (le parser gère)
           }
           // Champs texte par défaut
           final textFields = ['name', 'status', 'instructions_particulieres'];
