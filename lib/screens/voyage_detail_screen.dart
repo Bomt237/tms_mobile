@@ -8,13 +8,11 @@ import '../utils/app_theme.dart';
 import 'chargement_screen.dart';
 import 'dechargement_screen.dart';
 import 'feedback_screen.dart';
-import 'depense_screen.dart';
-import 'depenses_list_screen.dart';
-import 'incident_screen.dart';
-import 'incidents_list_screen.dart';
 import 'maps_navigation_screen.dart';
 import '../models/incident.dart';
 import '../models/depense.dart';
+import 'incidents_list_screen.dart';
+import 'depenses_list_screen.dart';
 
 class VoyageDetailScreen extends StatefulWidget {
   final Voyage voyage;
@@ -399,38 +397,6 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
     );
   }
 
-  Widget _buildStatusButton(
-    String text,
-    IconData icon,
-    Color color,
-    VoidCallback onPressed,
-  ) {
-    return Material(
-      borderRadius: BorderRadius.circular(12),
-      elevation: 2,
-      child: Container(
-        width: 120,
-        child: ElevatedButton.icon(
-          onPressed: onPressed,
-          icon: Icon(icon, size: 18),
-          label: Text(
-            text,
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-          ),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: color,
-            foregroundColor: Colors.white,
-            padding: EdgeInsets.symmetric(vertical: 10, horizontal: 10),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            shadowColor: color.withOpacity(0.3),
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildPrimaryStatusButton(
     String text,
     IconData icon,
@@ -606,11 +572,13 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
             ),
             children: [
               _buildInfoRow('Nom', _voyage.vehicle.name),
-              if (_voyage.vehicle.licensePlate != null)
-                _buildInfoRow('Plaque', _voyage.vehicle.licensePlate!),
-              if (_voyage.vehicle.model != null)
+              if (_voyage.vehicle.licensePlate.isNotEmpty)
+                _buildInfoRow('Plaque', _voyage.vehicle.licensePlate),
+              if (_voyage.vehicle.model != null &&
+                  _voyage.vehicle.model!.isNotEmpty)
                 _buildInfoRow('Modèle', _voyage.vehicle.model!),
-              if (_voyage.vehicle.brand != null)
+              if (_voyage.vehicle.brand != null &&
+                  _voyage.vehicle.brand!.isNotEmpty)
                 _buildInfoRow('Marque', _voyage.vehicle.brand!),
               if (_voyage.vehicle.odometer != null)
                 _buildInfoRow('Odomètre', '${_voyage.vehicle.odometer} km'),
@@ -769,8 +737,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
                 icon: Icons.attach_money_rounded,
                 trailing: TextButton.icon(
                   onPressed: () {
-                    Navigator.push(
-                      context,
+                    Navigator.of(context).push(
                       MaterialPageRoute(
                         builder: (context) =>
                             DepensesListScreen(voyage: _voyage),
@@ -879,8 +846,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
                 icon: Icons.warning_amber_rounded,
                 trailing: TextButton.icon(
                   onPressed: () {
-                    Navigator.push(
-                      context,
+                    Navigator.of(context).push(
                       MaterialPageRoute(
                         builder: (context) =>
                             IncidentsListScreen(voyage: _voyage),
@@ -1433,95 +1399,6 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
     );
   }
 
-  Widget _buildModernDocumentItem(Document document) {
-    final color = _getDocumentColor(document);
-    return Container(
-      margin: EdgeInsets.only(bottom: 12),
-      padding: EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.05),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withOpacity(0.2)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              _getDocumentIcon(document.typeDocument),
-              color: color,
-              size: 20,
-            ),
-          ),
-          SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  document.name,
-                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-                ),
-                SizedBox(height: 4),
-                Text(
-                  'Type: ${document.typeDocument}',
-                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                ),
-                SizedBox(height: 2),
-                Text(
-                  'Expire: ${_formatDate(document.dateExpiration)}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: document.estExpire ? Colors.red : Colors.grey[600],
-                    fontWeight: document.estExpire
-                        ? FontWeight.w600
-                        : FontWeight.normal,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (document.estExpire || document.expireBientot)
-            Container(
-              padding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: document.estExpire ? Colors.red : Colors.orange,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                document.estExpire ? 'EXPIRÉ' : 'BIENTÔT',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 10,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildEmptyState(String message) {
-    return Container(
-      padding: EdgeInsets.symmetric(vertical: 40),
-      child: Column(
-        children: [
-          Icon(Icons.folder_open_rounded, color: Colors.grey[400], size: 48),
-          SizedBox(height: 12),
-          Text(
-            message,
-            style: TextStyle(color: Colors.grey[500], fontSize: 14),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildModernChip(IconData icon, String label) {
     return Container(
       padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -1610,70 +1487,12 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
     },
   );
 
-  void _signalerIncident() async {
-    if (_isNavigating) return;
-    _isNavigating = true;
-    final result = await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (context) => IncidentScreen(voyage: _voyage)),
-    );
-    _isNavigating = false;
-
-    // Si un incident a été créé, proposer de voir la liste
-    if (result == true && mounted) {
-      _showIncidentCreatedDialog();
-    }
-  }
-
-  void _showIncidentCreatedDialog() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Row(
-          children: [
-            Icon(Icons.check_circle, color: Colors.green),
-            SizedBox(width: 8),
-            Text('Incident créé'),
-          ],
-        ),
-        content: Text(
-          'Votre incident a été enregistré localement et sera synchronisé automatiquement avec le serveur.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text('OK'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context);
-              _voirIncidents();
-            },
-            child: Text('Voir les incidents'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _voirIncidents() {
-    if (_isNavigating) return;
-    _isNavigating = true;
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => IncidentsListScreen(voyage: _voyage),
-      ),
-    ).then((_) => _isNavigating = false);
+  void _signalerIncident() {
+    _showAddIncidentDialog();
   }
 
   void _nouvelleDepense() {
-    if (_isNavigating) return;
-    _isNavigating = true;
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (context) => DepenseScreen(voyage: _voyage)),
-    ).then((_) => _isNavigating = false);
+    _showAddDepenseDialog();
   }
 
   void _voirCarte() {
@@ -2045,10 +1864,6 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
     return '${dateTime.day}/${dateTime.month}/${dateTime.year} à ${dateTime.hour}:${dateTime.minute.toString().padLeft(2, '0')}';
   }
 
-  String _formatDate(DateTime date) {
-    return '${date.day}/${date.month}/${date.year}';
-  }
-
   Color _getStatusColor(String status) {
     switch (status) {
       case 'planifie':
@@ -2064,24 +1879,688 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
     }
   }
 
-  Color _getDocumentColor(Document document) {
-    if (document.estExpire) return Colors.red;
-    if (document.expireBientot) return Colors.orange;
-    return Colors.green;
+  // Modal d'ajout d'incident
+  void _showAddIncidentDialog() {
+    final descriptionCtrl = TextEditingController();
+    final lieuCtrl = TextEditingController();
+    final observationsCtrl = TextEditingController();
+    TypesIncident selectedType = TypesIncident.panne;
+    GraviteIncident selectedGravite = GraviteIncident.modere;
+    DateTime selectedDate = DateTime.now();
+    bool isSaving = false;
+
+    showDialog(
+      context: context,
+      barrierColor: Colors.black54,
+      barrierDismissible: false,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => Dialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Container(
+            constraints: BoxConstraints(
+              maxWidth: 500,
+              maxHeight: MediaQuery.of(context).size.height * 0.85,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Header avec gradient
+                Container(
+                  padding: EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [Colors.orange, Colors.orange.withOpacity(0.8)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.only(
+                      topLeft: Radius.circular(20),
+                      topRight: Radius.circular(20),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.2),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          Icons.warning_amber_rounded,
+                          color: Colors.white,
+                          size: 24,
+                        ),
+                      ),
+                      SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Signaler un Incident',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            SizedBox(height: 4),
+                            Text(
+                              'Voyage: ${_voyage.name}',
+                              style: TextStyle(
+                                color: Colors.white.withOpacity(0.9),
+                                fontSize: 14,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (!isSaving)
+                        IconButton(
+                          icon: Icon(Icons.close, color: Colors.white),
+                          onPressed: () => Navigator.pop(context),
+                        ),
+                    ],
+                  ),
+                ),
+                // Contenu scrollable
+                Expanded(
+                  child: ListView(
+                    padding: EdgeInsets.all(24),
+                    children: [
+                      // Type et Gravité
+                      Row(
+                        children: [
+                          Expanded(
+                            child: DropdownButtonFormField<TypesIncident>(
+                              value: selectedType,
+                              decoration: InputDecoration(
+                                labelText: 'Type',
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                prefixIcon: Icon(Icons.category),
+                              ),
+                              items: TypesIncident.values.map((type) {
+                                return DropdownMenuItem(
+                                  value: type,
+                                  child: Row(
+                                    children: [
+                                      Icon(type.icon, size: 18),
+                                      SizedBox(width: 8),
+                                      Text(type.displayName),
+                                    ],
+                                  ),
+                                );
+                              }).toList(),
+                              onChanged: isSaving
+                                  ? null
+                                  : (value) {
+                                      setDialogState(() {
+                                        selectedType = value!;
+                                      });
+                                    },
+                            ),
+                          ),
+                          SizedBox(width: 12),
+                          Expanded(
+                            child: DropdownButtonFormField<GraviteIncident>(
+                              value: selectedGravite,
+                              decoration: InputDecoration(
+                                labelText: 'Gravité',
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                prefixIcon: Icon(Icons.priority_high),
+                              ),
+                              items: GraviteIncident.values.map((gravite) {
+                                return DropdownMenuItem(
+                                  value: gravite,
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 12,
+                                        height: 12,
+                                        decoration: BoxDecoration(
+                                          color: gravite.color,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                      SizedBox(width: 8),
+                                      Text(gravite.displayName),
+                                    ],
+                                  ),
+                                );
+                              }).toList(),
+                              onChanged: isSaving
+                                  ? null
+                                  : (value) {
+                                      setDialogState(() {
+                                        selectedGravite = value!;
+                                      });
+                                    },
+                            ),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: 16),
+                      // Description
+                      TextFormField(
+                        controller: descriptionCtrl,
+                        maxLines: 4,
+                        enabled: !isSaving,
+                        decoration: InputDecoration(
+                          labelText: 'Description *',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          prefixIcon: Icon(Icons.description),
+                        ),
+                      ),
+                      SizedBox(height: 16),
+                      // Lieu
+                      TextFormField(
+                        controller: lieuCtrl,
+                        enabled: !isSaving,
+                        decoration: InputDecoration(
+                          labelText: 'Lieu',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          prefixIcon: Icon(Icons.location_on),
+                        ),
+                      ),
+                      SizedBox(height: 16),
+                      // Date
+                      InkWell(
+                        onTap: isSaving
+                            ? null
+                            : () async {
+                                final date = await showDatePicker(
+                                  context: context,
+                                  initialDate: selectedDate,
+                                  firstDate: DateTime(2020),
+                                  lastDate: DateTime.now(),
+                                );
+                                if (date != null) {
+                                  setDialogState(() {
+                                    selectedDate = date;
+                                  });
+                                }
+                              },
+                        child: InputDecorator(
+                          decoration: InputDecoration(
+                            labelText: 'Date',
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            prefixIcon: Icon(Icons.calendar_today),
+                          ),
+                          child: Text(
+                            '${selectedDate.day}/${selectedDate.month}/${selectedDate.year}',
+                          ),
+                        ),
+                      ),
+                      SizedBox(height: 16),
+                      // Observations
+                      TextFormField(
+                        controller: observationsCtrl,
+                        maxLines: 3,
+                        enabled: !isSaving,
+                        decoration: InputDecoration(
+                          labelText: 'Observations',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          prefixIcon: Icon(Icons.note),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                // Footer avec boutons
+                Container(
+                  padding: EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.grey[50],
+                    borderRadius: BorderRadius.only(
+                      bottomLeft: Radius.circular(20),
+                      bottomRight: Radius.circular(20),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      if (!isSaving)
+                        TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: Text('Annuler'),
+                        ),
+                      SizedBox(width: 12),
+                      ElevatedButton.icon(
+                        onPressed: isSaving
+                            ? null
+                            : () async {
+                                if (descriptionCtrl.text.isEmpty) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        'Veuillez saisir une description',
+                                      ),
+                                      backgroundColor: Colors.red,
+                                    ),
+                                  );
+                                  return;
+                                }
+                                setDialogState(() => isSaving = true);
+                                try {
+                                  final provider = Provider.of<AppProvider>(
+                                    context,
+                                    listen: false,
+                                  );
+                                  await provider.createIncident({
+                                    'voyageId': _voyage.id,
+                                    'typeIncident': selectedType.name,
+                                    'graviteIncident': selectedGravite.name,
+                                    'description': descriptionCtrl.text.trim(),
+                                    'lieuIncident': lieuCtrl.text.trim(),
+                                    'dateIncident': selectedDate
+                                        .toIso8601String(),
+                                    'observations': observationsCtrl.text
+                                        .trim(),
+                                  });
+                                  if (mounted) {
+                                    Navigator.pop(context);
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Incident créé avec succès',
+                                        ),
+                                        backgroundColor: Colors.green,
+                                      ),
+                                    );
+                                    setState(() {});
+                                  }
+                                } catch (e) {
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text('Erreur: $e'),
+                                        backgroundColor: Colors.red,
+                                      ),
+                                    );
+                                    setDialogState(() => isSaving = false);
+                                  }
+                                }
+                              },
+                        icon: isSaving
+                            ? SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    Colors.white,
+                                  ),
+                                ),
+                              )
+                            : Icon(Icons.save),
+                        label: Text(
+                          isSaving ? 'Enregistrement...' : 'Enregistrer',
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.orange,
+                          foregroundColor: Colors.white,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 24,
+                            vertical: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
-  IconData _getDocumentIcon(String typeDocument) {
-    switch (typeDocument.toLowerCase()) {
-      case 'assurance':
-        return Icons.security_rounded;
-      case 'permis':
-        return Icons.badge_rounded;
-      case 'carte_grise':
-        return Icons.description_rounded;
-      case 'controle_technique':
-        return Icons.build_rounded;
-      default:
-        return Icons.description_rounded;
-    }
+  // Modal d'ajout de dépense
+  void _showAddDepenseDialog() {
+    final montantCtrl = TextEditingController();
+    final descriptionCtrl = TextEditingController();
+    final lieuCtrl = TextEditingController();
+    final observationsCtrl = TextEditingController();
+    TypesDepense selectedType = TypesDepense.carburant;
+    DateTime selectedDate = DateTime.now();
+    bool isSaving = false;
+
+    showDialog(
+      context: context,
+      barrierColor: Colors.black54,
+      barrierDismissible: false,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => Dialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Container(
+            constraints: BoxConstraints(
+              maxWidth: 500,
+              maxHeight: MediaQuery.of(context).size.height * 0.85,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Header avec gradient
+                Container(
+                  padding: EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [Colors.green, Colors.green.withOpacity(0.8)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.only(
+                      topLeft: Radius.circular(20),
+                      topRight: Radius.circular(20),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.2),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          Icons.attach_money_rounded,
+                          color: Colors.white,
+                          size: 24,
+                        ),
+                      ),
+                      SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Nouvelle Dépense',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            SizedBox(height: 4),
+                            Text(
+                              'Voyage: ${_voyage.name}',
+                              style: TextStyle(
+                                color: Colors.white.withOpacity(0.9),
+                                fontSize: 14,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (!isSaving)
+                        IconButton(
+                          icon: Icon(Icons.close, color: Colors.white),
+                          onPressed: () => Navigator.pop(context),
+                        ),
+                    ],
+                  ),
+                ),
+                // Contenu scrollable
+                Expanded(
+                  child: ListView(
+                    padding: EdgeInsets.all(24),
+                    children: [
+                      // Type de dépense
+                      DropdownButtonFormField<TypesDepense>(
+                        value: selectedType,
+                        decoration: InputDecoration(
+                          labelText: 'Type de dépense *',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          prefixIcon: Icon(Icons.category),
+                        ),
+                        items: TypesDepense.values.map((type) {
+                          return DropdownMenuItem(
+                            value: type,
+                            child: Row(
+                              children: [
+                                Icon(type.icon, size: 18),
+                                SizedBox(width: 8),
+                                Text(type.displayName),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                        onChanged: isSaving
+                            ? null
+                            : (value) {
+                                setDialogState(() {
+                                  selectedType = value!;
+                                });
+                              },
+                      ),
+                      SizedBox(height: 16),
+                      // Montant
+                      TextFormField(
+                        controller: montantCtrl,
+                        keyboardType: TextInputType.number,
+                        enabled: !isSaving,
+                        decoration: InputDecoration(
+                          labelText: 'Montant (FCFA) *',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          prefixIcon: Icon(Icons.attach_money),
+                        ),
+                      ),
+                      SizedBox(height: 16),
+                      // Description
+                      TextFormField(
+                        controller: descriptionCtrl,
+                        maxLines: 3,
+                        enabled: !isSaving,
+                        decoration: InputDecoration(
+                          labelText: 'Description *',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          prefixIcon: Icon(Icons.description),
+                        ),
+                      ),
+                      SizedBox(height: 16),
+                      // Lieu
+                      TextFormField(
+                        controller: lieuCtrl,
+                        enabled: !isSaving,
+                        decoration: InputDecoration(
+                          labelText: 'Lieu',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          prefixIcon: Icon(Icons.location_on),
+                        ),
+                      ),
+                      SizedBox(height: 16),
+                      // Date
+                      InkWell(
+                        onTap: isSaving
+                            ? null
+                            : () async {
+                                final date = await showDatePicker(
+                                  context: context,
+                                  initialDate: selectedDate,
+                                  firstDate: DateTime(2020),
+                                  lastDate: DateTime.now(),
+                                );
+                                if (date != null) {
+                                  setDialogState(() {
+                                    selectedDate = date;
+                                  });
+                                }
+                              },
+                        child: InputDecorator(
+                          decoration: InputDecoration(
+                            labelText: 'Date',
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            prefixIcon: Icon(Icons.calendar_today),
+                          ),
+                          child: Text(
+                            '${selectedDate.day}/${selectedDate.month}/${selectedDate.year}',
+                          ),
+                        ),
+                      ),
+                      SizedBox(height: 16),
+                      // Observations
+                      TextFormField(
+                        controller: observationsCtrl,
+                        maxLines: 3,
+                        enabled: !isSaving,
+                        decoration: InputDecoration(
+                          labelText: 'Observations',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          prefixIcon: Icon(Icons.note),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                // Footer avec boutons
+                Container(
+                  padding: EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.grey[50],
+                    borderRadius: BorderRadius.only(
+                      bottomLeft: Radius.circular(20),
+                      bottomRight: Radius.circular(20),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      if (!isSaving)
+                        TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: Text('Annuler'),
+                        ),
+                      SizedBox(width: 12),
+                      ElevatedButton.icon(
+                        onPressed: isSaving
+                            ? null
+                            : () async {
+                                if (montantCtrl.text.isEmpty ||
+                                    descriptionCtrl.text.isEmpty) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        'Veuillez remplir tous les champs requis',
+                                      ),
+                                      backgroundColor: Colors.red,
+                                    ),
+                                  );
+                                  return;
+                                }
+                                final montant = double.tryParse(
+                                  montantCtrl.text,
+                                );
+                                if (montant == null || montant <= 0) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text('Montant invalide'),
+                                      backgroundColor: Colors.red,
+                                    ),
+                                  );
+                                  return;
+                                }
+                                setDialogState(() => isSaving = true);
+                                try {
+                                  final provider = Provider.of<AppProvider>(
+                                    context,
+                                    listen: false,
+                                  );
+                                  await provider.createExpense({
+                                    'voyageId': _voyage.id,
+                                    'typeDepense': selectedType.name,
+                                    'montantHt': montant,
+                                    'description': descriptionCtrl.text.trim(),
+                                    'lieu': lieuCtrl.text.trim(),
+                                    'date': selectedDate.toIso8601String(),
+                                    'observations': observationsCtrl.text
+                                        .trim(),
+                                  });
+                                  if (mounted) {
+                                    Navigator.pop(context);
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Dépense créée avec succès',
+                                        ),
+                                        backgroundColor: Colors.green,
+                                      ),
+                                    );
+                                    setState(() {});
+                                  }
+                                } catch (e) {
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text('Erreur: $e'),
+                                        backgroundColor: Colors.red,
+                                      ),
+                                    );
+                                    setDialogState(() => isSaving = false);
+                                  }
+                                }
+                              },
+                        icon: isSaving
+                            ? SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    Colors.white,
+                                  ),
+                                ),
+                              )
+                            : Icon(Icons.save),
+                        label: Text(
+                          isSaving ? 'Enregistrement...' : 'Enregistrer',
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.green,
+                          foregroundColor: Colors.white,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 24,
+                            vertical: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

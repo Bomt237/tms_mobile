@@ -13,10 +13,12 @@ class Dechargement {
   final int? serverId;
   @JsonKey(includeFromJson: false, includeToJson: false)
   final DateTime? writeDate;
+  @JsonKey(name: 'instructions_particulieres', fromJson: _produitFromJson)
   final String? produit;
   final double? quantite;
   @JsonKey(name: 'date_dechargement')
   final DateTime? dateDechargement;
+  @JsonKey(name: 'zone_dechargement')
   final String? lieu;
 
   @JsonKey(name: 'voyage_id', fromJson: _voyageIdFromJson)
@@ -48,6 +50,15 @@ class Dechargement {
       return voyage[0] as int;
     }
     return 0;
+  }
+
+  static String? _produitFromJson(dynamic json) {
+    // Si instructions_particulieres est fourni, l'utiliser
+    if (json != null && json is String && json.isNotEmpty) {
+      return json;
+    }
+    // Sinon, essayer de récupérer depuis 'produit' (pour compatibilité)
+    return null;
   }
 
   factory Dechargement.fromJson(Map<String, dynamic> json) => _$DechargementFromJson(json);

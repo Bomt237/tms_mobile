@@ -83,10 +83,13 @@ class SyncService {
         final pendingItems = await _database.getPendingSyncItems();
         if (pendingItems.isNotEmpty) {
           debugPrint('📤 [SYNC SERVICE] ${pendingItems.length} opération(s) en attente à synchroniser');
+          // Attendre un peu pour s'assurer que la session est bien restaurée
+          await Future.delayed(Duration(milliseconds: 500));
           await _performSync();
         } else {
           debugPrint('✅ [SYNC SERVICE] Aucune opération en attente, synchronisation des données distantes uniquement');
           // Même sans opérations en attente, synchroniser les données distantes
+          await Future.delayed(Duration(milliseconds: 500));
           await _performSync();
         }
       } else {
@@ -265,11 +268,15 @@ class SyncService {
       }
 
       if (!_odooService.isAuthenticated) {
-        final sessionValid = await _odooService.checkSession();
+        // Tenter une reconnexion automatique si la session est expirée
+        debugPrint('🔄 [Sync] Session expirée, tentative de reconnexion automatique...');
+        final sessionValid = await _odooService.checkSession(autoReconnect: true);
         if (!sessionValid) {
-          _notifySync(SyncEventType.failed, 'Session Odoo expirée');
+          debugPrint('❌ [Sync] Impossible de restaurer la session, synchronisation annulée');
+          _notifySync(SyncEventType.failed, 'Session Odoo expirée - Veuillez vous reconnecter');
           return;
         }
+        debugPrint('✅ [Sync] Reconnexion automatique réussie');
       }
 
   debugPrint('✅ [Sync] Session valide: userId=${_odooService.userId}, sessionId=${_odooService.sessionId}');
@@ -706,7 +713,7 @@ class SyncService {
           return await _odooService.createDepense(Depense.fromJson(data));
         case 'chargement':
           debugPrint('➡️ Envoi chargement…');
-          return await _odooService.createChargement(
+          final serverId = await _odooService.createChargement(
             voyageId: data['voyage_id'],
             produit: data['produit'],
             quantite: (data['quantite'] as num).toDouble(),
@@ -716,16 +723,51 @@ class SyncService {
             odometre: data['odometre'],
             agenceId: data['agence_id'],
           );
+          if (serverId != null) {
+            // Mettre à jour le chargement local avec serverId et synchronise: true
+            try {
+              final localId = item.recordId;
+              await (_database.update(_database.chargements)
+                    ..where((t) => t.id.equals(localId)))
+                  .write(ChargementsCompanion(
+                    serverId: Value(serverId),
+                    synchronise: const Value(true),
+                  ));
+              debugPrint('✅ Chargement local mis à jour: localId=$localId, serverId=$serverId');
+            } catch (e) {
+              debugPrint('⚠️ Erreur lors de la mise à jour du chargement local: $e');
+            }
+            return true;
+          }
+          return false;
         case 'dechargement':
           debugPrint('➡️ Envoi déchargement…');
-          return await _odooService.createDechargement(
+          final serverId = await _odooService.createDechargement(
             voyageId: data['voyage_id'],
             produit: data['produit'],
             date: DateTime.parse(data['date']),
+            lieu: data['lieu'],
             notes: data['notes'],
             odometre: data['odometre'],
             agenceId: data['agence_id'],
           );
+          if (serverId != null) {
+            // Mettre à jour le déchargement local avec serverId et synchronise: true
+            try {
+              final localId = item.recordId;
+              await (_database.update(_database.dechargements)
+                    ..where((t) => t.id.equals(localId)))
+                  .write(DechargementsCompanion(
+                    serverId: Value(serverId),
+                    synchronise: const Value(true),
+                  ));
+              debugPrint('✅ Déchargement local mis à jour: localId=$localId, serverId=$serverId');
+            } catch (e) {
+              debugPrint('⚠️ Erreur lors de la mise à jour du déchargement local: $e');
+            }
+            return true;
+          }
+          return false;
         case 'feedback':
           debugPrint('➡️ Envoi feedback…');
           final int? voyageId = data['voyage_id'];
@@ -737,7 +779,7 @@ class SyncService {
           // Si non fourni par l'UI, essayer d'utiliser le partner_id de la session
           contactId ??= _odooService.partnerId;
           contactId ??= await _odooService.getUserPartnerId();
-          final createdId = await _odooService.createFeedback(
+          final serverId = await _odooService.createFeedback(
             voyageId: voyageId,
             contactId: contactId,
             nom: data['nom'],
@@ -749,7 +791,23 @@ class SyncService {
                 : null,
             satisfaction: data['satisfaction'],
           );
-          return createdId != null;
+          if (serverId != null) {
+            // Mettre à jour le feedback local avec serverId et synchronise: true
+            try {
+              final localId = item.recordId;
+              await (_database.update(_database.feedbacks)
+                    ..where((t) => t.id.equals(localId)))
+                  .write(FeedbacksCompanion(
+                    serverId: Value(serverId),
+                    synchronise: const Value(true),
+                  ));
+              debugPrint('✅ Feedback local mis à jour: localId=$localId, serverId=$serverId');
+            } catch (e) {
+              debugPrint('⚠️ Erreur lors de la mise à jour du feedback local: $e');
+            }
+            return true;
+          }
+          return false;
         default:
           debugPrint('⚠️ Modèle non supporté: ${item.modelName}');
           return false;

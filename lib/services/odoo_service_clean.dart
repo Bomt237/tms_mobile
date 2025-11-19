@@ -93,7 +93,8 @@ class OdooService {
   }
 
   /// Créer un enregistrement de chargement minimal dans Odoo
-  Future<bool> createChargement({
+  /// Retourne l'ID créé dans Odoo, ou null en cas d'échec
+  Future<int?> createChargement({
     required int voyageId,
     required String produit,
     required double quantite,
@@ -110,12 +111,18 @@ class OdooService {
       );
       final Map<String, dynamic> vals = {
         // Requis (confirmés par fields_get)
-        'name': produit,
+        // 'name' est readonly et généré automatiquement, ne pas l'envoyer
         'agence_id': agenceId,
         'date_chargement': DateFormat('yyyy-MM-dd HH:mm:ss').format(date),
         'odometre_depart': odometre,
         // Relations usuelles
         'voyage_id': voyageId,
+        // Stocker le nom du produit dans instructions_particulieres
+        if (produit.isNotEmpty) 'instructions_particulieres': produit,
+        // Stocker le lieu dans zone_chargement
+        if (lieu != null && lieu.isNotEmpty) 'zone_chargement': lieu,
+        // Notes optionnelles
+        if (notes != null && notes.isNotEmpty) 'notes': notes,
       }..removeWhere((k, v) => v == null || v == false);
 
       // Compléter depuis la DB locale (agence / cargaison)
@@ -160,7 +167,21 @@ class OdooService {
         );
         if (resp.statusCode == 200) {
           final data = jsonDecode(resp.body);
-          if (data['result'] != null) return true;
+          if (data['result'] != null) {
+            // Odoo retourne l'ID de l'enregistrement créé
+            final createdId = data['result'] is int
+                ? data['result'] as int
+                : (data['result'] is List && data['result'].isNotEmpty)
+                ? data['result'][0] as int
+                : null;
+            if (createdId != null) {
+              print(
+                '[createChargement] ✅ Créé avec succès, ID Odoo: $createdId',
+              );
+              return createdId;
+            }
+            return null;
+          }
           if (data['error'] != null) {
             final err = data['error'];
             final msg = err['message'];
@@ -176,18 +197,20 @@ class OdooService {
           }
         }
       }
-      return false;
+      return null;
     } catch (e) {
       print('[createChargement] ❌ $e');
-      return false;
+      return null;
     }
   }
 
   /// Créer un enregistrement de déchargement minimal dans Odoo
-  Future<bool> createDechargement({
+  /// Retourne l'ID créé dans Odoo, ou null en cas d'échec
+  Future<int?> createDechargement({
     required int voyageId,
     required String produit,
     required DateTime date,
+    String? lieu,
     String? notes,
     int? odometre,
     int? agenceId,
@@ -199,13 +222,17 @@ class OdooService {
       );
       final Map<String, dynamic> vals = {
         // Requis d'après le modèle serveur
-        'name': produit,
+        // 'name' est readonly et généré automatiquement, ne pas l'envoyer
         'agence_id': agenceId,
         'date_dechargement': DateFormat('yyyy-MM-dd HH:mm:ss').format(date),
         'odometre_arrivee': odometre,
         // Relations usuelles
         'voyage_id': voyageId,
-        // Optionnel
+        // Stocker le nom du produit dans instructions_particulieres
+        if (produit.isNotEmpty) 'instructions_particulieres': produit,
+        // Stocker le lieu dans zone_dechargement
+        if (lieu != null && lieu.isNotEmpty) 'zone_dechargement': lieu,
+        // Notes optionnelles
         if (notes != null && notes.isNotEmpty) 'notes': notes,
       }..removeWhere((k, v) => v == null || v == false);
 
@@ -259,7 +286,21 @@ class OdooService {
         );
         if (resp.statusCode == 200) {
           final data = jsonDecode(resp.body);
-          if (data['result'] != null) return true;
+          if (data['result'] != null) {
+            // Odoo retourne l'ID de l'enregistrement créé
+            final createdId = data['result'] is int
+                ? data['result'] as int
+                : (data['result'] is List && data['result'].isNotEmpty)
+                ? data['result'][0] as int
+                : null;
+            if (createdId != null) {
+              print(
+                '[createDechargement] ✅ Créé avec succès, ID Odoo: $createdId',
+              );
+              return createdId;
+            }
+            return null;
+          }
           if (data['error'] != null) {
             final err = data['error'];
             final msg = err['message'];
@@ -274,10 +315,10 @@ class OdooService {
           }
         }
       }
-      return false;
+      return null;
     } catch (e) {
       print('[createDechargement] ❌ $e');
-      return false;
+      return null;
     }
   }
 
@@ -1851,6 +1892,9 @@ class OdooService {
                     "poids_total",
                     "volume_total",
                     "odometre_depart",
+                    "instructions_particulieres",
+                    "zone_chargement",
+                    "notes",
                   ],
                   "order": "date_chargement desc",
                 },
@@ -1915,11 +1959,14 @@ class OdooService {
                   "domain": [],
                   "fields": [
                     "id",
-                    "name", // servira de libellé produit
+                    "name",
                     "voyage_id",
                     "agence_id",
                     "date_dechargement",
                     "odometre_arrivee",
+                    "instructions_particulieres",
+                    "zone_dechargement",
+                    "notes",
                   ],
                   "order": "date_dechargement desc",
                 },
@@ -2668,6 +2715,50 @@ class OdooService {
     try {
       print("[createIncident] Session id $_sessionId");
       print("[createIncident] User id $_userId");
+
+      // Validation: voyage_id est requis
+      if (incident.voyageId == null) {
+        print(
+          '[createIncident] ❌ voyage_id est null, impossible de créer l\'incident',
+        );
+        throw Exception('voyage_id est requis pour créer un incident');
+      }
+
+      // Construire le payload en omettant les champs null/vides
+      final Map<String, dynamic> vals = {
+        'voyage_id': incident.voyageId!,
+        'type_incident': incident.typeIncident.name,
+        'gravite': incident.gravite.name,
+        'date_incident': incident.dateIncident.toIso8601String(),
+        'description': incident.description,
+        'status': incident.status, // Envoyer explicitement le statut
+      };
+
+      // Ne pas envoyer vehicle_id car c'est un champ related (calculé automatiquement depuis voyage_id.vehicle_id)
+      // Odoo le calcule automatiquement, l'envoyer pourrait causer un TypeError
+
+      // Ajouter latitude et longitude séparément si la localisation est disponible
+      if (incident.hasLocation &&
+          incident.latitude != 0.0 &&
+          incident.longitude != 0.0) {
+        vals['latitude'] = incident.latitude;
+        vals['longitude'] = incident.longitude;
+        // Optionnel: aussi envoyer coordonnees_gps comme string
+        vals['coordonnees_gps'] = '${incident.latitude},${incident.longitude}';
+      }
+
+      // Ajouter lieu_incident seulement s'il n'est pas vide
+      if (incident.lieuIncident != null && incident.lieuIncident!.isNotEmpty) {
+        vals['lieu_incident'] = incident.lieuIncident;
+      }
+
+      // Ajouter observations seulement s'il n'est pas vide
+      if (incident.observations != null && incident.observations!.isNotEmpty) {
+        vals['observations'] = incident.observations;
+      }
+
+      print('[createIncident] Payload: ${jsonEncode(vals)}');
+
       final response = await http.post(
         Uri.parse('$_baseUrl/web/dataset/call_kw'),
         headers: {
@@ -2680,33 +2771,27 @@ class OdooService {
           'params': {
             'model': 'sil.incident',
             'method': 'create',
-            'args': [
-              {
-                'voyage_id': incident.voyageId,
-                'vehicle_id': incident.vehicleId,
-                'type_incident': incident.typeIncident.name,
-                'gravite': incident.gravite.name,
-                'date_incident': incident.dateIncident.toIso8601String(),
-                'coordonnees_gps': incident.hasLocation
-                    ? '${incident.latitude},${incident.longitude}'
-                    : null,
-                'description': incident.description,
-                'lieu_incident': incident.lieuIncident,
-                'observations': incident.observations,
-              },
-            ],
+            'args': [vals],
           },
           'id': 1,
         }),
       );
 
+      print('[createIncident] HTTP Status: ${response.statusCode}');
+      print('[createIncident] Response: ${response.body}');
+
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
+        if (data['error'] != null) {
+          print('[createIncident] ❌ Erreur Odoo: ${data['error']}');
+          return false;
+        }
         return data['result'] != null;
       }
       return false;
-    } catch (e) {
+    } catch (e, stackTrace) {
       print('[createIncident] ❌ Erreur lors de la création de l\'incident: $e');
+      print('[createIncident] StackTrace: $stackTrace');
       return false;
     }
   }

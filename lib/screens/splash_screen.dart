@@ -82,7 +82,7 @@ class _SplashScreenState extends State<SplashScreen>
       }
       
       // Attendre un peu plus pour s'assurer que la session est bien restaurée
-      await Future.delayed(Duration(milliseconds: 200));
+      await Future.delayed(Duration(milliseconds: 300));
       
       if (!mounted || _hasNavigated) return;
       
@@ -90,10 +90,19 @@ class _SplashScreenState extends State<SplashScreen>
       final isAuthenticated = appProvider.isAuthenticated;
       print('🚀 [SplashScreen] Navigation: isAuthenticated=$isAuthenticated, isLoading=${appProvider.isLoading}');
       
+      // Utiliser addPostFrameCallback pour s'assurer que la navigation se fait après le frame actuel
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _hasNavigated) return;
         _hasNavigated = true;
         print('🎯 [SplashScreen] Navigation vers: ${isAuthenticated ? "HomeScreen" : "LoginScreen"}');
+        _navigateToNextScreen(isAuthenticated);
+      });
+      
+      // Solution de secours: forcer la navigation après 500ms si elle ne s'est pas faite
+      Future.delayed(Duration(milliseconds: 500), () {
+        if (!mounted || _hasNavigated) return;
+        _hasNavigated = true;
+        print('⚠️ [SplashScreen] Navigation de secours déclenchée');
         _navigateToNextScreen(isAuthenticated);
       });
     } catch (e) {
@@ -101,7 +110,11 @@ class _SplashScreenState extends State<SplashScreen>
       // En cas d'erreur, naviguer vers LoginScreen par sécurité
       if (!mounted || _hasNavigated) return;
       _hasNavigated = true;
-      _navigateToNextScreen(false);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _navigateToNextScreen(false);
+        }
+      });
     }
   }
 
@@ -127,11 +140,25 @@ class _SplashScreenState extends State<SplashScreen>
     return Consumer<AppProvider>(
       builder: (context, appProvider, child) {
         // Si le chargement est terminé et qu'on n'a pas encore navigué, déclencher la navigation
-        if (!appProvider.isLoading && !_hasNavigated && !_initializationStarted) {
-          _initializationStarted = true;
+        // Cette logique sert de solution de secours si _waitForInitialization ne déclenche pas la navigation
+        if (!appProvider.isLoading && !_hasNavigated && _initializationStarted) {
+          // Le chargement est terminé, vérifier si on doit naviguer
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!_hasNavigated) {
-              _waitForInitialization();
+            if (!_hasNavigated && mounted) {
+              final isAuthenticated = appProvider.isAuthenticated;
+              _hasNavigated = true;
+              print('🎯 [SplashScreen] Navigation depuis build (secours): ${isAuthenticated ? "HomeScreen" : "LoginScreen"}');
+              _navigateToNextScreen(isAuthenticated);
+            }
+          });
+          
+          // Double sécurité: forcer la navigation après 1 seconde si elle ne s'est pas faite
+          Future.delayed(Duration(seconds: 1), () {
+            if (!_hasNavigated && mounted) {
+              final isAuthenticated = appProvider.isAuthenticated;
+              _hasNavigated = true;
+              print('⚠️ [SplashScreen] Navigation forcée depuis build après timeout');
+              _navigateToNextScreen(isAuthenticated);
             }
           });
         }

@@ -8,21 +8,21 @@ part of 'chargement.dart';
 
 Chargement _$ChargementFromJson(Map<String, dynamic> json) => Chargement(
   id: (json['id'] as num).toInt(),
-  produit: json['produit'] as String?,
+  produit: Chargement._produitFromJson(json['instructions_particulieres']),
   quantite: (json['quantite'] as num?)?.toDouble(),
   dateChargement: json['date_chargement'] == null
       ? null
       : DateTime.parse(json['date_chargement'] as String),
-  lieu: json['lieu'] as String?,
+  lieu: json['zone_chargement'] as String?,
   voyageId: Chargement._voyageIdFromJson(json['voyage_id']),
 );
 
 Map<String, dynamic> _$ChargementToJson(Chargement instance) =>
     <String, dynamic>{
       'id': instance.id,
-      'produit': instance.produit,
+      'instructions_particulieres': instance.produit,
       'quantite': instance.quantite,
       'date_chargement': instance.dateChargement?.toIso8601String(),
-      'lieu': instance.lieu,
+      'zone_chargement': instance.lieu,
       'voyage_id': instance.voyageId,
     };
