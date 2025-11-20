@@ -17,6 +17,12 @@ import '../models/vehicle.dart';
 import 'sync_service.dart';
 
 class OdooService {
+  // Fonction utilitaire pour formater les dates au format Odoo (sans microsecondes)
+  // Utilise le même format que createChargement et createDechargement
+  static String formatOdooDate(DateTime dt) {
+    return DateFormat('yyyy-MM-dd HH:mm:ss').format(dt);
+  }
+
   // Configuration dynamique lue depuis SharedPreferences
   String? _server; // ex: '162.19.169.28'
   int? _port; // ex: 12169
@@ -1866,6 +1872,17 @@ class OdooService {
     if (!isAuthenticated || voyageIds.isEmpty) return [];
 
     try {
+      // Construire le domaine de filtrage par voyage_id
+      final List<dynamic> domain = [
+        ['voyage_id', 'in', voyageIds]
+      ];
+      if (since != null) {
+        domain.add(['write_date', '>=', _formatOdooDate(since)]);
+      }
+
+      print('🔍 [getChargements] Récupération pour voyages: $voyageIds');
+      print('🔍 [getChargements] Domaine: $domain');
+
       final response = await http
           .post(
             Uri.parse('$baseUrl/web/dataset/call_kw'),
@@ -1881,7 +1898,7 @@ class OdooService {
                 "method": "search_read",
                 "args": [],
                 "kwargs": {
-                  "domain": [],
+                  "domain": domain,
                   "fields": [
                     "id",
                     "name",
@@ -1906,9 +1923,18 @@ class OdooService {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
+        print('🔍 [getChargements] Réponse Odoo: ${data['result']?.length ?? 0} chargement(s)');
         if (data['result'] != null) {
           final List raw = data['result'] as List;
-          final chargements = raw.map((e) => Chargement.fromJson(e)).toList();
+          // Filtrer pour ne garder que ceux liés aux voyages demandés (sécurité supplémentaire)
+          final filteredRaw = raw.where((e) {
+            final voyageId = (e['voyage_id'] is List && (e['voyage_id'] as List).isNotEmpty)
+                ? (e['voyage_id'] as List)[0] as int?
+                : null;
+            return voyageId != null && voyageIds.contains(voyageId);
+          }).toList();
+          print('🔍 [getChargements] Après filtrage: ${filteredRaw.length} chargement(s)');
+          final chargements = filteredRaw.map((e) => Chargement.fromJson(e)).toList();
 
           // Sauvegarder automatiquement en local (principe local-first)
           try {
@@ -1980,7 +2006,23 @@ class OdooService {
         final data = jsonDecode(response.body);
         if (data['result'] != null) {
           final List raw = data['result'] as List;
-          final dechargements = raw
+          // Nettoyer les données avant le parsing (Odoo peut retourner false pour les champs vides)
+          final cleanedRaw = raw.map((e) {
+            final cleaned = Map<String, dynamic>.from(e);
+            // Convertir false/null en chaîne vide pour les champs texte
+            final textFields = [
+              'instructions_particulieres',
+              'zone_dechargement',
+              'notes',
+            ];
+            for (final field in textFields) {
+              if (cleaned[field] == null || cleaned[field] == false) {
+                cleaned[field] = '';
+              }
+            }
+            return cleaned;
+          }).toList();
+          final dechargements = cleanedRaw
               .map((e) => Dechargement.fromJson(e))
               .toList();
 
@@ -2724,23 +2766,28 @@ class OdooService {
         throw Exception('voyage_id est requis pour créer un incident');
       }
 
-      // Construire le payload en omettant les champs null/vides
+      // Construire le payload avec uniquement les champs requis et essentiels
+      // Format minimal comme dans la documentation Odoo
       final Map<String, dynamic> vals = {
         'voyage_id': incident.voyageId!,
         'type_incident': incident.typeIncident.name,
         'gravite': incident.gravite.name,
-        'date_incident': incident.dateIncident.toIso8601String(),
+        // Format de date Odoo (sans microsecondes) : "2025-11-19 13:43:47"
+        'date_incident': formatOdooDate(incident.dateIncident),
         'description': incident.description,
-        'status': incident.status, // Envoyer explicitement le statut
+        // Ne pas envoyer status - il a une valeur par défaut dans le modèle Odoo
       };
 
       // Ne pas envoyer vehicle_id car c'est un champ related (calculé automatiquement depuis voyage_id.vehicle_id)
       // Odoo le calcule automatiquement, l'envoyer pourrait causer un TypeError
 
       // Ajouter latitude et longitude séparément si la localisation est disponible
+      // Ne pas envoyer si les valeurs sont 0.0 car cela pourrait causer un TypeError avec digits=(10, 7)
       if (incident.hasLocation &&
           incident.latitude != 0.0 &&
-          incident.longitude != 0.0) {
+          incident.longitude != 0.0 &&
+          incident.latitude.abs() > 0.0000001 &&
+          incident.longitude.abs() > 0.0000001) {
         vals['latitude'] = incident.latitude;
         vals['longitude'] = incident.longitude;
         // Optionnel: aussi envoyer coordonnees_gps comme string
@@ -2756,6 +2803,12 @@ class OdooService {
       if (incident.observations != null && incident.observations!.isNotEmpty) {
         vals['observations'] = incident.observations;
       }
+
+      // S'assurer qu'aucun champ null n'est envoyé (Odoo n'accepte pas null pour Many2one)
+      vals.removeWhere((key, value) => value == null);
+
+      // Debug: afficher le format de date pour vérification
+      print('[createIncident] Date formatée: ${vals['date_incident']}');
 
       print('[createIncident] Payload: ${jsonEncode(vals)}');
 
@@ -3786,14 +3839,20 @@ class OdooService {
   }
 
   /// Récupérer les incidents depuis Odoo (sil.incident)
-  Future<List<Incident>> getIncidents({DateTime? since}) async {
+  Future<List<Incident>> getIncidents({DateTime? since, List<int>? voyageIds}) async {
     if (!isAuthenticated) throw Exception('Non authentifié');
 
     try {
       final List<dynamic> domain = [];
+      if (voyageIds != null && voyageIds.isNotEmpty) {
+        domain.add(['voyage_id', 'in', voyageIds]);
+      }
       if (since != null) {
         domain.add(['write_date', '>=', _formatOdooDate(since)]);
       }
+
+      print('🔍 [getIncidents] Récupération ${voyageIds != null ? 'pour voyages: $voyageIds' : 'de tous les incidents'}');
+      print('🔍 [getIncidents] Domaine: $domain');
 
       final response = await http
           .post(
@@ -3836,6 +3895,7 @@ class OdooService {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
+        print('🔍 [getIncidents] Réponse Odoo: ${data['result']?.length ?? 0} incident(s)');
         if (data['result'] != null) {
           final List<dynamic> records = data['result'];
           final incidents = records.map((r) {
@@ -3918,14 +3978,20 @@ class OdooService {
   }
 
   /// Récupérer les dépenses depuis Odoo (sil.depense)
-  Future<List<Depense>> getDepenses({DateTime? since}) async {
+  Future<List<Depense>> getDepenses({DateTime? since, List<int>? voyageIds}) async {
     if (!isAuthenticated) throw Exception('Non authentifié');
 
     try {
       final List<dynamic> domain = [];
+      if (voyageIds != null && voyageIds.isNotEmpty) {
+        domain.add(['voyage_id', 'in', voyageIds]);
+      }
       if (since != null) {
         domain.add(['write_date', '>=', _formatOdooDate(since)]);
       }
+
+      print('🔍 [getDepenses] Récupération ${voyageIds != null ? 'pour voyages: $voyageIds' : 'de toutes les dépenses'}');
+      print('🔍 [getDepenses] Domaine: $domain');
 
       final response = await http
           .post(

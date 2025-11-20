@@ -1100,11 +1100,21 @@ class AppProvider extends ChangeNotifier {
 
       // 2. PUIS AJOUTER À LA FILE DE SYNCHRONISATION (pour envoi ultérieur à Odoo)
       try {
+        // Préparer les données pour la queue en supprimant vehicleId si null
+        // (Odoo n'accepte pas null pour les champs Many2one, et vehicle_id est un champ related)
+        final jsonData = incident.toJson();
+        // Supprimer vehicleId si null (on ne l'envoie pas à Odoo de toute façon)
+        if (jsonData['vehicleId'] == null) {
+          jsonData.remove('vehicleId');
+        }
+        // Supprimer tous les autres champs null pour éviter les problèmes
+        jsonData.removeWhere((key, value) => value == null);
+
         await SyncService().addToSyncQueue(
           modelName: 'incident',
           recordId: incident.id,
           operation: 'create',
-          data: incident.toJson(),
+          data: jsonData,
         );
         debugPrint('✅ Incident ajouté à la file de synchronisation');
 

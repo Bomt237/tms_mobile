@@ -463,6 +463,11 @@ class SyncService {
   Future<Map<String,String>> _downloadUpdatedData() async {
     final results = <String,String>{};
     try {
+      // Vérifier la session avant chaque étape importante
+      if (!_odooService.isAuthenticated) {
+        await _odooService.checkSession(autoReconnect: true);
+      }
+
       // 1) Voyages (incrémental) + véhicules associés
       _notifySync(SyncEventType.progress, '📦 Synchronisation des voyages...');
       final sinceVoyage = await _database.getMaxVoyageWriteDate();
@@ -474,6 +479,10 @@ class SyncService {
       _notifySync(SyncEventType.progress, '✅ Voyages mis à jour: ${voyageIds.length}');
 
       // 2) Réservations incrémentales
+      // Vérifier la session avant cette étape (souvent la session expire ici)
+      if (!_odooService.isAuthenticated) {
+        await _odooService.checkSession(autoReconnect: true);
+      }
       _notifySync(SyncEventType.progress, '📋 Synchronisation des réservations...');
       final sinceRes = await _database.getMaxReservationWriteDate();
       final reservations = await _odooService.getReservations(since: sinceRes);
@@ -524,13 +533,21 @@ class SyncService {
       }
 
       // 6) Incidents
+      // Vérifier la session avant cette étape
+      if (!_odooService.isAuthenticated) {
+        await _odooService.checkSession(autoReconnect: true);
+      }
       _notifySync(SyncEventType.progress, '⚠️ Synchronisation des incidents...');
-      results['incidents'] = await _downloadIncidents();
+      results['incidents'] = await _downloadIncidents(voyageIds: voyageIds);
       _notifySync(SyncEventType.progress, '✅ Incidents mis à jour');
 
       // 7) Dépenses
+      // Vérifier la session avant cette étape
+      if (!_odooService.isAuthenticated) {
+        await _odooService.checkSession(autoReconnect: true);
+      }
       _notifySync(SyncEventType.progress, '💰 Synchronisation des dépenses...');
-      results['depenses'] = await _downloadDepenses();
+      results['depenses'] = await _downloadDepenses(voyageIds: voyageIds);
       _notifySync(SyncEventType.progress, '✅ Dépenses mises à jour');
 
     } catch (e, stack) {
@@ -541,6 +558,7 @@ class SyncService {
   }
 
   /// Téléchargement des voyages et des véhicules associés
+  /// Récupère automatiquement aussi les chargements, déchargements, incidents, dépenses et feedbacks
   Future<Map<String, dynamic>> _downloadVoyagesAndVehicles({DateTime? since}) async {
     final results = <String, dynamic>{'voyages': 'failed', 'vehicles': 'failed'};
     try {
@@ -557,7 +575,7 @@ class SyncService {
         }
       }
       
-  await _saveVoyagesToDb(voyages);
+      await _saveVoyagesToDb(voyages);
       results['voyages'] = 'ok';
       
       if (vehicleIds.isNotEmpty) {
@@ -566,6 +584,127 @@ class SyncService {
         results['vehicles'] = 'ok';
       } else {
         results['vehicles'] = 'skipped';
+      }
+
+      // Télécharger automatiquement les données associées aux voyages
+      if (voyageIds.isNotEmpty) {
+        debugPrint('📦 Téléchargement automatique des données associées aux ${voyageIds.length} voyage(s)...');
+        
+        // 1. Chargements
+        try {
+          debugPrint('📥 Téléchargement des chargements...');
+          final chargements = await _odooService.getChargements(voyageIds);
+          for (final chargement in chargements) {
+            await _database.upsertChargementByServerId(chargement.toCompanion());
+          }
+          debugPrint('✅ ${chargements.length} chargement(s) téléchargé(s) et sauvegardé(s)');
+          results['chargements'] = 'ok';
+        } catch (e) {
+          debugPrint('❌ Erreur téléchargement chargements: $e');
+          results['chargements'] = 'failed';
+        }
+
+        // 2. Déchargements
+        try {
+          debugPrint('📥 Téléchargement des déchargements...');
+          final dechargements = await _odooService.getDechargements(voyageIds);
+          for (final dechargement in dechargements) {
+            await _database.upsertDechargementByServerId(dechargement.toCompanion());
+          }
+          debugPrint('✅ ${dechargements.length} déchargement(s) téléchargé(s) et sauvegardé(s)');
+          results['dechargements'] = 'ok';
+        } catch (e) {
+          debugPrint('❌ Erreur téléchargement déchargements: $e');
+          results['dechargements'] = 'failed';
+        }
+
+        // 3. Feedbacks (pour chaque voyage)
+        try {
+          debugPrint('📥 Téléchargement des feedbacks...');
+          int totalFeedbacks = 0;
+          for (final voyageId in voyageIds) {
+            final feedbacks = await _odooService.getFeedbacks(voyageId: voyageId);
+            for (final feedback in feedbacks) {
+              try {
+                // Parser les données du feedback (même format que dans getFeedbacks)
+                final contactId =
+                    (feedback['contact_id'] is List &&
+                        (feedback['contact_id'] as List).isNotEmpty)
+                    ? (feedback['contact_id'] as List)[0] as int?
+                    : feedback['contact_id'] as int?;
+                final dateLivraisonStr = feedback['date_livraison'];
+                final dateLivraison =
+                    (dateLivraisonStr != null && dateLivraisonStr is String)
+                    ? DateTime.tryParse(dateLivraisonStr)
+                    : null;
+                final writeDateStr = feedback['write_date'];
+                final writeDate = (writeDateStr != null && writeDateStr is String)
+                    ? DateTime.tryParse(writeDateStr)
+                    : null;
+
+                await _database.upsertFeedbackByServerId(
+                  FeedbacksCompanion(
+                    serverId: Value(feedback['id'] as int),
+                    voyageId: Value(voyageId),
+                    contactId: Value(contactId),
+                    nom: Value(feedback['nom'] as String?),
+                    telephone: Value(feedback['telephone'] as String?),
+                    lieu: Value(feedback['lieu'] as String?),
+                    observation: Value(feedback['observation'] as String?),
+                    dateLivraison: Value(dateLivraison),
+                    satisfaction: Value(feedback['satisfaction'] as String?),
+                    writeDate: Value(writeDate),
+                    synchronise: const Value(true),
+                    active: const Value(true),
+                  ),
+                );
+                totalFeedbacks++;
+              } catch (e) {
+                debugPrint('⚠️ Erreur sauvegarde feedback ${feedback['id']}: $e');
+              }
+            }
+          }
+          debugPrint('✅ $totalFeedbacks feedback(s) téléchargé(s) et sauvegardé(s)');
+          results['feedbacks'] = 'ok';
+        } catch (e) {
+          debugPrint('❌ Erreur téléchargement feedbacks: $e');
+          results['feedbacks'] = 'failed';
+        }
+
+        // 4. Incidents (filtrés par voyage_id)
+        try {
+          debugPrint('📥 Téléchargement des incidents...');
+          final incidents = await _odooService.getIncidents(since: since, voyageIds: voyageIds);
+          for (final incident in incidents) {
+            await _database.upsertIncidentByServerId(incident.toCompanion());
+          }
+          debugPrint('✅ ${incidents.length} incident(s) téléchargé(s) et sauvegardé(s)');
+          results['incidents'] = 'ok';
+        } catch (e) {
+          debugPrint('❌ Erreur téléchargement incidents: $e');
+          results['incidents'] = 'failed';
+        }
+
+        // 5. Dépenses (filtrées par voyage_id)
+        try {
+          debugPrint('📥 Téléchargement des dépenses...');
+          final depenses = await _odooService.getDepenses(since: since, voyageIds: voyageIds);
+          for (final depense in depenses) {
+            await _database.upsertDepenseByServerId(depense.toCompanion());
+          }
+          debugPrint('✅ ${depenses.length} dépense(s) téléchargée(s) et sauvegardée(s)');
+          results['depenses'] = 'ok';
+        } catch (e) {
+          debugPrint('❌ Erreur téléchargement dépenses: $e');
+          results['depenses'] = 'failed';
+        }
+      } else {
+        debugPrint('⚠️ Aucun voyage à traiter, données associées ignorées');
+        results['chargements'] = 'skipped';
+        results['dechargements'] = 'skipped';
+        results['feedbacks'] = 'skipped';
+        results['incidents'] = 'skipped';
+        results['depenses'] = 'skipped';
       }
 
       results['voyageIds'] = voyageIds;
@@ -668,9 +807,9 @@ class SyncService {
   }
 
   /// Téléchargement des incidents
-  Future<String> _downloadIncidents() async {
+  Future<String> _downloadIncidents({List<int>? voyageIds}) async {
     try {
-      final incidents = await _odooService.getIncidents();
+      final incidents = await _odooService.getIncidents(voyageIds: voyageIds);
       debugPrint('✅ ${incidents.length} incidents récupérés');
       for (final incident in incidents) {
         final companion = incident.toCompanion();
@@ -685,9 +824,9 @@ class SyncService {
   }
 
   /// Téléchargement des dépenses
-  Future<String> _downloadDepenses() async {
+  Future<String> _downloadDepenses({List<int>? voyageIds}) async {
     try {
-      final depenses = await _odooService.getDepenses();
+      final depenses = await _odooService.getDepenses(voyageIds: voyageIds);
       debugPrint('✅ ${depenses.length} dépenses récupérées');
       for (final depense in depenses) {
         final companion = depense.toCompanion();
@@ -707,7 +846,15 @@ class SyncService {
       switch (item.modelName) {
         case 'incident':
           debugPrint('➡️ Envoi incident…');
-          return await _odooService.createIncident(Incident.fromJson(data));
+          // Nettoyer les données de la queue : supprimer vehicleId si null
+          // (pour gérer les anciennes entrées dans la queue)
+          final cleanedData = Map<String, dynamic>.from(data);
+          if (cleanedData['vehicleId'] == null) {
+            cleanedData.remove('vehicleId');
+          }
+          // Supprimer tous les autres champs null
+          cleanedData.removeWhere((key, value) => value == null);
+          return await _odooService.createIncident(Incident.fromJson(cleanedData));
         case 'depense':
           debugPrint('➡️ Envoi dépense…');
           return await _odooService.createDepense(Depense.fromJson(data));
