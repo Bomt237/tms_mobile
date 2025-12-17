@@ -1474,6 +1474,27 @@ class AppProvider extends ChangeNotifier {
     }
   }
 
+  /// Appliquer des paramètres de connexion en mémoire (sans persister),
+  /// utile pour que la connexion utilise bien les champs saisis à l'écran.
+  Future<void> setConnectionInMemory({
+    required String server,
+    required int port,
+    required String database,
+    required String username,
+  }) async {
+    try {
+      await _odooService.setConnection(
+        server: server,
+        port: port,
+        database: database,
+        username: username,
+        persist: false,
+      );
+    } catch (e) {
+      _setError(e.toString());
+    }
+  }
+
   // Chargement des paramètres de connexion
   Future<Map<String, dynamic>?> loadConnectionSettings() async {
     try {

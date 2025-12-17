@@ -1,8 +1,8 @@
 import 'dart:async';
-import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
 import '../models/voyage.dart';
 import '../services/location_service.dart';
 import '../utils/app_theme.dart';
@@ -24,15 +24,18 @@ class MapsNavigationScreen extends StatefulWidget {
 }
 
 class _MapsNavigationScreenState extends State<MapsNavigationScreen> {
-  GoogleMapController? _mapController;
+  final MapController _mapController = MapController();
   final LocationService _locationService = LocationService();
   
   LatLng? _currentPosition;
   LatLng? _destination;
   String? _destinationName;
   
-  Set<Marker> _markers = {};
-  Set<Polyline> _polylines = {};
+  String _tileUrlTemplate = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  String _tileAttribution =
+      '© contributeurs OpenStreetMap (ODbL) • https://www.openstreetmap.org/copyright';
+  List<Marker> _markers = [];
+  List<Polyline> _polylines = [];
   
   bool _isNavigating = false;
   bool _isTrackingLocation = false;
@@ -109,22 +112,43 @@ class _MapsNavigationScreenState extends State<MapsNavigationScreen> {
   }
 
   Widget _buildMap() {
-    return GoogleMap(
-      onMapCreated: _onMapCreated,
-      initialCameraPosition: CameraPosition(
-        target: _currentPosition ?? const LatLng(4.0511, 9.7679), // Douala par défaut
-        zoom: 15.0,
+    final center = _currentPosition ?? const LatLng(4.0511, 9.7679); // Douala
+    return FlutterMap(
+      mapController: _mapController,
+      options: MapOptions(
+        initialCenter: center,
+        initialZoom: 15.0,
+        onTap: (tapPosition, point) => _onMapTap(point),
       ),
-      markers: _markers,
-      polylines: _polylines,
-      myLocationEnabled: true,
-      myLocationButtonEnabled: false,
-      trafficEnabled: true,
-      buildingsEnabled: true,
-      compassEnabled: true,
-      zoomControlsEnabled: false,
-      mapToolbarEnabled: false,
-      onTap: _onMapTap,
+      children: [
+        TileLayer(
+          urlTemplate: _tileUrlTemplate,
+          userAgentPackageName: 'com.example.tms_app',
+          maxZoom: 19,
+        ),
+        PolylineLayer(
+          polylines: _polylines,
+        ),
+        MarkerLayer(
+          markers: _markers,
+        ),
+        // Attribution
+        Positioned(
+          left: 8,
+          bottom: 8,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.85),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              _tileAttribution,
+              style: const TextStyle(fontSize: 10),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -458,6 +482,13 @@ class _MapsNavigationScreenState extends State<MapsNavigationScreen> {
     
     if (_destination != null) {
       _addDestinationMarker();
+      // Ajuster la vue dès que possible (après le premier frame) si on a aussi la position courante
+      if (_currentPosition != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          _fitMarkersOnScreen();
+        });
+      }
     }
   }
 
@@ -517,18 +548,6 @@ class _MapsNavigationScreenState extends State<MapsNavigationScreen> {
   }
 
   // Méthodes de contrôle de la carte
-  void _onMapCreated(GoogleMapController controller) {
-    _mapController = controller;
-    
-    if (_currentPosition != null) {
-      _centerOnCurrentLocation();
-    }
-    
-    if (_destination != null && _currentPosition != null) {
-      _fitMarkersOnScreen();
-    }
-  }
-
   void _onMapTap(LatLng position) {
     if (!_isNavigating) {
       _showDestinationDialog(position);
@@ -613,30 +632,51 @@ class _MapsNavigationScreenState extends State<MapsNavigationScreen> {
   void _addCurrentLocationMarker() {
     if (_currentPosition == null) return;
     
-    _markers.add(Marker(
-      markerId: const MarkerId('current_location'),
-      position: _currentPosition!,
-      icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueBlue),
-      infoWindow: const InfoWindow(title: 'Ma position'),
-    ));
+    _markers = _markers.where((m) => m.key != const ValueKey('current_location')).toList();
+    _markers.add(
+      Marker(
+        key: const ValueKey('current_location'),
+        point: _currentPosition!,
+        width: 40,
+        height: 40,
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.blue.withOpacity(0.85),
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white, width: 3),
+          ),
+          child: const Icon(Icons.my_location, color: Colors.white, size: 18),
+        ),
+      ),
+    );
   }
 
   void _updateCurrentLocationMarker() {
     if (_currentPosition == null) return;
     
-    _markers.removeWhere((marker) => marker.markerId.value == 'current_location');
     _addCurrentLocationMarker();
   }
 
   void _addDestinationMarker() {
     if (_destination == null) return;
     
-    _markers.add(Marker(
-      markerId: const MarkerId('destination'),
-      position: _destination!,
-      icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueRed),
-      infoWindow: InfoWindow(title: _destinationName ?? 'Destination'),
-    ));
+    _markers = _markers.where((m) => m.key != const ValueKey('destination')).toList();
+    _markers.add(
+      Marker(
+        key: const ValueKey('destination'),
+        point: _destination!,
+        width: 40,
+        height: 40,
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.red.withOpacity(0.85),
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white, width: 3),
+          ),
+          child: const Icon(Icons.flag, color: Colors.white, size: 18),
+        ),
+      ),
+    );
   }
 
   // Méthodes de routage
@@ -645,67 +685,43 @@ class _MapsNavigationScreenState extends State<MapsNavigationScreen> {
     
     // Route simple (ligne droite) - En production, utiliser une API de routage
     final polyline = Polyline(
-      polylineId: const PolylineId('route'),
       points: [_currentPosition!, _destination!],
       color: Colors.blue,
-      width: 5,
-      patterns: [PatternItem.dash(20), PatternItem.gap(10)],
+      strokeWidth: 5,
+      pattern: StrokePattern.dashed(segments: [20.0, 10.0]),
     );
-    
+
     setState(() {
-      _polylines.add(polyline);
+      _polylines = [polyline];
     });
   }
 
   // Méthodes de contrôle de la caméra
   void _centerOnCurrentLocation() {
-    if (_mapController == null || _currentPosition == null) return;
-    
-    _mapController!.animateCamera(
-      CameraUpdate.newCameraPosition(
-        CameraPosition(
-          target: _currentPosition!,
-          zoom: 16.0,
-        ),
+    if (_currentPosition == null) return;
+    _mapController.move(_currentPosition!, 16.0);
+  }
+
+  void _fitMarkersOnScreen() {
+    if (_currentPosition == null || _destination == null) return;
+    final bounds = LatLngBounds.fromPoints([_currentPosition!, _destination!]);
+    // Padding approximatif en zoomant un peu si nécessaire.
+    _mapController.fitCamera(
+      CameraFit.bounds(
+        bounds: bounds,
+        padding: const EdgeInsets.all(80),
       ),
     );
   }
 
-  void _fitMarkersOnScreen() {
-    if (_mapController == null || _markers.length < 2) return;
-    
-    final bounds = _calculateBounds(_markers.map((m) => m.position).toList());
-    
-    _mapController!.animateCamera(
-      CameraUpdate.newLatLngBounds(bounds, 100.0),
-    );
-  }
-
-  LatLngBounds _calculateBounds(List<LatLng> positions) {
-    double minLat = positions.first.latitude;
-    double maxLat = positions.first.latitude;
-    double minLng = positions.first.longitude;
-    double maxLng = positions.first.longitude;
-    
-    for (final position in positions) {
-      minLat = min(minLat, position.latitude);
-      maxLat = max(maxLat, position.latitude);
-      minLng = min(minLng, position.longitude);
-      maxLng = max(maxLng, position.longitude);
-    }
-    
-    return LatLngBounds(
-      southwest: LatLng(minLat, minLng),
-      northeast: LatLng(maxLat, maxLng),
-    );
-  }
-
   void _zoomIn() {
-    _mapController?.animateCamera(CameraUpdate.zoomIn());
+    final current = _mapController.camera.zoom;
+    _mapController.move(_mapController.camera.center, current + 1);
   }
 
   void _zoomOut() {
-    _mapController?.animateCamera(CameraUpdate.zoomOut());
+    final current = _mapController.camera.zoom;
+    _mapController.move(_mapController.camera.center, current - 1);
   }
 
   // Méthodes d'interface utilisateur
@@ -729,7 +745,10 @@ class _MapsNavigationScreenState extends State<MapsNavigationScreen> {
         _showMapTypeDialog();
         break;
       case 'traffic':
-        // TODO: Toggle traffic
+        // OSM ne fournit pas nativement un calque trafic via flutter_map sans fournisseur tiers
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Le trafic n\'est pas disponible avec OpenStreetMap.')),
+        );
         break;
     }
   }
@@ -772,21 +791,24 @@ class _MapsNavigationScreenState extends State<MapsNavigationScreen> {
             ListTile(
               title: Text('Normal'),
               onTap: () {
-                // TODO: Changer le type de carte
+                setState(() {
+                  _tileUrlTemplate =
+                      'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+                  _tileAttribution =
+                      '© contributeurs OpenStreetMap (ODbL) • https://www.openstreetmap.org/copyright';
+                });
                 Navigator.pop(context);
               },
             ),
             ListTile(
-              title: Text('Satellite'),
+              title: Text('Humanitaire (OSM)'),
               onTap: () {
-                // TODO: Changer le type de carte
-                Navigator.pop(context);
-              },
-            ),
-            ListTile(
-              title: Text('Hybride'),
-              onTap: () {
-                // TODO: Changer le type de carte
+                setState(() {
+                  _tileUrlTemplate =
+                      'https://a.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png';
+                  _tileAttribution =
+                      '© contributeurs OpenStreetMap • HOT style';
+                });
                 Navigator.pop(context);
               },
             ),
@@ -886,7 +908,6 @@ class _MapsNavigationScreenState extends State<MapsNavigationScreen> {
   void dispose() {
     _positionSubscription?.cancel();
     _navigationTimer?.cancel();
-    _mapController?.dispose();
     super.dispose();
   }
 }

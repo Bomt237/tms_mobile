@@ -16,7 +16,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _databaseController = TextEditingController(text: 'SIL_TMS');
   final _usernameController = TextEditingController(text: 'demo');
   final _passwordController = TextEditingController();
-  
+
   String _authMethod = 'json_rpc';
   bool _saveCredentials = false;
   bool _isLoading = false;
@@ -115,10 +115,7 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
         Text(
           'Application Mobile Logistique',
-          style: TextStyle(
-            fontSize: 16,
-            color: Colors.grey[600],
-          ),
+          style: TextStyle(fontSize: 16, color: Colors.grey[600]),
         ),
       ],
     );
@@ -136,10 +133,7 @@ class _LoginScreenState extends State<LoginScreen> {
               Expanded(
                 child: Text(
                   'Paramètres de connexion',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
               ),
               TextButton.icon(
@@ -148,24 +142,27 @@ class _LoginScreenState extends State<LoginScreen> {
                     _showAdvanced = !_showAdvanced;
                   });
                 },
-                icon: Icon(_showAdvanced ? Icons.expand_less : Icons.expand_more),
+                icon: Icon(
+                  _showAdvanced ? Icons.expand_less : Icons.expand_more,
+                ),
                 label: Text(_showAdvanced ? 'Masquer' : 'Avancé'),
               ),
             ],
           ),
-          
+
           SizedBox(height: 16),
-          
+
           // Paramètres de base
           if (_showAdvanced) ...[
             _buildTextFormField(
               controller: _serverController,
               label: 'Serveur',
               icon: Icons.dns,
-              validator: (value) => value?.isEmpty == true ? 'Serveur requis' : null,
+              validator: (value) =>
+                  value?.isEmpty == true ? 'Serveur requis' : null,
             ),
             SizedBox(height: 16),
-            
+
             Row(
               children: [
                 Expanded(
@@ -175,7 +172,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     label: 'Port',
                     icon: Icons.settings_ethernet,
                     keyboardType: TextInputType.number,
-                    validator: (value) => value?.isEmpty == true ? 'Port requis' : null,
+                    validator: (value) =>
+                        value?.isEmpty == true ? 'Port requis' : null,
                   ),
                 ),
                 SizedBox(width: 16),
@@ -185,14 +183,16 @@ class _LoginScreenState extends State<LoginScreen> {
                     controller: _databaseController,
                     label: 'Base de données',
                     icon: Icons.storage,
-                    validator: (value) => value?.isEmpty == true ? 'Base de données requise' : null,
+                    validator: (value) => value?.isEmpty == true
+                        ? 'Base de données requise'
+                        : null,
                   ),
                 ),
               ],
             ),
-            
+
             SizedBox(height: 16),
-            
+
             // Méthode d'authentification
             DropdownButtonFormField<String>(
               value: _authMethod,
@@ -213,30 +213,32 @@ class _LoginScreenState extends State<LoginScreen> {
                 });
               },
             ),
-            
+
             SizedBox(height: 16),
           ],
-          
+
           // Login et mot de passe
           _buildTextFormField(
             controller: _usernameController,
             label: 'Nom d\'utilisateur',
             icon: Icons.person,
-            validator: (value) => value?.isEmpty == true ? 'Nom d\'utilisateur requis' : null,
+            validator: (value) =>
+                value?.isEmpty == true ? 'Nom d\'utilisateur requis' : null,
           ),
-          
+
           SizedBox(height: 16),
-          
+
           _buildTextFormField(
             controller: _passwordController,
             label: 'Mot de passe',
             icon: Icons.lock,
             obscureText: true,
-            validator: (value) => value?.isEmpty == true ? 'Mot de passe requis' : null,
+            validator: (value) =>
+                value?.isEmpty == true ? 'Mot de passe requis' : null,
           ),
-          
+
           SizedBox(height: 16),
-          
+
           // Options
           Row(
             children: [
@@ -248,14 +250,12 @@ class _LoginScreenState extends State<LoginScreen> {
                   });
                 },
               ),
-              Expanded(
-                child: Text('Sauvegarder les paramètres de connexion'),
-              ),
+              Expanded(child: Text('Sauvegarder les paramètres de connexion')),
             ],
           ),
-          
+
           SizedBox(height: 24),
-          
+
           // Boutons d'action
           Row(
             children: [
@@ -274,13 +274,15 @@ class _LoginScreenState extends State<LoginScreen> {
                 flex: 2,
                 child: ElevatedButton.icon(
                   onPressed: _isLoading ? null : _login,
-                  icon: _isLoading 
+                  icon: _isLoading
                       ? SizedBox(
                           width: 20,
                           height: 20,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              Colors.white,
+                            ),
                           ),
                         )
                       : Icon(Icons.login),
@@ -294,9 +296,9 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ],
           ),
-          
+
           SizedBox(height: 16),
-          
+
           // Informations sur la version et l'état
           Consumer<AppProvider>(
             builder: (context, provider, child) {
@@ -323,9 +325,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         ],
                       ),
                     ),
-                  
+
                   SizedBox(height: 16),
-                  
+
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -344,15 +346,12 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ],
                   ),
-                  
+
                   SizedBox(height: 8),
-                  
+
                   Text(
                     'Version 1.0.0 • MAVOU CONSULTING',
-                    style: TextStyle(
-                      color: Colors.grey[500],
-                      fontSize: 12,
-                    ),
+                    style: TextStyle(color: Colors.grey[500], fontSize: 12),
                   ),
                 ],
               );
@@ -379,9 +378,7 @@ class _LoginScreenState extends State<LoginScreen> {
       decoration: InputDecoration(
         labelText: label,
         prefixIcon: Icon(icon),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         filled: true,
         fillColor: Colors.grey[50],
       ),
@@ -391,7 +388,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _loadSavedSettings() async {
     final provider = Provider.of<AppProvider>(context, listen: false);
     final settings = await provider.loadConnectionSettings();
-    
+
     if (settings != null) {
       setState(() {
         _serverController.text = settings['server'] ?? '';
@@ -413,7 +410,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
     try {
       final provider = Provider.of<AppProvider>(context, listen: false);
-      
+
       final success = await provider.testConnection(
         _serverController.text,
         int.parse(_portController.text),
@@ -431,19 +428,21 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         );
       } else {
+        final error = provider.errorMessage;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('❌ Échec de la connexion'),
+            content: Text(
+              (error != null && error.isNotEmpty)
+                  ? error
+                  : '❌ Échec de la connexion',
+            ),
             backgroundColor: Colors.red,
           ),
         );
       }
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('❌ Erreur: $e'),
-          backgroundColor: Colors.red,
-        ),
+        SnackBar(content: Text('❌ Erreur: $e'), backgroundColor: Colors.red),
       );
     } finally {
       setState(() {
@@ -461,7 +460,15 @@ class _LoginScreenState extends State<LoginScreen> {
 
     try {
       final provider = Provider.of<AppProvider>(context, listen: false);
-      
+
+      // Appliquer les paramètres saisis même si l'utilisateur ne souhaite pas les sauvegarder
+      await provider.setConnectionInMemory(
+        server: _serverController.text,
+        port: int.parse(_portController.text),
+        database: _databaseController.text,
+        username: _usernameController.text,
+      );
+
       // Sauvegarder les paramètres si demandé
       if (_saveCredentials) {
         await provider.saveConnectionSettings(
@@ -476,12 +483,12 @@ class _LoginScreenState extends State<LoginScreen> {
 
       // Tenter la connexion
       final success = await provider.login(
-    //    _serverController.text,
-     //   int.parse(_portController.text),
-       // _databaseController.text,
+        //    _serverController.text,
+        //   int.parse(_portController.text),
+        // _databaseController.text,
         _usernameController.text,
         _passwordController.text,
-    //    _authMethod,
+        //    _authMethod,
       );
 
       if (success) {
@@ -493,19 +500,21 @@ class _LoginScreenState extends State<LoginScreen> {
           MaterialPageRoute(builder: (context) => HomeScreen()),
         );
       } else {
+        final error = provider.errorMessage;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('❌ Échec de la connexion'),
+            content: Text(
+              (error != null && error.isNotEmpty)
+                  ? error
+                  : '❌ Échec de la connexion',
+            ),
             backgroundColor: Colors.red,
           ),
         );
       }
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('❌ Erreur: $e'),
-          backgroundColor: Colors.red,
-        ),
+        SnackBar(content: Text('❌ Erreur: $e'), backgroundColor: Colors.red),
       );
     } finally {
       setState(() {

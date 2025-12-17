@@ -3,6 +3,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/document_alert_service.dart';
+import '../utils/app_navigator.dart';
 
 class NotificationService {
   static final NotificationService _instance = NotificationService._internal();
@@ -366,7 +367,11 @@ class NotificationService {
         
       case NotificationType.message:
         // Naviguer vers la messagerie
-        print('🧭 Navigation vers la messagerie');
+        try {
+          appNavigatorKey.currentState?.pushNamed('/messagerie');
+        } catch (e) {
+          print('⚠️ Navigation messagerie impossible: $e');
+        }
         break;
         
       default:

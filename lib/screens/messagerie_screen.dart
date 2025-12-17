@@ -37,6 +37,13 @@ class _MessagerieScreenState extends State<MessagerieScreen> {
 
   Future<void> _loadMessages() async {
     final provider = Provider.of<AppProvider>(context, listen: false);
+    if (!provider.isOnline) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Hors ligne: la messagerie nécessite Internet.')),
+      );
+      return;
+    }
     setState(() => _isLoading = true);
     try {
       if (_scope == 'voyage') {
@@ -47,9 +54,22 @@ class _MessagerieScreenState extends State<MessagerieScreen> {
             _messages = [];
           });
         } else {
+          final serverId = v.serverId;
+          if (serverId == null) {
+            setState(() => _messages = []);
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Voyage non synchronisé: impossible de charger la messagerie.',
+                ),
+              ),
+            );
+            return;
+          }
           final list = await provider.odooService.getMessages(
             modelName: 'sil.voyage',
-            resId: v.id,
+            resId: serverId,
           );
           setState(() => _messages = list);
         }
@@ -82,11 +102,24 @@ class _MessagerieScreenState extends State<MessagerieScreen> {
     if (text.isEmpty) return;
 
     final provider = Provider.of<AppProvider>(context, listen: false);
+    if (!provider.isOnline) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Hors ligne: impossible d\'envoyer un message.')),
+      );
+      return;
+    }
     final v = provider.currentVoyage ??
         (provider.voyages.isNotEmpty ? provider.voyages.first : null);
     if (v == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Aucun voyage sélectionné pour poster un message.')),
+      );
+      return;
+    }
+    final serverId = v.serverId;
+    if (serverId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Voyage non synchronisé: envoi impossible.')),
       );
       return;
     }
@@ -96,7 +129,7 @@ class _MessagerieScreenState extends State<MessagerieScreen> {
     try {
       final id = await provider.odooService.postMessage(
         model: 'sil.voyage',
-        resId: v.id,
+        resId: serverId,
         body: text,
         partnerIds: pid != null ? [pid] : null,
       );
@@ -132,6 +165,7 @@ class _MessagerieScreenState extends State<MessagerieScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isOnline = context.watch<AppProvider>().isOnline;
     return Scaffold(
       appBar: AppBar(
         title: Text('Messagerie'),
@@ -140,10 +174,28 @@ class _MessagerieScreenState extends State<MessagerieScreen> {
       ),
       body: Column(
         children: [
+          if (!isOnline)
+            Container(
+              width: double.infinity,
+              padding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              color: Colors.orange.withOpacity(0.12),
+              child: Row(
+                children: [
+                  Icon(Icons.wifi_off, color: Colors.orange),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Hors ligne — la messagerie fonctionne uniquement en ligne.',
+                      style: TextStyle(color: Colors.orange[900]),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           _buildScopeSwitcher(),
           Expanded(
             child: RefreshIndicator(
-              onRefresh: _loadMessages,
+              onRefresh: isOnline ? _loadMessages : () async {},
               child: _isLoading
                   ? Center(child: CircularProgressIndicator())
                   : _messages.isEmpty
@@ -247,6 +299,7 @@ class _MessagerieScreenState extends State<MessagerieScreen> {
   }
 
   Widget _buildComposer() {
+    final isOnline = context.watch<AppProvider>().isOnline;
     return SafeArea(
       top: false,
       child: Container(
@@ -262,6 +315,7 @@ class _MessagerieScreenState extends State<MessagerieScreen> {
                 controller: _composerController,
                 minLines: 1,
                 maxLines: 4,
+                enabled: isOnline && !_isSending,
                 decoration: InputDecoration(
                   hintText: 'Écrire un message...',
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(20)),
@@ -271,7 +325,7 @@ class _MessagerieScreenState extends State<MessagerieScreen> {
             ),
             const SizedBox(width: 8),
             ElevatedButton.icon(
-              onPressed: _isSending ? null : _sendMessage,
+              onPressed: (!isOnline || _isSending) ? null : _sendMessage,
               icon: _isSending
                   ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                   : Icon(Icons.send),

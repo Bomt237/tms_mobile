@@ -17,10 +17,114 @@ import '../models/vehicle.dart';
 import 'sync_service.dart';
 
 class OdooService {
+  static const Duration _httpTimeout = Duration(seconds: 20);
+
+  String _formatOdooJsonRpcError(dynamic error) {
+    try {
+      if (error is Map) {
+        final message = error['message']?.toString();
+        final data = error['data'];
+        final name = (data is Map) ? data['name']?.toString() : null;
+        // `debug` can be huge; keep it short for UI
+        final debug = (data is Map) ? data['debug']?.toString() : null;
+        final shortDebug = (debug != null && debug.isNotEmpty)
+            ? debug.split('\n').take(3).join('\n')
+            : null;
+        final parts = <String>[
+          if (name != null && name.isNotEmpty) name,
+          if (message != null && message.isNotEmpty) message,
+          if (shortDebug != null && shortDebug.isNotEmpty) shortDebug,
+        ];
+        if (parts.isNotEmpty) return parts.join(' • ');
+      }
+      return error.toString();
+    } catch (_) {
+      return error.toString();
+    }
+  }
   // Fonction utilitaire pour formater les dates au format Odoo (sans microsecondes)
   // Utilise le même format que createChargement et createDechargement
   static String formatOdooDate(DateTime dt) {
     return DateFormat('yyyy-MM-dd HH:mm:ss').format(dt);
+  }
+
+  DateTime? _parseOdooDateTime(dynamic value) {
+    if (value == null || value == false) return null;
+    if (value is DateTime) return value;
+    if (value is String) {
+      final s = value.trim();
+      if (s.isEmpty) return null;
+      // Odoo renvoie souvent "YYYY-MM-DD HH:MM:SS" (sans timezone)
+      final isoLike = s.contains('T') ? s : s.replaceFirst(' ', 'T');
+      return DateTime.tryParse(isoLike);
+    }
+    return null;
+  }
+
+  int? _m2oId(dynamic value) {
+    if (value == null || value == false) return null;
+    if (value is int) return value;
+    if (value is List && value.isNotEmpty) {
+      final first = value.first;
+      if (first is int) return first;
+    }
+    return null;
+  }
+
+  List<int> _m2mIds(dynamic value) {
+    if (value == null || value == false) return const [];
+    if (value is List) {
+      return value.whereType<int>().toList();
+    }
+    return const [];
+  }
+
+  ReservationsCompanion _reservationCompanionFromOdoo(Map<String, dynamic> rec) {
+    final serverId = rec['id'] as int?;
+    final name = (rec['name'] ?? '').toString();
+    final status = (rec['status'] ?? '').toString();
+
+    final writeDate = _parseOdooDateTime(rec['write_date']);
+    final dateDebut = _parseOdooDateTime(rec['date_debut']);
+    final dateFin = _parseOdooDateTime(rec['date_fin']);
+    final dureeHeures = (dateDebut != null && dateFin != null)
+        ? dateFin.difference(dateDebut).inMinutes / 60.0
+        : null;
+
+    final vehicleId = _m2oId(rec['vehicle_id']);
+    final voyageId = _m2oId(rec['voyage_id']);
+    final chauffeurId = _m2oId(rec['chauffeur_id']);
+    final cargaisonId = _m2oId(rec['cargaison_id']);
+
+    final convoyeurIds = _m2mIds(rec['convoyeur_ids']);
+    final agenceDepartIds = _m2mIds(rec['agence_depart_ids']);
+    final agenceArriveeIds = _m2mIds(rec['agence_arrivee_ids']);
+    final contactDepartIds = _m2mIds(rec['contact_depart_ids']);
+    final contactArriveeIds = _m2mIds(rec['contact_arrivee_ids']);
+
+    return ReservationsCompanion(
+      id: const Value.absent(),
+      serverId: Value(serverId),
+      name: Value(name),
+      status: Value(status),
+      writeDate: Value(writeDate),
+      dateDebut: Value(dateDebut),
+      dateFin: Value(dateFin),
+      dureeHeures: Value(dureeHeures),
+      vehicleId: Value(vehicleId),
+      voyageId: Value(voyageId),
+      chauffeurId: Value(chauffeurId),
+      cargaisonId: Value(cargaisonId),
+      convoyeurIds: Value(jsonEncode(convoyeurIds)),
+      agenceDepartIds: Value(jsonEncode(agenceDepartIds)),
+      agenceArriveeIds: Value(jsonEncode(agenceArriveeIds)),
+      contactDepartIds: Value(jsonEncode(contactDepartIds)),
+      contactArriveeIds: Value(jsonEncode(contactArriveeIds)),
+      // Champs optionnels non garantis côté Odoo: laisser null
+      // planningPriority / activiteType / motif / notesPlanification / notes
+      active: const Value(true),
+      synchronise: const Value(true),
+    );
   }
 
   // Configuration dynamique lue depuis SharedPreferences
@@ -617,26 +721,38 @@ class OdooService {
     try {
       // Efface toute ancienne session avant d'authentifier
       await _clearSession();
-      // Ensure in-memory configuration is loaded before authenticating
-      await configureFromPrefs();
+      // Charger depuis les prefs uniquement si on n'a pas déjà une config en mémoire
+      if (_server == null || _port == null || _dbName == null) {
+        await configureFromPrefs();
+      }
       // Si configureFromPrefs n'a pas peuplé _username (ex: première auth), utiliser le paramètre
       if (_username == null || _username!.isEmpty) {
         _username = username;
       }
-      final response = await http.post(
+      final response = await http
+          .post(
         Uri.parse('$_baseUrl/web/session/authenticate'),
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'Connection': 'close',
+        },
         body: jsonEncode({
           'jsonrpc': '2.0',
           'method': 'call',
           'params': {'db': database, 'login': username, 'password': password},
           'id': 1,
         }),
-      );
+      )
+          .timeout(_httpTimeout);
 
       if (response.statusCode == 200) {
         print('🔐 [authenticate] Réponse authentification: ${response.body}');
         final data = jsonDecode(response.body);
+        if (data is Map && data['error'] != null) {
+          final msg = _formatOdooJsonRpcError(data['error']);
+          throw Exception('Erreur Odoo: $msg');
+        }
         if (data['result'] != null && data['result']['uid'] != null) {
           // Try to extract session_id from cookie header if present
           final cookie = response.headers['set-cookie'];
@@ -964,27 +1080,50 @@ class OdooService {
     String password,
     String authMethod,
   ) async {
+    final uri = Uri.parse('http://$server:$port/web/session/authenticate');
     try {
-      final response = await http.post(
-        Uri.parse('http://$server:$port/web/session/authenticate'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'jsonrpc': '2.0',
-          'method': 'call',
-          'params': {'db': database, 'login': username, 'password': password},
-          'id': 1,
-        }),
-      );
+      final response = await http
+          .post(
+            uri,
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              'Connection': 'close',
+            },
+            body: jsonEncode({
+              'jsonrpc': '2.0',
+              'method': 'call',
+              'params': {
+                'db': database.trim(),
+                'login': username.trim(),
+                'password': password,
+              },
+              'id': 1,
+            }),
+          )
+          .timeout(_httpTimeout);
 
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        print("data test connection $data");
-        return data['result'] != null && data['result']['uid'] != null;
+      if (response.statusCode != 200) {
+        throw Exception(
+          'HTTP ${response.statusCode} sur $uri',
+        );
       }
-      return false;
-    } catch (e) {
-      print('❌ Erreur lors du test de connexion: $e');
-      return false;
+
+      final data = jsonDecode(response.body);
+      if (data is Map && data['error'] != null) {
+        final msg = _formatOdooJsonRpcError(data['error']);
+        throw Exception('Erreur Odoo: $msg');
+      }
+
+      return data is Map &&
+          data['result'] != null &&
+          data['result']['uid'] != null;
+    } on TimeoutException {
+      throw Exception('Timeout: impossible de joindre $uri');
+    } on http.ClientException catch (e) {
+      throw Exception(
+        'Connexion interrompue par le serveur ($uri): ${e.message}',
+      );
     }
   }
 
@@ -1791,7 +1930,7 @@ class OdooService {
 
       // Si since est fourni, ajouter un filtre sur write_date
       if (since != null) {
-        domain.add(['write_date', '>=', since.toIso8601String()]);
+        domain.add(['write_date', '>=', _formatOdooDate(since)]);
       }
 
       final response = await http
@@ -1814,9 +1953,11 @@ class OdooService {
                     "id",
                     "name",
                     "status",
+                    "write_date",
                     "date_debut",
                     "date_fin",
                     "vehicle_id",
+                    "voyage_id",
                     "chauffeur_id",
                     "convoyeur_ids",
                     "cargaison_id",
@@ -1842,8 +1983,11 @@ class OdooService {
           // Sauvegarder automatiquement en local (principe local-first)
           try {
             final db = SyncService().database;
-            for (final reservation in reservations) {
-              await db.upsertReservationByServerId(reservation.toCompanion());
+            for (final e in raw) {
+              if (e is Map<String, dynamic>) {
+                final comp = _reservationCompanionFromOdoo(e);
+                await db.upsertReservationByServerId(comp);
+              }
             }
             print(
               '✅ ${reservations.length} réservation(s) sauvegardée(s) localement',

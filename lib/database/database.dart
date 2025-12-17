@@ -850,6 +850,16 @@ class AppDatabase extends _$AppDatabase {
         ).replace(reservation.copyWith(id: Value(existing.id)));
         return;
       }
+      // Compatibilité: certaines anciennes lignes utilisaient `id` comme serverId.
+      final legacy = await (select(
+        reservations,
+      )..where((t) => t.id.equals(serverIdVal))).getSingleOrNull();
+      if (legacy != null) {
+        await update(
+          reservations,
+        ).replace(reservation.copyWith(id: Value(legacy.id)));
+        return;
+      }
     }
     await into(reservations).insertOnConflictUpdate(reservation);
   }

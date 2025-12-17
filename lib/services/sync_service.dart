@@ -486,9 +486,6 @@ class SyncService {
       _notifySync(SyncEventType.progress, '📋 Synchronisation des réservations...');
       final sinceRes = await _database.getMaxReservationWriteDate();
       final reservations = await _odooService.getReservations(since: sinceRes);
-      for (final reservation in reservations) {
-        await _database.upsertReservationByServerId(reservation.toCompanion());
-      }
       results['reservations'] = 'ok';
       _notifySync(SyncEventType.progress, '✅ Réservations mises à jour: ${reservations.length}');
 
@@ -744,10 +741,7 @@ class SyncService {
     try {
       final reservations = await _odooService.getReservations();
       debugPrint('✅ ${reservations.length} réservations récupérées');
-      for (final reservation in reservations) {
-        final companion = reservation.toCompanion();
-        await _database.upsertReservationByServerId(companion);
-      }
+      // NOTE: OdooService.getReservations() persiste déjà les réservations en DB locale.
       return 'ok';
     } catch (e, stack) {
       debugPrint('❌ Erreur lors du téléchargement des réservations: $e');

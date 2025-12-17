@@ -15,6 +15,9 @@ import 'screens/documents_alerts_screen.dart';
 import 'screens/maintenance_screen.dart';
 import 'screens/maps_navigation_screen.dart';
 import 'utils/app_theme.dart';
+import 'package:latlong2/latlong.dart';
+import 'utils/app_navigator.dart';
+import 'screens/messagerie_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -67,6 +70,7 @@ class _MyAppState extends State<MyApp> {
         theme: AppTheme.lightTheme,
         darkTheme: AppTheme.darkTheme,
         themeMode: ThemeMode.system,
+        navigatorKey: appNavigatorKey,
         home: SplashScreen(),
         debugShowCheckedModeBanner: false,
         routes: {
@@ -75,15 +79,36 @@ class _MyAppState extends State<MyApp> {
           '/planning': (context) => PlanningScreen(),
           '/documents_alerts': (context) => DocumentsAlertsScreen(),
           '/maintenance': (context) => MaintenanceScreen(),
+          '/messagerie': (context) => MessagerieScreen(),
         },
         onGenerateRoute: (settings) {
           switch (settings.name) {
             case '/maps_navigation':
               final args = settings.arguments as Map<String, dynamic>?;
+              final rawDest = args?['destination'];
+              LatLng? destination;
+              if (rawDest is LatLng) {
+                destination = rawDest;
+              } else if (rawDest is Map) {
+                final lat = rawDest['lat'] ?? rawDest['latitude'];
+                final lng = rawDest['lng'] ?? rawDest['lon'] ?? rawDest['longitude'];
+                if (lat is num && lng is num) {
+                  destination = LatLng(lat.toDouble(), lng.toDouble());
+                }
+              } else if (rawDest != null) {
+                // Supporte des objets type Google LatLng (latitude/longitude) sans dépendre du type
+                try {
+                  final lat = (rawDest as dynamic).latitude;
+                  final lng = (rawDest as dynamic).longitude;
+                  if (lat is num && lng is num) {
+                    destination = LatLng(lat.toDouble(), lng.toDouble());
+                  }
+                } catch (_) {}
+              }
               return MaterialPageRoute(
                 builder: (context) => MapsNavigationScreen(
                   voyage: args?['voyage'],
-                  destination: args?['destination'],
+                  destination: destination,
                   destinationName: args?['destinationName'],
                 ),
               );

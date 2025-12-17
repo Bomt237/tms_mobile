@@ -18,6 +18,11 @@ class _PlanningCalendarScreenState extends State<PlanningCalendarScreen> {
   DateTime _selectedDay = DateTime.now();
   String _viewMode = 'month'; // 'month', 'week', 'day', 'list'
 
+  // Filtres (lecture seule): si vide => pas de filtre
+  final Set<StatusPlanning> _statusFilter = {};
+  final Set<PrioritePlanning> _priorityFilter = {};
+  final Set<TypeActivite> _activityFilter = {};
+
   @override
   void initState() {
     super.initState();
@@ -38,6 +43,7 @@ class _PlanningCalendarScreenState extends State<PlanningCalendarScreen> {
   List<Planning> _getPlanningsForDay(DateTime day) {
     final provider = Provider.of<AppProvider>(context, listen: false);
     return provider.plannings.where((planning) {
+      if (!_passesFilters(planning)) return false;
       final planningDate = DateTime(
         planning.dateDebut.year,
         planning.dateDebut.month,
@@ -53,6 +59,7 @@ class _PlanningCalendarScreenState extends State<PlanningCalendarScreen> {
     final Map<DateTime, List<Planning>> planningsMap = {};
 
     for (final planning in provider.plannings) {
+      if (!_passesFilters(planning)) continue;
       final date = DateTime(
         planning.dateDebut.year,
         planning.dateDebut.month,
@@ -67,6 +74,21 @@ class _PlanningCalendarScreenState extends State<PlanningCalendarScreen> {
     }
 
     return planningsMap;
+  }
+
+  bool _passesFilters(Planning planning) {
+    if (_statusFilter.isNotEmpty && !_statusFilter.contains(planning.status)) {
+      return false;
+    }
+    if (_priorityFilter.isNotEmpty &&
+        !_priorityFilter.contains(planning.planningPriority)) {
+      return false;
+    }
+    if (_activityFilter.isNotEmpty &&
+        !_activityFilter.contains(planning.activiteType)) {
+      return false;
+    }
+    return true;
   }
 
   @override
@@ -646,11 +668,188 @@ class _PlanningCalendarScreenState extends State<PlanningCalendarScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text('Filtres'),
-        content: Text('Fonctionnalité de filtrage à venir'),
+        content: StatefulBuilder(
+          builder: (context, setDialogState) {
+            Widget chip<T>({
+              required String label,
+              required T value,
+              required bool selected,
+              required void Function(bool) onSelected,
+              Color? color,
+            }) {
+              return FilterChip(
+                label: Text(label),
+                selected: selected,
+                selectedColor: (color ?? AppTheme.primaryColor).withOpacity(0.18),
+                checkmarkColor: color ?? AppTheme.primaryColor,
+                onSelected: onSelected,
+              );
+            }
+
+            return SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Statut',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: StatusPlanning.values.map((s) {
+                      return chip<StatusPlanning>(
+                        label: Planning(
+                          id: 0,
+                          name: '',
+                          status: s,
+                          dateDebut: DateTime.now(),
+                          dateFin: DateTime.now(),
+                          dureeHeures: 0,
+                          vehicleId: 0,
+                          chauffeurId: 0,
+                          activiteType: TypeActivite.transport,
+                          createdAt: DateTime.now(),
+                          updatedAt: DateTime.now(),
+                        ).statusDisplay,
+                        value: s,
+                        selected: _statusFilter.contains(s),
+                        onSelected: (v) {
+                          setDialogState(() {
+                            if (v) {
+                              _statusFilter.add(s);
+                            } else {
+                              _statusFilter.remove(s);
+                            }
+                          });
+                        },
+                        color: (Planning(
+                          id: 0,
+                          name: '',
+                          status: s,
+                          dateDebut: DateTime.now(),
+                          dateFin: DateTime.now(),
+                          dureeHeures: 0,
+                          vehicleId: 0,
+                          chauffeurId: 0,
+                          activiteType: TypeActivite.transport,
+                          createdAt: DateTime.now(),
+                          updatedAt: DateTime.now(),
+                        )).statusColor,
+                      );
+                    }).toList(),
+                  ),
+                  SizedBox(height: 16),
+                  Text(
+                    'Priorité',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: PrioritePlanning.values.map((p) {
+                      final tmp = Planning(
+                        id: 0,
+                        name: '',
+                        status: StatusPlanning.planifie,
+                        dateDebut: DateTime.now(),
+                        dateFin: DateTime.now(),
+                        dureeHeures: 0,
+                        vehicleId: 0,
+                        chauffeurId: 0,
+                        activiteType: TypeActivite.transport,
+                        planningPriority: p,
+                        createdAt: DateTime.now(),
+                        updatedAt: DateTime.now(),
+                      );
+                      return chip<PrioritePlanning>(
+                        label: tmp.priorityDisplay,
+                        value: p,
+                        selected: _priorityFilter.contains(p),
+                        onSelected: (v) {
+                          setDialogState(() {
+                            if (v) {
+                              _priorityFilter.add(p);
+                            } else {
+                              _priorityFilter.remove(p);
+                            }
+                          });
+                        },
+                        color: tmp.priorityColor,
+                      );
+                    }).toList(),
+                  ),
+                  SizedBox(height: 16),
+                  Text(
+                    'Activité',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: TypeActivite.values.map((a) {
+                      final tmp = Planning(
+                        id: 0,
+                        name: '',
+                        status: StatusPlanning.planifie,
+                        dateDebut: DateTime.now(),
+                        dateFin: DateTime.now(),
+                        dureeHeures: 0,
+                        vehicleId: 0,
+                        chauffeurId: 0,
+                        activiteType: a,
+                        createdAt: DateTime.now(),
+                        updatedAt: DateTime.now(),
+                      );
+                      return chip<TypeActivite>(
+                        label: tmp.activiteDisplay,
+                        value: a,
+                        selected: _activityFilter.contains(a),
+                        onSelected: (v) {
+                          setDialogState(() {
+                            if (v) {
+                              _activityFilter.add(a);
+                            } else {
+                              _activityFilter.remove(a);
+                            }
+                          });
+                        },
+                        color: AppTheme.primaryColor,
+                      );
+                    }).toList(),
+                  ),
+                  SizedBox(height: 12),
+                  Text(
+                    'Astuce: laisse tout décoché pour afficher tout le planning.',
+                    style: TextStyle(color: Colors.grey[700], fontSize: 12),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text('Fermer'),
+            onPressed: () {
+              setState(() {
+                _statusFilter.clear();
+                _priorityFilter.clear();
+                _activityFilter.clear();
+                _selectedPlannings.value = _getPlanningsForDay(_selectedDay);
+              });
+              Navigator.pop(context);
+            },
+            child: Text('Réinitialiser'),
+          ),
+          TextButton(
+            onPressed: () {
+              setState(() {
+                _selectedPlannings.value = _getPlanningsForDay(_selectedDay);
+              });
+              Navigator.pop(context);
+            },
+            child: Text('Appliquer'),
           ),
         ],
       ),

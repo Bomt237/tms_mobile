@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:tms_mobile/screens/vehicle_documents_screen.dart';
 import '../models/voyage.dart';
 import '../providers/app_provider.dart';
