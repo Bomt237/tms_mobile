@@ -884,19 +884,40 @@ class AppProvider extends ChangeNotifier {
         throw Exception('type_depense est requis');
       }
 
+      // DEBUG: Afficher toutes les clés reçues
+      print("DEBUG: Clés reçues dans expenseData: ${expenseData.keys.toList()}");
+      print("DEBUG: Valeur de date_depense: ${expenseData['date_depense']}");
+      print("DEBUG: Valeur de dateDepense: ${expenseData['dateDepense']}");
+
       // Convertir la date si c'est une chaîne
+
       DateTime dateDepense;
-      if (expenseData['date_depense'] is String) {
-        dateDepense = DateTime.parse(expenseData['date_depense']);
-      } else if (expenseData['dateDepense'] is String) {
-        dateDepense = DateTime.parse(expenseData['dateDepense']);
-      } else if (expenseData['date_depense'] is DateTime) {
-        dateDepense = expenseData['date_depense'] as DateTime;
-      } else if (expenseData['dateDepense'] is DateTime) {
-        dateDepense = expenseData['dateDepense'] as DateTime;
+      final dynamic rawDate = expenseData['date_depense'] ?? expenseData['dateDepense'] ?? expenseData['date'];
+
+      if (rawDate != null) {
+        try {
+          if (rawDate is String) {
+            dateDepense = DateTime.parse(rawDate);
+          } else if (rawDate is DateTime) {
+            dateDepense = rawDate;
+          } else if (rawDate is int) {
+            // Gérer les timestamps (vérifier si c'est en millisecondes ou secondes)
+            dateDepense = DateTime.fromMillisecondsSinceEpoch(
+                rawDate > 10000000000 ? rawDate : rawDate * 1000
+            );
+          } else {
+            throw FormatException('Format de date non reconnu');
+          }
+          print("✅ Date parsée avec succès: ${dateDepense.toIso8601String()}");
+        } catch (e) {
+          print("⚠️ Erreur parsing date, utilisation de DateTime.now(): $e");
+          dateDepense = DateTime.now();
+        }
       } else {
-        throw Exception('date_depense est requis');
+        print("⚠️ Aucune date trouvée, utilisation de DateTime.now()");
+        dateDepense = DateTime.now();
       }
+
 
       final depense = Depense(
         id: DateTime.now().millisecondsSinceEpoch,
@@ -904,8 +925,8 @@ class AppProvider extends ChangeNotifier {
         vehicleId: expenseData['vehicle_id'] ?? expenseData['vehicleId'],
         typeDepense: typeDepense,
         dateDepense: dateDepense,
-        montantHt:
-            (expenseData['montant_ht'] ?? expenseData['montantHt']) as double,
+        //petite modification
+        montantHt: double.parse((expenseData['montant_ht'] ?? expenseData['montantHt']).toString()),
         description: expenseData['description'] as String,
         litreCarburant:
             expenseData['litre_carburant'] ?? expenseData['litreCarburant'],
@@ -937,12 +958,13 @@ class AppProvider extends ChangeNotifier {
         ) VALUES (?, $voyageIdValue, $vehicleIdValue, ?, ?, ?, ?, ?, $litreValue, $odometreValue, $observationsValue, ?, ?, ?, ?)
       ''';
 
+
       final variables = <Variable<Object>>[
         Variable<int>(depense.id),
         if (depense.voyageId != null) Variable<Object>(depense.voyageId!),
         if (depense.vehicleId != null) Variable<Object>(depense.vehicleId!),
         Variable<String>(depense.typeDepense.name),
-        Variable<DateTime>(depense.dateDepense),
+        Variable<int>(depense.dateDepense.millisecondsSinceEpoch ~/ 1000),
         Variable<double>(depense.montantHt),
         Variable<String>(depense.description),
         Variable<String>(depense.status),
@@ -954,8 +976,8 @@ class AppProvider extends ChangeNotifier {
           Variable<Object>(depense.observations!),
         Variable<bool>(false), // Pas encore synchronisé
         Variable<bool>(true),
-        Variable<DateTime>(depense.createdAt),
-        Variable<DateTime>(depense.updatedAt),
+        Variable<int>(depense.createdAt.millisecondsSinceEpoch ~/ 1000),
+        Variable<int>(depense.updatedAt.millisecondsSinceEpoch ~/ 1000),
       ];
 
       await db.customInsert(sql, variables: variables);
@@ -967,6 +989,12 @@ class AppProvider extends ChangeNotifier {
       // Ajouter à la liste locale
       _expenses.add(depense);
       notifyListeners();
+      await _loadExpenses();
+
+      print("DEBUG: Nombre total de dépenses en mémoire: ${_expenses.length}");
+      if (_expenses.isNotEmpty) {
+        print("DEBUG: ID du voyage de la dernière dépense: ${_expenses.first.voyageId}");
+      }
 
       // Ajouter à la file de synchronisation
       await SyncService().addToSyncQueue(
@@ -1766,7 +1794,7 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Rafraîchit les métriques du tableau de bord (documents & queue)
+  // Rafraîchit les métriques du tableau de bord (documents & queue)
   Future<void> refreshDashboardMetrics() async {
     try {
       final db = SyncService().database;

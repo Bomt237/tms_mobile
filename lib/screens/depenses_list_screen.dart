@@ -67,7 +67,7 @@ class _DepensesListScreenState extends State<DepensesListScreen> {
           // Filtrer par voyage si spécifié
           if (widget.voyage != null) {
             depenses = depenses
-                .where((d) => d.voyageId == widget.voyage!.id)
+                .where((d) => d.voyageId != null && d.voyageId == widget.voyage!.id)
                 .toList();
           }
 
@@ -234,6 +234,7 @@ class _DepensesListScreenState extends State<DepensesListScreen> {
                           color: Colors.green[700],
                           fontWeight: FontWeight.bold,
                         ),
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   ),
@@ -261,6 +262,7 @@ class _DepensesListScreenState extends State<DepensesListScreen> {
               style: theme.textTheme.bodyMedium,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
+              softWrap: true,
             ),
             SizedBox(height: 12),
             // Nom du voyage si disponible
