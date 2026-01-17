@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
+import 'package:flutter/cupertino.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tms_mobile/models/voyage.dart'
@@ -1337,6 +1339,7 @@ class OdooService {
                       "cargaison_id",
                       "agence_depart_ids",
                       "agence_arrivee_ids",
+                      'voyage_cargaison_ids',
                     ], // Les champs à récupérer
                     "order": "date_depart_prevue desc", // L'ordre de tri
                   },
@@ -1449,39 +1452,32 @@ class OdooService {
 
                 // Traiter les listes d'IDs pour les agences (Many2many)
                 // Odoo retourne [[id1, name1], [id2, name2], ...] pour Many2many
-                final idListFields = [
-                  'agence_depart_ids',
-                  'agence_arrivee_ids',
-                ];
+                final idListFields = ['agence_depart_ids', 'agence_arrivee_ids'];
                 for (final field in idListFields) {
-                  if (cleanedRecord[field] == null ||
-                      cleanedRecord[field] == false) {
+                  if (cleanedRecord[field] == null || cleanedRecord[field] == false) {
                     cleanedRecord[field] = null;
-                  } else if (cleanedRecord[field] is List) {
-                    // Si c'est une liste, prendre le premier élément si disponible
-                    final list = cleanedRecord[field] as List;
-                    if (list.isNotEmpty) {
-                      // Pour Many2many, Odoo retourne [[id, name], ...]
-                      // Prendre le premier tuple [id, name] pour le parser
-                      final firstElement = list[0];
-                      if (firstElement is List && firstElement.length >= 2) {
-                        // C'est un tuple [id, name], le garder tel quel
-                        cleanedRecord[field] = firstElement;
-                      } else if (firstElement is int) {
-                        // C'est juste un ID, le garder tel quel
-                        cleanedRecord[field] = firstElement;
-                      } else {
-                        // Format inattendu, prendre l'ID si disponible
-                        cleanedRecord[field] = firstElement;
+                  } else {
+                    // Convertir en format standard [id, name]
+                    final value = cleanedRecord[field];
+
+                    if (value is int) {
+                      // Si c'est un int, créer une liste [id, "Agence $id"]
+                      cleanedRecord[field] = [value, 'Agence $value'];
+                    } else if (value is List) {
+                      // Si c'est une liste mais pas au bon format
+                      if (value.isNotEmpty) {
+                        if (value[0] is int && value.length == 1) {
+                          // Liste avec juste un ID [id]
+                          cleanedRecord[field] = [value[0], 'Agence ${value[0]}'];
+                        } else if (value[0] is List) {
+                          // Liste de listes [[id, name], ...] - prendre le premier
+                          cleanedRecord[field] = value[0];
+                        }
+                        // Sinon garder tel quel
                       }
-                    } else {
-                      cleanedRecord[field] = null;
                     }
-                  } else if (cleanedRecord[field] is int) {
-                    // Si c'est déjà un int, le garder tel quel
-                    // Le parser _parseAgenceFromJson gère les ints
+                    // Autres cas gardés tels quels
                   }
-                  // Si c'est une string, laisser tel quel (le parser gère)
                 }
 
                 // Traiter les champs numériques
@@ -1716,6 +1712,739 @@ class OdooService {
       return [];
     }
   }
+  /// Récupérer les détails d'un voyage
+  Future<Voyage?> getVoyageDetails(int voyageId) async {
+    if (!isAuthenticated) throw Exception('Non authentifié');
+
+    try {
+      final response = await http.post(
+        Uri.parse('$_baseUrl/web/dataset/call_kw'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$_sessionId',
+        },
+        body: jsonEncode({
+          'jsonrpc': '2.0',
+          'method': 'call',
+          'params': {
+            'model': 'sil.voyage',
+            'method': 'read',
+            'args': [[voyageId]],
+            'kwargs': {
+              'fields': [
+                'id',
+                'name',
+                'status',
+                'date_depart_prevue',
+                'date_arrivee_prevue',
+                'date_depart_reelle',
+                'date_arrivee_reelle',
+                'compteur_depart',
+                'compteur_retour',
+                'vehicle_id',
+                'chauffeur_id',
+                'cargaison_id',
+                'agence_depart_id',
+                'agence_arrivee_id',
+                'instructions_particulieres',
+                'sil_chargement_ids',
+                'sil_dechargement_ids',
+                'create_date', 'write_date',
+                'voyage_cargaison_ids'
+              ],
+            },
+          },
+          'id': 1,
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['result'] != null && data['result'].isNotEmpty) {
+          return Voyage.fromJson(data['result'][0]);
+        }
+      }
+
+      return null;
+    } catch (e) {
+      debugPrint('❌ Erreur lors de la récupération du voyage: $e');
+      return null;
+    }
+  }
+
+
+
+  /// Récupérer les détails de la cargaison
+
+  Future<Cargaison?> getCargaisonParVoyageId(int voyageId) async {
+    print('🔍 [getCargaisonParVoyageId] Pour voyage ID: $voyageId');
+
+    if (!isAuthenticated) {
+      print('❌ Non authentifié');
+      return null;
+    }
+
+    try {
+      // Chercher les lignes de cargaison pour ce voyage
+      final response = await http.post(
+        Uri.parse('$baseUrl/web/dataset/call_kw'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$_sessionId',
+        },
+        body: jsonEncode({
+          "jsonrpc": "2.0",
+          "method": "call",
+          "params": {
+            "model": "sil.voyage.cargaison",
+            "method": "search_read",
+            "args": [],
+            "kwargs": {
+              "domain": [["voyage_id", "=", voyageId]],
+              "fields": [
+                "id",
+                "display_name",
+                "famille_produit_ids",
+                "quantite",
+                "unite",
+              ],
+            },
+          },
+          "id": Random().nextInt(1000),
+        }),
+      ).timeout(const Duration(seconds: 20));
+
+      if (response.statusCode != 200) {
+        print('❌ HTTP ${response.statusCode}');
+        return null;
+      }
+
+      final data = jsonDecode(response.body);
+
+      if (data['error'] != null) {
+        print('❌ Erreur Odoo: ${data['error']['message']}');
+        return null;
+      }
+
+      if (data['result'] == null || (data['result'] as List).isEmpty) {
+        print('ℹ️ Aucune ligne de cargaison trouvée');
+        return Cargaison(
+          id: voyageId,
+          name: 'Cargaison du voyage',
+          description: 'Pas de cargaison définie',
+          poidsTotal: 0.0,
+          volumeTotal: 0.0,
+          produits: [],
+        );
+      }
+
+      final lignes = data['result'] as List;
+      print('✅ ${lignes.length} ligne(s) de cargaison trouvée(s)');
+
+      // Traiter toutes les lignes
+      Set<int> tousFamilleIds = {};
+
+      for (var ligne in lignes) {
+        if (ligne['famille_produit_ids'] != null && ligne['famille_produit_ids'] is List) {
+          tousFamilleIds.addAll((ligne['famille_produit_ids'] as List).whereType<int>());
+        }
+      }
+
+      print('📊 Total familles: ${tousFamilleIds.length}');
+
+      // 3. Récupérer les familles avec leurs types
+      final Map<int, Map<String, dynamic>> famillesMap = await _getFamillesAvecTypes(tousFamilleIds.toList());
+
+      // 4. Traiter chaque ligne pour créer les produits
+      List<ProduitCargaison> tousProduits = [];
+      double poidsTotal = 0.0;
+
+      for (var ligne in lignes) {
+        final ligneId = ligne['id'];
+        print('📦 Traitement ligne $ligneId');
+
+        // Quantité et unité
+        double quantite = (ligne['quantite'] is num) ? (ligne['quantite'] as num).toDouble() : 0.0;
+        String unite = ligne['unite']?.toString() ?? 'tonne';
+
+        // IDs des familles pour cette ligne
+        List<int> idsFamilles = [];
+        if (ligne['famille_produit_ids'] != null && ligne['famille_produit_ids'] is List) {
+          idsFamilles = (ligne['famille_produit_ids'] as List).whereType<int>().toList();
+        }
+
+        print('   Quantité: $quantite $unite, Familles: $idsFamilles');
+
+        if (idsFamilles.isNotEmpty) {
+          // Distribuer la quantité entre les familles
+          double quantiteParFamille = quantite / idsFamilles.length;
+
+          for (var familleId in idsFamilles) {
+            final familleInfo = famillesMap[familleId];
+            String nomFamille = familleInfo?['name'] ?? 'Famille $familleId';
+            String codeFamille = familleInfo?['code'] ?? '';
+            String nomType = familleInfo?['type_name'] ?? '';
+
+            // Construire le nom complet selon le format demandé
+            String nomComplet = nomType.isNotEmpty
+                ? '$nomType → $nomFamille'
+                : nomFamille;
+
+            // Ajouter le code si disponible
+            if (codeFamille.isNotEmpty) {
+              nomComplet = '$nomComplet ($codeFamille)';
+            }
+
+            tousProduits.add(ProduitCargaison(
+              id: familleId,
+              name: nomComplet,
+              quantitePrevue: quantiteParFamille,
+              unite: unite,
+              poidsUnitaire: 0.0,
+            ));
+
+            print('   ✅ $nomComplet - ${quantiteParFamille.toStringAsFixed(3)} $unite');
+          }
+        } else {
+          // Fallback : produit générique
+          tousProduits.add(ProduitCargaison(
+            id: ligneId,
+            name: 'Ligne de cargaison $ligneId',
+            quantitePrevue: quantite,
+            unite: unite,
+            poidsUnitaire: 0.0,
+          ));
+        }
+
+        // Calculer le poids total en kg
+        if (unite == 'tonne') {
+          poidsTotal += quantite * 1000;
+        } else if (unite == 'kg') {
+          poidsTotal += quantite;
+        } else {
+          poidsTotal += quantite;
+        }
+      }
+
+      // 5. Créer l'objet Cargaison
+      String nomCargaison = 'Cargaison du voyage';
+      if (lignes.isNotEmpty) {
+        final premiereLigne = lignes[0];
+        final rawName = premiereLigne['display_name']?.toString() ?? '';
+
+        // Essayer d'extraire un nom plus propre
+        if (rawName.contains(',')) {
+          final parts = rawName.split(',');
+          if (parts.length > 1) {
+            nomCargaison = 'Cargaison ${parts[1].trim()}';
+          }
+        }
+      }
+
+      print('📊 Résultat final: ${poidsTotal.toStringAsFixed(1)} kg, ${tousProduits.length} produits');
+
+
+      print('📊 Résultat: $poidsTotal kg, ${tousProduits.length} produits');
+
+      return Cargaison(
+        id: voyageId,
+        name: nomCargaison,
+        description: '${lignes.length} ligne(s) • ${poidsTotal.toStringAsFixed(1)} kg',
+        poidsTotal: poidsTotal,
+        volumeTotal: 0.0,
+        produits: tousProduits,
+      );
+
+    } catch (e, stackTrace) {
+      print('❌ [getCargaisonParVoyageId] Exception: $e');
+      print('StackTrace: $stackTrace');
+      return null;
+    }
+  }
+
+  /// Test simple pour voir si on peut lire sil.famille.produit
+  Future<void> testFamilleProduit() async {
+    try {
+      print('🔍 Test direct de sil.famille.produit pour IDs: [70, 2409, 96]');
+
+      final response = await http.post(
+        Uri.parse('$_baseUrl/web/dataset/call_kw'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$_sessionId',
+        },
+        body: jsonEncode({
+          'jsonrpc': '2.0',
+          'method': 'call',
+          'params': {
+            'model': 'sil.famille.produit',
+            'method': 'search_read',
+            'args': [],
+            'kwargs': {
+              'domain': [['id', 'in', [70, 2409, 96]]],
+              'fields': ['id', 'name', 'code'],
+              'limit': 10,
+            },
+          },
+          'id': 9999,
+        }),
+      );
+
+      print('📡 Status: ${response.statusCode}');
+      print('📡 Body: ${response.body}');
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['result'] != null) {
+          print('✅ Résultats:');
+          for (var item in data['result'] as List) {
+            print('   - ID ${item['id']}: "${item['name']}" (${item['code']})');
+          }
+        }
+      }
+    } catch (e) {
+      print('❌ Erreur test: $e');
+    }
+  }
+
+  /// Récupérer les familles avec leurs types
+  Future<Map<int, Map<String, dynamic>>> _getFamillesAvecTypes(List<int> familleIds) async {
+    if (familleIds.isEmpty) return {};
+
+    print('🔍 Récupération noms pour familles: $familleIds');
+
+    try {
+      // Essayer plusieurs formats de requête
+      final List<Map<String, dynamic>> requetes = [
+        // Format 1: search_read avec domain
+        {
+          'jsonrpc': '2.0',
+          'method': 'call',
+          'params': {
+            'model': 'sil.famille.produit',
+            'method': 'search_read',
+            'args': [],
+            'kwargs': {
+              'domain': [['id', 'in', familleIds]],
+              'fields': ['id', 'name', 'code', 'type_produit_id'],
+            },
+          },
+          'id': Random().nextInt(1000),
+        },
+        // Format 2: read direct
+        {
+          'jsonrpc': '2.0',
+          'method': 'call',
+          'params': {
+            'model': 'sil.famille.produit',
+            'method': 'read',
+            'args': [familleIds, ['id', 'name', 'code']],
+          },
+          'id': Random().nextInt(1000),
+        },
+      ];
+
+      for (var requete in requetes) {
+        try {
+          final params = requete['params'] as Map<String, dynamic>?;
+          final method = params?['method'] as String?;
+          print('🔄 Essai requête: ${method ?? 'inconnu'}');
+
+          final response = await http.post(
+            Uri.parse('$_baseUrl/web/dataset/call_kw'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Cookie': 'session_id=$_sessionId',
+            },
+            body: jsonEncode(requete),
+          ).timeout(const Duration(seconds: 10));
+
+          if (response.statusCode == 200) {
+            final data = jsonDecode(response.body) as Map<String, dynamic>?;
+
+            if (data?['error'] != null) {
+              print('❌ Erreur: ${data!['error']}');
+              continue;
+            }
+
+            if (data?['result'] != null && data!['result'] is List) {
+              final List<dynamic> resultats = data['result'] as List;
+              print('✅ ${resultats.length} résultat(s) obtenu(s)');
+
+              final Map<int, Map<String, dynamic>> familles = {};
+
+              for (var item in resultats) {
+                try {
+                  final itemMap = item as Map<String, dynamic>;
+                  final id = itemMap['id'] as int? ?? 0;
+                  final name = itemMap['name']?.toString() ?? 'Produit $id';
+                  final code = itemMap['code']?.toString() ?? '';
+
+                  // Essayer de récupérer le type
+                  String typeName = '';
+                  if (itemMap['type_produit_id'] != null) {
+                    if (itemMap['type_produit_id'] is List) {
+                      final typeList = itemMap['type_produit_id'] as List;
+                      if (typeList.length > 1) {
+                        typeName = typeList[1].toString();
+                      }
+                    }
+                  }
+
+                  if (id > 0) {
+                    familles[id] = {
+                      'name': name,
+                      'code': code,
+                      'type_name': typeName,
+                    };
+
+                    print('   📝 $id: "$name" (type: "$typeName")');
+                  }
+
+                } catch (e) {
+                  print('⚠️ Erreur parsing item: $e');
+                }
+              }
+
+              return familles;
+            }
+          }
+        } catch (e) {
+          print('⚠️ Erreur requête: $e');
+        }
+      }
+
+      print('⚠️ Toutes les requêtes ont échoué');
+      return {};
+
+    } catch (e) {
+      print('❌ Exception: $e');
+      return {};
+    }
+  }
+
+  /// Récupérer les noms des types par ID
+  Future<Map<int, String>> _getNomsTypes(List<int> typeIds) async {
+    if (typeIds.isEmpty) return {};
+
+    try {
+      final response = await http.post(
+        Uri.parse('$_baseUrl/web/dataset/call_kw'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$_sessionId',
+        },
+        body: jsonEncode({
+          'jsonrpc': '2.0',
+          'method': 'call',
+          'params': {
+            'model': 'sil.type.famille_produit',
+            'method': 'read',
+            'args': [
+              typeIds,
+              ['id', 'name'],
+            ],
+          },
+          'id': Random().nextInt(1000),
+        }),
+      ).timeout(const Duration(seconds: 10));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['error'] == null && data['result'] != null) {
+          final Map<int, String> result = {};
+          for (var item in data['result'] as List) {
+            final id = item['id'] as int;
+            final name = item['name']?.toString() ?? 'Type $id';
+            result[id] = name;
+          }
+          print('✅ ${result.length} type(s) récupéré(s)');
+          return result;
+        }
+      }
+      return {};
+    } catch (e) {
+      print('❌ [_getNomsTypes] Erreur: $e');
+      return {};
+    }
+  }
+
+  /// Enrichir un voyage avec les noms des agences
+  Future<Voyage?> _enrichVoyageAgencyNames(Voyage voyage) async {
+    try {
+      // Collecter tous les IDs d'agences
+      final Set<int> agenceIds = {};
+      if (voyage.agenceDepart.id > 0) agenceIds.add(voyage.agenceDepart.id);
+      if (voyage.agenceArrivee.id > 0) agenceIds.add(voyage.agenceArrivee.id);
+
+      if (agenceIds.isEmpty) return voyage;
+
+      // Récupérer les agences depuis Odoo
+      final response = await http
+          .post(
+        Uri.parse('$baseUrl/web/dataset/call_kw'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$_sessionId',
+        },
+        body: jsonEncode({
+          "jsonrpc": "2.0",
+          "method": "call",
+          "params": {
+            "model": "res.branch", // ou le modèle réel des agences
+            "method": "search_read",
+            "args": [],
+            "kwargs": {
+              "domain": [["id", "in", agenceIds.toList()]],
+              "fields": ["id", "name", "street", "city", "country_id"],
+            },
+          },
+          "id": Random().nextInt(1000),
+        }),
+      )
+          .timeout(const Duration(seconds: 10));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['result'] != null && data['result'] is List) {
+          final agencesData = List<Map<String, dynamic>>.from(data['result']);
+
+          // Créer une map pour accès rapide
+          final Map<int, Map<String, dynamic>> agencesMap = {};
+          for (final agence in agencesData) {
+            final id = agence['id'] as int;
+            agencesMap[id] = agence;
+          }
+
+          // Enrichir l'agence de départ
+          Agence? enrichedDepart;
+          if (voyage.agenceDepart.id > 0 && agencesMap.containsKey(voyage.agenceDepart.id)) {
+            final agenceData = agencesMap[voyage.agenceDepart.id]!;
+            enrichedDepart = Agence(
+              id: voyage.agenceDepart.id,
+              name: agenceData['name']?.toString() ?? 'Agence ${voyage.agenceDepart.id}',
+              adresse: voyage.agenceDepart.adresse,
+              ville: voyage.agenceDepart.ville,
+              latitude: voyage.agenceDepart.latitude,
+              longitude: voyage.agenceDepart.longitude,
+            );
+          }
+
+          // Enrichir l'agence d'arrivée
+          Agence? enrichedArrivee;
+          if (voyage.agenceArrivee.id > 0 && agencesMap.containsKey(voyage.agenceArrivee.id)) {
+            final agenceData = agencesMap[voyage.agenceArrivee.id]!;
+            enrichedArrivee = Agence(
+              id: voyage.agenceArrivee.id,
+              name: agenceData['name']?.toString() ?? 'Agence ${voyage.agenceArrivee.id}',
+              adresse: voyage.agenceArrivee.adresse,
+              ville: voyage.agenceArrivee.ville,
+              latitude: voyage.agenceArrivee.latitude,
+              longitude: voyage.agenceArrivee.longitude,
+            );
+          }
+
+          return voyage.copyWith(
+            agenceDepart: enrichedDepart ?? voyage.agenceDepart,
+            agenceArrivee: enrichedArrivee ?? voyage.agenceArrivee,
+          );
+        }
+      }
+    } catch (e) {
+      print('⚠️ Erreur lors de l\'enrichissement des noms d\'agences: $e');
+    }
+
+    return voyage;
+  }
+
+  Future<Cargaison?> getCargaisonDetails(int voyageId) async {
+    print('⚠️ DEPRECATED: Utilisez getCargaisonParVoyageId avec l\'ID du voyage');
+    return null;
+  }
+
+// Méthode pour lire les détails des familles
+  Future<List<ProduitCargaison>> _readFamillesDetails(
+      List<int> ids,
+      String unite,
+      double quantiteLigne,
+      ) async {
+    if (ids.isEmpty) {
+      return [];
+    }
+
+    try {
+      print('🔍 [_readFamillesDetails] Récupération ${ids.length} famille(s): $ids');
+
+      // Essayer différentes combinaisons de champs
+      final possibleFieldSets = [
+        ['id', 'name', 'display_name'],
+        ['id', 'code', 'display_name'],
+        ['id', 'description', 'display_name'],
+        ['id', 'display_name'], // Juste le minimum
+      ];
+
+      for (var fields in possibleFieldSets) {
+        print('🔄 Essai avec champs: $fields');
+
+        try {
+          final response = await http.post(
+            Uri.parse('$_baseUrl/web/dataset/call_kw'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Cookie': 'session_id=$_sessionId',
+            },
+            body: jsonEncode({
+              'jsonrpc': '2.0',
+              'method': 'call',
+              'params': {
+                'model': 'sil.famille.produit',
+                'method': 'read',
+                'args': [
+                  ids,
+                  fields,
+                ],
+              },
+              'id': Random().nextInt(1000),
+            }),
+          ).timeout(const Duration(seconds: 10));
+
+          if (response.statusCode == 200) {
+            final data = jsonDecode(response.body);
+
+            if (data['error'] != null) {
+              print('❌ Erreur avec champs $fields: ${data['error']['message']}');
+              continue; // Essayer le prochain set de champs
+            }
+
+            if (data['result'] != null && data['result'] is List) {
+              final List<dynamic> familles = data['result'];
+              print('✅ ${familles.length} famille(s) récupérée(s) avec champs $fields');
+
+              List<ProduitCargaison> produits = [];
+
+              for (var famille in familles) {
+                try {
+                  // Extraire le nom du produit
+                  String nomProduit = 'Produit ${famille['id']}';
+
+                  if (famille['name'] != null) {
+                    nomProduit = famille['name'].toString();
+                  } else if (famille['code'] != null) {
+                    nomProduit = famille['code'].toString();
+                  } else if (famille['display_name'] != null) {
+                    nomProduit = famille['display_name'].toString();
+                    // Nettoyer si contient le modèle
+                    if (nomProduit.contains('sil.famille.produit')) {
+                      final parts = nomProduit.split(',');
+                      nomProduit = parts.length > 1 ? parts[1].trim() : parts[0].trim();
+                    }
+                  }
+
+                  // Distribuer la quantité de la ligne
+                  double quantiteParFamille = quantiteLigne / familles.length;
+
+                  produits.add(ProduitCargaison(
+                    id: famille['id'] ?? 0,
+                    name: nomProduit,
+                    quantitePrevue: quantiteParFamille,
+                    unite: unite,
+                    poidsUnitaire: 0.0, // Par défaut
+                  ));
+
+                  print('   📝 ${famille['id']}: "$nomProduit" - $quantiteParFamille $unite');
+
+                } catch (e) {
+                  print('⚠️ Erreur parsing famille ${famille['id']}: $e');
+                }
+              }
+              return produits;
+            }
+          }
+        } catch (e) {
+          print('⚠️ Exception avec champs $fields: $e');
+        }
+      }
+
+      print('❌ Tous les sets de champs ont échoué');
+      return [];
+
+    } catch (e, stackTrace) {
+      print('❌ [_readFamillesDetails] Exception: $e');
+      print('StackTrace: $stackTrace');
+      return [];
+    }
+  }
+
+  /// Méthode fallback avec la méthode read()
+  Future<List<ProduitCargaison>> _readFamillesDetailsFallback(List<int> ids, String unite) async {
+    print('🔄 [_readFamillesDetailsFallback] Essai avec méthode read()');
+
+    try {
+      final response = await http.post(
+        Uri.parse('$_baseUrl/web/dataset/call_kw'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$_sessionId',
+        },
+        body: jsonEncode({
+          'jsonrpc': '2.0',
+          'method': 'call',
+          'params': {
+            'model': 'sil.famille.produit',
+            'method': 'read',
+            'args': [
+              ids,
+              ['id', 'name', 'code', 'quantite', 'poids_unitaire'],
+            ],
+            'kwargs': {},
+          },
+          'id': Random().nextInt(1000),
+        }),
+      ).timeout(const Duration(seconds: 10));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['error'] != null) {
+          print('❌ [_readFamillesDetailsFallback] Erreur Odoo: ${data['error']}');
+          return [];
+        }
+
+        if (data['result'] != null && data['result'] is List) {
+          List<ProduitCargaison> produits = [];
+          for (var item in data['result'] as List) {
+            try {
+              String nomProduit = item['name']?.toString() ??
+                  item['code']?.toString() ??
+                  'Produit ${item['id']}';
+
+              double quantite = (item['quantite'] is num) ?
+              (item['quantite'] as num).toDouble() : 0.0;
+
+              double? poidsUnitaire = 0.0;
+              if (item['poids_unitaire'] is num) {
+                poidsUnitaire = (item['poids_unitaire'] as num).toDouble();
+              }
+
+              produits.add(ProduitCargaison(
+                id: item['id'] ?? 0,
+                name: nomProduit,
+                quantitePrevue: quantite,
+                unite: unite,
+                poidsUnitaire: poidsUnitaire,
+              ));
+            } catch (e) {
+              print('⚠️ Erreur parsing produit fallback: $e');
+            }
+          }
+          return produits;
+        }
+      }
+      return [];
+    } catch (e) {
+      print('❌ [_readFamillesDetailsFallback] Exception: $e');
+      return [];
+    }
+  }
 
   /// Récupérer un voyage précis par ID
   Future<Voyage?> getVoyageById(int voyageId) async {
@@ -1860,7 +2589,10 @@ class OdooService {
           // Traiter les listes d'IDs pour les agences (Many2many)
           // Odoo retourne [[id1, name1], [id2, name2], ...] pour Many2many
           // ou parfois juste un int pour Many2one
+          // Traiter les listes d'IDs pour les agences
           final idListFields = ['agence_depart_ids', 'agence_arrivee_ids'];
+          final List<int> agenceIds = [];
+
           for (final field in idListFields) {
             if (rec[field] == null || rec[field] == false) {
               rec[field] = null;
@@ -1868,32 +2600,46 @@ class OdooService {
               // Si c'est une liste, prendre le premier élément si disponible
               final list = rec[field] as List;
               if (list.isNotEmpty) {
-                // Pour Many2many, Odoo retourne [[id, name], ...]
-                // Prendre le premier tuple [id, name] pour le parser
                 final firstElement = list[0];
                 if (firstElement is List && firstElement.length >= 2) {
                   // C'est un tuple [id, name], le garder tel quel
                   rec[field] = firstElement;
+                  agenceIds.add(firstElement[0] as int);
                 } else if (firstElement is int) {
-                  // C'est juste un ID, le garder tel quel
-                  rec[field] = firstElement;
-                } else {
-                  // Format inattendu, prendre l'ID si disponible
-                  rec[field] = firstElement;
+                  // C'est juste un ID, l'ajouter à la liste pour récupérer le nom
+                  agenceIds.add(firstElement);
                 }
               } else {
                 rec[field] = null;
               }
             } else if (rec[field] is int) {
-              // Si c'est déjà un int, le garder tel quel
-              // Le parser _parseAgenceFromJson gère les ints
+              // Si c'est déjà un int, l'ajouter à la liste pour récupérer le nom
+              final id = rec[field] as int;
+              agenceIds.add(id);
             }
-            // Si c'est une string, laisser tel quel (le parser gère)
           }
-          // Champs texte par défaut
-          final textFields = ['name', 'status', 'instructions_particulieres'];
-          for (final field in textFields) {
-            if (rec[field] == null || rec[field] == false) rec[field] = '';
+
+          // Récupérer les noms des agences si nécessaire
+          if (agenceIds.isNotEmpty) {
+            final agenceNames = await _getAgenceNames(agenceIds);
+
+            // Mettre à jour les agences avec leurs vrais noms
+            for (final field in idListFields) {
+              if (rec[field] != null) {
+                if (rec[field] is List) {
+                  final list = rec[field] as List;
+                  if (list.isNotEmpty && list[0] is int) {
+                    final id = list[0] as int;
+                    final name = agenceNames[id] ?? 'Agence $id';
+                    rec[field] = [id, name];
+                  }
+                } else if (rec[field] is int) {
+                  final id = rec[field] as int;
+                  final name = agenceNames[id] ?? 'Agence $id';
+                  rec[field] = [id, name];
+                }
+              }
+            }
           }
 
           return Voyage.fromJson(rec);
@@ -1904,6 +2650,54 @@ class OdooService {
       print('❌ getVoyageById: $e');
       return null;
     }
+  }
+
+  /// Récupérer les noms des agences depuis Odoo
+  Future<Map<int, String>> _getAgenceNames(List<int> agenceIds) async {
+    if (agenceIds.isEmpty) return {};
+
+    try {
+      final response = await http
+          .post(
+        Uri.parse('$baseUrl/web/dataset/call_kw'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$_sessionId',
+        },
+        body: jsonEncode({
+          "jsonrpc": "2.0",
+          "method": "call",
+          "params": {
+            "model": "res.branch", // Modèle des agences dans Odoo
+            "method": "search_read",
+            "args": [],
+            "kwargs": {
+              "domain": [["id", "in", agenceIds]],
+              "fields": ["id", "name"],
+            },
+          },
+          "id": Random().nextInt(1000),
+        }),
+      )
+          .timeout(const Duration(seconds: 10));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['result'] != null && data['result'] is List) {
+          final Map<int, String> result = {};
+          for (final agence in data['result'] as List) {
+            final id = agence['id'] as int;
+            final name = agence['name']?.toString() ?? 'Agence $id';
+            result[id] = name;
+          }
+          return result;
+        }
+      }
+    } catch (e) {
+      print('⚠️ Erreur lors de la récupération des noms d\'agences: $e');
+    }
+
+    return {};
   }
 
   /// Récupérer les réservations (plannings) pour le chauffeur actuel.

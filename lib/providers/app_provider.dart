@@ -19,6 +19,11 @@ class AppProvider extends ChangeNotifier {
   final OdooService _odooService = OdooService();
   final Connectivity _connectivity = Connectivity();
 
+  Voyage? _selectedVoyage; // C'est ici que le voyage complet sera stocké
+
+  // Ce "getter" permet à l'interface (UI) de lire le voyage sans le modifier
+  Voyage? get selectedVoyage => _selectedVoyage;
+
   // État de l'application
   bool _isAuthenticated =
       false; // Sera mis à true après vérification de la session
@@ -103,6 +108,71 @@ class AppProvider extends ChangeNotifier {
       return bw.compareTo(aw);
     });
     return list;
+  }
+
+  // Dans charger les details cargaison
+
+  Future<void> chargerDetailsCargaison(int voyageId) async {
+    _isLoading = true;
+    notifyListeners(); // On affiche le loader sur l'écran
+
+    try {
+      // 1. On s'assure d'avoir les infos de base du voyage
+      // (Si tu ne l'as pas déjà dans ton _selectedVoyage)
+      final voyageBase = await _odooService.getVoyageDetails(voyageId);
+
+
+      if (voyageBase != null && voyageBase.cargaison.id > 0) {
+        // 2. L'APPEL CLÉ : On utilise la nouvelle méthode qu'on a créée dans OdooServices
+        // Celle qui récupère les familles, les quantités et les types.
+        Cargaison? cargaisonComplete = await _odooService.getCargaisonDetails(
+            voyageBase.cargaison.id
+        );
+
+        if (cargaisonComplete != null) {
+          // 3. MISE À JOUR : On remplace la cargaison vide par la complète
+          // On utilise copyWith pour ne pas perdre les autres infos du voyage
+          _selectedVoyage = voyageBase.copyWith(cargaison: cargaisonComplete);
+        }
+
+
+      }
+    } catch (e) {
+      _lastError = "Erreur lors du chargement de la cargaison: $e";
+      debugPrint(_lastError);
+    } finally {
+      _isLoading = false;
+      notifyListeners(); // On dit à l'UI : "C'est bon, redessine-toi avec les produits !"
+    }
+  }
+
+  Future<void> chargerVoyageComplet(int voyageId) async {
+    print("🚀 [DEBUG] Démarrage du chargement complet pour le voyage: $voyageId");
+    _isLoading = true;
+    notifyListeners();
+
+    try {
+      final voyageBase = await _odooService.getVoyageById(voyageId);
+      if (voyageBase != null) {
+        print("📦 [DEBUG] Voyage trouvé, cargaison ID: ${voyageBase.cargaison.id}");
+
+        if (voyageBase.cargaison.id > 0) {
+          final cargaisonDetailed = await _odooService.getCargaisonDetails(voyageBase.cargaison.id);
+
+          if (cargaisonDetailed != null) {
+            print("✅ [DEBUG] Produits récupérés: ${cargaisonDetailed.produits.length}");
+            _selectedVoyage = voyageBase.copyWith(cargaison: cargaisonDetailed);
+          } else {
+            print("❌ [DEBUG] La méthode getCargaisonDetails a renvoyé NULL");
+          }
+        }
+      }
+    } catch (e) {
+      print("⚠️ [DEBUG] Erreur: $e");
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
   }
 
   /// Retourne l'ID du chauffeur (utilisateur) si disponible

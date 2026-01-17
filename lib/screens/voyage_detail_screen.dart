@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:tms_mobile/screens/vehicle_documents_screen.dart';
 import '../models/voyage.dart';
 import '../providers/app_provider.dart';
+import '../services/odoo_service_clean.dart';
 import '../utils/app_theme.dart';
 import 'chargement_screen.dart';
 import 'dechargement_screen.dart';
@@ -32,7 +33,82 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
   void initState() {
     super.initState();
     _voyage = widget.voyage;
+    _loadAdditionalData();
+    Future.microtask(() {
+      context.read<AppProvider>().chargerVoyageComplet(widget.voyage.id);
+    });
   }
+
+  Future<void> _loadAdditionalData() async {
+    try {
+      print('🔍 Chargement données supplémentaires pour voyage ID: ${widget.voyage.id}');
+      final odooService = OdooService();
+
+      // 1. Recharger le voyage pour avoir les dernières données
+      final voyageMaj = await odooService.getVoyageById(widget.voyage.id);
+
+      if (voyageMaj != null) {
+        setState(() {
+          _voyage = voyageMaj;
+        });
+        print('✅ Voyage mis à jour: ${voyageMaj.name}');
+      }
+
+      // 2. Charger la cargaison (IMPORTANT : avec voyage.id, pas cargaison.id)
+      await _chargerCargaison();
+
+    } catch (e) {
+      print('❌ Erreur chargement données supplémentaires: $e');
+    }
+  }
+
+  Future<void> _chargerCargaison() async {
+    try {
+      final odooService = OdooService();
+
+      // CORRECTION ICI : Utilisez _voyage.id (ID du voyage)
+      final cargaison = await odooService.getCargaisonParVoyageId(_voyage.id);
+
+      if (cargaison != null) {
+        setState(() {
+          _voyage = _voyage.copyWith(cargaison: cargaison);
+        });
+        print('✅ Cargaison chargée: ${cargaison.produits.length} produits');
+
+        // Afficher les détails pour déboguer
+        print('📦 Détails cargaison:');
+        print('   - Nom: ${cargaison.name}');
+        print('   - Poids total: ${cargaison.poidsTotal} kg');
+        print('   - Nombre de produits: ${cargaison.produits.length}');
+        if (cargaison.produits.isNotEmpty) {
+          for (var produit in cargaison.produits.take(3)) {
+            print('   - Produit: ${produit.name}, ${produit.quantitePrevue} ${produit.unite}');
+          }
+        }
+      } else {
+        print('⚠️ Aucune cargaison trouvée pour ce voyage');
+
+        // Même si pas de cargaison, mettez à jour avec une cargaison vide explicite
+        setState(() {
+          _voyage = _voyage.copyWith(
+            cargaison: Cargaison(
+              id: _voyage.id, // Utilisez voyage.id comme ID
+              name: 'Pas de cargaison',
+              description: 'Aucun détail de cargaison disponible',
+              poidsTotal: 0.0,
+              volumeTotal: 0.0,
+              produits: [],
+            ),
+          );
+        });
+      }
+    } catch (e) {
+      print('❌ Erreur lors du chargement de la cargaison: $e');
+      print('Stack trace: ${e.toString()}');
+    }
+  }
+
+
 
   @override
   Widget build(BuildContext context) {
@@ -543,7 +619,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildModernInfoSection(
+         /* _buildModernInfoSection(
             title: 'Véhicule',
             icon: Icons.directions_car_rounded,
             trailing: TextButton.icon(
@@ -585,7 +661,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
             ],
           ),
 
-          SizedBox(height: 20),
+          SizedBox(height: 20),*/
 
           _buildModernInfoSection(
             title: 'Cargaison',
@@ -627,7 +703,114 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
                   ),
                 ),
               ],
-              SizedBox(height: 12),
+
+              if (_voyage.cargaison.produits.isNotEmpty) ...[
+                SizedBox(height: 12),
+                Text(
+                  'Produits:',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey[700],
+                  ),
+                ),
+                SizedBox(height: 8),
+                ..._voyage.cargaison.produits.map(
+                      (produit) => Padding(
+                    padding: EdgeInsets.only(left: 8, bottom: 6),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            color: AppTheme.primaryColor,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                produit.name,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                  color: Colors.grey[800],
+                                ),
+                              ),
+                              /*if (produit.description != null && produit.description!.isNotEmpty)
+                                Padding(
+                                  padding: EdgeInsets.only(top: 2),
+                                  child: Text(
+                                    produit.description!,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.grey[600],
+                                      fontStyle: FontStyle.italic,
+                                    ),
+                                  ),
+                                ),*/
+                              SizedBox(height: 2),
+                              Row(
+                                children: [
+                                  Text(
+                                    'Quantité: ',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.grey[600],
+                                    ),
+                                  ),
+                                  Text(
+                                    '${produit.quantitePrevue} ${produit.unite}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w500,
+                                      color: Colors.grey[800],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (produit.poidsUnitaire != null && produit.poidsUnitaire! > 0)
+                                Row(
+                                  children: [
+                                    Text(
+                                      'Poids unitaire: ',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: Colors.grey[600],
+                                      ),
+                                    ),
+                                    Text(
+                                      '${produit.poidsUnitaire} kg',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                        color: Colors.grey[800],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ).toList(),
+              ] else ...[
+                SizedBox(height: 12),
+                Text(
+                  'Aucun produit défini',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.grey[500],
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ],
+              /*SizedBox(height: 12),
               Text(
                 'Produits:',
                 style: TextStyle(
@@ -659,13 +842,13 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
                     ],
                   ),
                 ),
-              ),
+              ),*/
             ],
           ),
 
           SizedBox(height: 20),
 
-          Row(
+          /*Row(
             children: [
               Expanded(
                 child: _buildModernInfoSection(
@@ -710,8 +893,8 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
           ),
 
           SizedBox(height: 20),
-
-          _buildModernInfoSection(
+*/
+          /*_buildModernInfoSection(
             title: 'Chauffeur',
             icon: Icons.person_rounded,
             children: [
@@ -723,7 +906,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
             ],
           ),
 
-          SizedBox(height: 20),
+          SizedBox(height: 20),*/
 
           // Section Dépenses
           Consumer<AppProvider>(

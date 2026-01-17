@@ -1,5 +1,6 @@
 // ignore_for_file: unused_element, unused_field
 import 'dart:convert';
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -30,7 +31,7 @@ class OdooService {
 
   // URL de base construite à partir de la configuration
   String get baseUrl => 'http://${_server ?? '162.19.169.28'}:${_port ?? 12169}';
-  String get database => _dbName ?? 'SIL_TMS';
+  String get database => _dbName ?? 'TMSSIL';
 
   // Compatibilité : certains appels utilisent encore `_baseUrl` et `_database`
   // (anciennes constantes). On expose des getters qui redirigent vers
@@ -94,6 +95,7 @@ class OdooService {
       return [];
     }
   }
+
 
   // Méthodes utilitaires pour les requêtes HTTP avec logs
   Future<Map<String, dynamic>> _get(String path) async {
@@ -409,7 +411,8 @@ class OdooService {
                 'date_depart_reelle', 'date_arrivee_reelle', 'compteur_depart',
                 'compteur_retour', 'vehicle_id', 'chauffeur_id', 'cargaison_id',
                 'agence_depart_id', 'agence_arrivee_id', 'instructions_particulieres',
-                'sil_chargement_ids', 'sil_dechargement_ids', 'create_date', 'write_date'
+                'sil_chargement_ids', 'sil_dechargement_ids', 'create_date', 'write_date',
+                'voyage_cargaison_ids'
               ],
             },
           },
@@ -430,6 +433,151 @@ class OdooService {
       return null;
     }
   }
+    // Méthode pour aller chercher le NOM et la QUANTITÉ de chaque famille
+
+    Future<List<ProduitCargaison>> _readFamillesDetails(List<int> ids, String unite) async {
+      final response = await http.post(
+        Uri.parse('$_baseUrl/web/dataset/call_kw'),
+        headers: {'Content-Type': 'application/json', 'Cookie': 'session_id=$_sessionId'},
+        body: jsonEncode({
+          'jsonrpc': '2.0',
+          'method': 'call',
+          'params': {
+            'model': 'sil.famille.produit',
+            'method': 'read',
+            'args': [ids],
+            'kwargs': {
+              // On ajoute 'type_famille_ids' pour savoir à quel type appartient la famille
+              'fields': ['display_name', 'quantite', 'type_famille_ids'],
+            },
+          },
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        List<ProduitCargaison> produits = [];
+
+        for (var item in data['result']) {
+          // En Odoo, type_famille_ids renvoie une liste d'IDs [ID, Name] ou juste [IDs]
+          // On va essayer de formater le nom pour afficher "Type > Famille"
+          String prefixeType = "";
+          if (item['type_famille_ids'] != null && item['type_famille_ids'].isNotEmpty) {
+            // Note: Si c'est un Many2many, il peut y en avoir plusieurs.
+            // Ici on prend le premier pour l'affichage.
+            prefixeType = "[Type ${item['type_famille_ids'].length}] ";
+          }
+
+          produits.add(ProduitCargaison(
+            id: item['id'],
+            name: "$prefixeType${item['display_name']}", // On combine les deux
+            quantitePrevue: (item['quantite'] ?? 0).toDouble(),
+            unite: unite,
+            poidsUnitaire: 0.0,
+          ));
+        }
+        return produits;
+      }
+      return [];
+    }
+
+    ///Récuperer les details de la cargaison
+
+    /// RENOMMEZ CETTE MÉTHODE pour être plus clair
+    Future<Cargaison?> getCargaisonParVoyageId(int voyageId) async {
+      print('🔍 [getCargaisonParVoyageId] Récupération cargaison pour voyage ID: $voyageId');
+
+      if (!isAuthenticated) return null;
+
+      try {
+        // 1. Chercher les lignes de cargaison pour ce voyage
+        final response = await http.post(
+          Uri.parse('$baseUrl/web/dataset/call_kw'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Cookie': 'session_id=$_sessionId',
+          },
+          body: jsonEncode({
+            "jsonrpc": "2.0",
+            "method": "call",
+            "params": {
+              "model": "sil.voyage.cargaison",
+              "method": "search_read",
+              "args": [],
+              "kwargs": {
+                "domain": [["voyage_id", "=", voyageId]],
+                "fields": [
+                  "id",
+                  "display_name",
+                  "famille_produit_ids",
+                  "quantite",
+                  "unite",
+                ],
+              },
+            },
+            "id": Random().nextInt(1000),
+          }),
+        );
+
+        if (response.statusCode == 200) {
+          final data = jsonDecode(response.body);
+          if (data['result'] != null && data['result'] is List) {
+            final lignes = data['result'] as List;
+
+            if (lignes.isEmpty) {
+              print('⚠️ Pas de cargaison pour ce voyage');
+              return Cargaison(
+                id: voyageId,
+                name: 'Pas de cargaison',
+                description: '',
+                poidsTotal: 0.0,
+                volumeTotal: 0.0,
+                produits: [],
+              );
+            }
+
+            // Traiter la première ligne (ou toutes)
+            final premiereLigne = lignes[0];
+            List<int> familleIds = [];
+
+            if (premiereLigne['famille_produit_ids'] != null &&
+                premiereLigne['famille_produit_ids'] is List) {
+              familleIds = (premiereLigne['famille_produit_ids'] as List)
+                  .whereType<int>().toList();
+            }
+
+            // Récupérer les produits
+            List<ProduitCargaison> produits = [];
+            if (familleIds.isNotEmpty) {
+              produits = await _readFamillesDetails(familleIds, premiereLigne['unite'] ?? 'unité');
+            }
+
+            return Cargaison(
+              id: voyageId,
+              name: premiereLigne['display_name']?.toString() ?? 'Cargaison',
+              description: '',
+              poidsTotal: (premiereLigne['quantite'] is num)
+                  ? (premiereLigne['quantite'] as num).toDouble()
+                  : 0.0,
+              volumeTotal: 0.0,
+              produits: produits,
+            );
+          }
+        }
+        return null;
+      } catch (e) {
+        print('❌ Erreur getCargaisonParVoyageId: $e');
+        return null;
+      }
+    }
+
+    /// Gardez l'ancienne méthode pour compatibilité
+    Future<Cargaison?> getCargaisonDetails(int cargaisonId) async {
+      print('⚠️ DEPRECATED: Utilisez getCargaisonParVoyageId avec l\'ID du voyage');
+      return null;
+    }
+
+
 
   /// Démarrer un voyage
   Future<bool> startVoyage(int voyageId, int compteurDepart) async {
@@ -1335,4 +1483,6 @@ class OdooService {
     }
   }
 
-}}
+}
+
+  Future<dynamic> getCargaisonParVoyageId(int id) async {}}
