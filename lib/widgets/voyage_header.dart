@@ -67,7 +67,7 @@ class VoyageHeader extends StatelessWidget {
           ),
           SizedBox(height: 12),
           Text(
-            '${voyage.agenceDepart.name} → ${voyage.agenceArrivee.name}',
+            '${voyage.agenceDepart?.name} → ${voyage.agenceArrivee?.name}',
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,

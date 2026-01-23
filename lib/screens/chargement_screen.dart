@@ -141,7 +141,7 @@ class _ChargementScreenState extends State<ChargementScreen> {
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    widget.voyage.agenceDepart.name,
+                    widget.voyage.agenceDepart?.name ?? '—',
                     style: TextStyle(fontSize: 14, color: Colors.grey[700]),
                   ),
                 ),
@@ -349,12 +349,12 @@ class _ChargementScreenState extends State<ChargementScreen> {
   void _showAddChargementDialog() {
     final quantiteCtrl = TextEditingController();
     final lieuCtrl = TextEditingController(
-      text: widget.voyage.agenceDepart.name,
+      text: widget.voyage.agenceDepart?.name,
     );
     final notesCtrl = TextEditingController();
     final odometreCtrl = TextEditingController();
     DateTime date = DateTime.now();
-    final int? agenceIdForPayload = widget.voyage.agenceDepart.id;
+    final int? agenceIdForPayload = widget.voyage.agenceDepart?.id;
     bool isSaving = false;
 
     showDialog(

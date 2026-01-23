@@ -237,9 +237,9 @@ class $VoyagesTable extends Voyages with TableInfo<$VoyagesTable, VoyageData> {
   late final GeneratedColumn<int> agenceDepartId = GeneratedColumn<int>(
     'agence_depart_id',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.int,
-    requiredDuringInsert: true,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _agenceDepartNameMeta = const VerificationMeta(
     'agenceDepartName',
@@ -259,9 +259,9 @@ class $VoyagesTable extends Voyages with TableInfo<$VoyagesTable, VoyageData> {
   late final GeneratedColumn<int> agenceArriveeId = GeneratedColumn<int>(
     'agence_arrivee_id',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.int,
-    requiredDuringInsert: true,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _agenceArriveeNameMeta = const VerificationMeta(
     'agenceArriveeName',
@@ -804,8 +804,6 @@ class $VoyagesTable extends Voyages with TableInfo<$VoyagesTable, VoyageData> {
           _agenceDepartIdMeta,
         ),
       );
-    } else if (isInserting) {
-      context.missing(_agenceDepartIdMeta);
     }
     if (data.containsKey('agence_depart_name')) {
       context.handle(
@@ -824,8 +822,6 @@ class $VoyagesTable extends Voyages with TableInfo<$VoyagesTable, VoyageData> {
           _agenceArriveeIdMeta,
         ),
       );
-    } else if (isInserting) {
-      context.missing(_agenceArriveeIdMeta);
     }
     if (data.containsKey('agence_arrivee_name')) {
       context.handle(
@@ -1142,7 +1138,7 @@ class $VoyagesTable extends Voyages with TableInfo<$VoyagesTable, VoyageData> {
       agenceDepartId: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}agence_depart_id'],
-      )!,
+      ),
       agenceDepartName: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}agence_depart_name'],
@@ -1150,7 +1146,7 @@ class $VoyagesTable extends Voyages with TableInfo<$VoyagesTable, VoyageData> {
       agenceArriveeId: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}agence_arrivee_id'],
-      )!,
+      ),
       agenceArriveeName: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}agence_arrivee_name'],
@@ -1285,9 +1281,9 @@ class VoyageData extends DataClass implements Insertable<VoyageData> {
   final int? transporteurId;
   final int cargaisonId;
   final String? cargaisonName;
-  final int agenceDepartId;
+  final int? agenceDepartId;
   final String? agenceDepartName;
-  final int agenceArriveeId;
+  final int? agenceArriveeId;
   final String? agenceArriveeName;
   final String? agenceDepartIds;
   final String? zoneDeportIds;
@@ -1335,9 +1331,9 @@ class VoyageData extends DataClass implements Insertable<VoyageData> {
     this.transporteurId,
     required this.cargaisonId,
     this.cargaisonName,
-    required this.agenceDepartId,
+    this.agenceDepartId,
     this.agenceDepartName,
-    required this.agenceArriveeId,
+    this.agenceArriveeId,
     this.agenceArriveeName,
     this.agenceDepartIds,
     this.zoneDeportIds,
@@ -1412,11 +1408,15 @@ class VoyageData extends DataClass implements Insertable<VoyageData> {
     if (!nullToAbsent || cargaisonName != null) {
       map['cargaison_name'] = Variable<String>(cargaisonName);
     }
-    map['agence_depart_id'] = Variable<int>(agenceDepartId);
+    if (!nullToAbsent || agenceDepartId != null) {
+      map['agence_depart_id'] = Variable<int>(agenceDepartId);
+    }
     if (!nullToAbsent || agenceDepartName != null) {
       map['agence_depart_name'] = Variable<String>(agenceDepartName);
     }
-    map['agence_arrivee_id'] = Variable<int>(agenceArriveeId);
+    if (!nullToAbsent || agenceArriveeId != null) {
+      map['agence_arrivee_id'] = Variable<int>(agenceArriveeId);
+    }
     if (!nullToAbsent || agenceArriveeName != null) {
       map['agence_arrivee_name'] = Variable<String>(agenceArriveeName);
     }
@@ -1530,11 +1530,15 @@ class VoyageData extends DataClass implements Insertable<VoyageData> {
       cargaisonName: cargaisonName == null && nullToAbsent
           ? const Value.absent()
           : Value(cargaisonName),
-      agenceDepartId: Value(agenceDepartId),
+      agenceDepartId: agenceDepartId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(agenceDepartId),
       agenceDepartName: agenceDepartName == null && nullToAbsent
           ? const Value.absent()
           : Value(agenceDepartName),
-      agenceArriveeId: Value(agenceArriveeId),
+      agenceArriveeId: agenceArriveeId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(agenceArriveeId),
       agenceArriveeName: agenceArriveeName == null && nullToAbsent
           ? const Value.absent()
           : Value(agenceArriveeName),
@@ -1633,9 +1637,9 @@ class VoyageData extends DataClass implements Insertable<VoyageData> {
       transporteurId: serializer.fromJson<int?>(json['transporteurId']),
       cargaisonId: serializer.fromJson<int>(json['cargaisonId']),
       cargaisonName: serializer.fromJson<String?>(json['cargaisonName']),
-      agenceDepartId: serializer.fromJson<int>(json['agenceDepartId']),
+      agenceDepartId: serializer.fromJson<int?>(json['agenceDepartId']),
       agenceDepartName: serializer.fromJson<String?>(json['agenceDepartName']),
-      agenceArriveeId: serializer.fromJson<int>(json['agenceArriveeId']),
+      agenceArriveeId: serializer.fromJson<int?>(json['agenceArriveeId']),
       agenceArriveeName: serializer.fromJson<String?>(
         json['agenceArriveeName'],
       ),
@@ -1698,9 +1702,9 @@ class VoyageData extends DataClass implements Insertable<VoyageData> {
       'transporteurId': serializer.toJson<int?>(transporteurId),
       'cargaisonId': serializer.toJson<int>(cargaisonId),
       'cargaisonName': serializer.toJson<String?>(cargaisonName),
-      'agenceDepartId': serializer.toJson<int>(agenceDepartId),
+      'agenceDepartId': serializer.toJson<int?>(agenceDepartId),
       'agenceDepartName': serializer.toJson<String?>(agenceDepartName),
-      'agenceArriveeId': serializer.toJson<int>(agenceArriveeId),
+      'agenceArriveeId': serializer.toJson<int?>(agenceArriveeId),
       'agenceArriveeName': serializer.toJson<String?>(agenceArriveeName),
       'agenceDepartIds': serializer.toJson<String?>(agenceDepartIds),
       'zoneDeportIds': serializer.toJson<String?>(zoneDeportIds),
@@ -1753,9 +1757,9 @@ class VoyageData extends DataClass implements Insertable<VoyageData> {
     Value<int?> transporteurId = const Value.absent(),
     int? cargaisonId,
     Value<String?> cargaisonName = const Value.absent(),
-    int? agenceDepartId,
+    Value<int?> agenceDepartId = const Value.absent(),
     Value<String?> agenceDepartName = const Value.absent(),
-    int? agenceArriveeId,
+    Value<int?> agenceArriveeId = const Value.absent(),
     Value<String?> agenceArriveeName = const Value.absent(),
     Value<String?> agenceDepartIds = const Value.absent(),
     Value<String?> zoneDeportIds = const Value.absent(),
@@ -1817,11 +1821,15 @@ class VoyageData extends DataClass implements Insertable<VoyageData> {
     cargaisonName: cargaisonName.present
         ? cargaisonName.value
         : this.cargaisonName,
-    agenceDepartId: agenceDepartId ?? this.agenceDepartId,
+    agenceDepartId: agenceDepartId.present
+        ? agenceDepartId.value
+        : this.agenceDepartId,
     agenceDepartName: agenceDepartName.present
         ? agenceDepartName.value
         : this.agenceDepartName,
-    agenceArriveeId: agenceArriveeId ?? this.agenceArriveeId,
+    agenceArriveeId: agenceArriveeId.present
+        ? agenceArriveeId.value
+        : this.agenceArriveeId,
     agenceArriveeName: agenceArriveeName.present
         ? agenceArriveeName.value
         : this.agenceArriveeName,
@@ -2191,9 +2199,9 @@ class VoyagesCompanion extends UpdateCompanion<VoyageData> {
   final Value<int?> transporteurId;
   final Value<int> cargaisonId;
   final Value<String?> cargaisonName;
-  final Value<int> agenceDepartId;
+  final Value<int?> agenceDepartId;
   final Value<String?> agenceDepartName;
-  final Value<int> agenceArriveeId;
+  final Value<int?> agenceArriveeId;
   final Value<String?> agenceArriveeName;
   final Value<String?> agenceDepartIds;
   final Value<String?> zoneDeportIds;
@@ -2292,9 +2300,9 @@ class VoyagesCompanion extends UpdateCompanion<VoyageData> {
     this.transporteurId = const Value.absent(),
     required int cargaisonId,
     this.cargaisonName = const Value.absent(),
-    required int agenceDepartId,
+    this.agenceDepartId = const Value.absent(),
     this.agenceDepartName = const Value.absent(),
-    required int agenceArriveeId,
+    this.agenceArriveeId = const Value.absent(),
     this.agenceArriveeName = const Value.absent(),
     this.agenceDepartIds = const Value.absent(),
     this.zoneDeportIds = const Value.absent(),
@@ -2328,8 +2336,6 @@ class VoyagesCompanion extends UpdateCompanion<VoyageData> {
        vehicleId = Value(vehicleId),
        chauffeurId = Value(chauffeurId),
        cargaisonId = Value(cargaisonId),
-       agenceDepartId = Value(agenceDepartId),
-       agenceArriveeId = Value(agenceArriveeId),
        createdAt = Value(createdAt),
        updatedAt = Value(updatedAt);
   static Insertable<VoyageData> custom({
@@ -2460,9 +2466,9 @@ class VoyagesCompanion extends UpdateCompanion<VoyageData> {
     Value<int?>? transporteurId,
     Value<int>? cargaisonId,
     Value<String?>? cargaisonName,
-    Value<int>? agenceDepartId,
+    Value<int?>? agenceDepartId,
     Value<String?>? agenceDepartName,
-    Value<int>? agenceArriveeId,
+    Value<int?>? agenceArriveeId,
     Value<String?>? agenceArriveeName,
     Value<String?>? agenceDepartIds,
     Value<String?>? zoneDeportIds,
@@ -15579,9 +15585,9 @@ typedef $$VoyagesTableCreateCompanionBuilder =
       Value<int?> transporteurId,
       required int cargaisonId,
       Value<String?> cargaisonName,
-      required int agenceDepartId,
+      Value<int?> agenceDepartId,
       Value<String?> agenceDepartName,
-      required int agenceArriveeId,
+      Value<int?> agenceArriveeId,
       Value<String?> agenceArriveeName,
       Value<String?> agenceDepartIds,
       Value<String?> zoneDeportIds,
@@ -15631,9 +15637,9 @@ typedef $$VoyagesTableUpdateCompanionBuilder =
       Value<int?> transporteurId,
       Value<int> cargaisonId,
       Value<String?> cargaisonName,
-      Value<int> agenceDepartId,
+      Value<int?> agenceDepartId,
       Value<String?> agenceDepartName,
-      Value<int> agenceArriveeId,
+      Value<int?> agenceArriveeId,
       Value<String?> agenceArriveeName,
       Value<String?> agenceDepartIds,
       Value<String?> zoneDeportIds,
@@ -16735,9 +16741,9 @@ class $$VoyagesTableTableManager
                 Value<int?> transporteurId = const Value.absent(),
                 Value<int> cargaisonId = const Value.absent(),
                 Value<String?> cargaisonName = const Value.absent(),
-                Value<int> agenceDepartId = const Value.absent(),
+                Value<int?> agenceDepartId = const Value.absent(),
                 Value<String?> agenceDepartName = const Value.absent(),
-                Value<int> agenceArriveeId = const Value.absent(),
+                Value<int?> agenceArriveeId = const Value.absent(),
                 Value<String?> agenceArriveeName = const Value.absent(),
                 Value<String?> agenceDepartIds = const Value.absent(),
                 Value<String?> zoneDeportIds = const Value.absent(),
@@ -16837,9 +16843,9 @@ class $$VoyagesTableTableManager
                 Value<int?> transporteurId = const Value.absent(),
                 required int cargaisonId,
                 Value<String?> cargaisonName = const Value.absent(),
-                required int agenceDepartId,
+                Value<int?> agenceDepartId = const Value.absent(),
                 Value<String?> agenceDepartName = const Value.absent(),
-                required int agenceArriveeId,
+                Value<int?> agenceArriveeId = const Value.absent(),
                 Value<String?> agenceArriveeName = const Value.absent(),
                 Value<String?> agenceDepartIds = const Value.absent(),
                 Value<String?> zoneDeportIds = const Value.absent(),

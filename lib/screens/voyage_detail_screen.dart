@@ -244,7 +244,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${_voyage.agenceDepart.name} → ${_voyage.agenceArrivee.name}',
+                        '${_voyage.agenceDepart?.name} → ${_voyage.agenceArrivee?.name}',
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w700,
@@ -1682,8 +1682,9 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
     if (_isNavigating) return;
 
     // Essayer d'abord l'agence d'arrivée
-    if (_voyage.agenceArrivee.latitude != null &&
-        _voyage.agenceArrivee.longitude != null) {
+    final arrivee = _voyage.agenceArrivee;
+
+    if (arrivee?.latitude != null && arrivee?.longitude != null) {
       _isNavigating = true;
       Navigator.push(
         context,
@@ -1691,10 +1692,10 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
           builder: (context) => MapsNavigationScreen(
             voyage: _voyage,
             destination: LatLng(
-              _voyage.agenceArrivee.latitude!,
-              _voyage.agenceArrivee.longitude!,
+              arrivee!.latitude!,
+              arrivee.longitude!,
             ),
-            destinationName: _voyage.agenceArrivee.name,
+            destinationName: arrivee.name ?? 'Agence d arrivee',
           ),
         ),
       ).then((_) => _isNavigating = false);
@@ -1702,8 +1703,9 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
     }
 
     // Sinon, essayer l'agence de départ
-    if (_voyage.agenceDepart.latitude != null &&
-        _voyage.agenceDepart.longitude != null) {
+    final depart = _voyage.agenceDepart;
+
+    if (depart?.latitude != null && depart?.longitude != null) {
       _isNavigating = true;
       Navigator.push(
         context,
@@ -1711,10 +1713,10 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
           builder: (context) => MapsNavigationScreen(
             voyage: _voyage,
             destination: LatLng(
-              _voyage.agenceDepart.latitude!,
-              _voyage.agenceDepart.longitude!,
+              depart!.latitude!,
+              depart.longitude!,
             ),
-            destinationName: _voyage.agenceDepart.name,
+            destinationName: depart.name ?? 'Agence de départ',
           ),
         ),
       ).then((_) => _isNavigating = false);
@@ -1907,8 +1909,8 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
     final String details =
         '''
 📦 Voyage: ${_voyage.name}
-🚀 Départ: ${_voyage.agenceDepart.name}
-📍 Arrivée: ${_voyage.agenceArrivee.name}
+🚀 Départ: ${_voyage.agenceDepart?.name}
+📍 Arrivée: ${_voyage.agenceArrivee?.name}
 📅 Date: ${_formatDateTime(_voyage.dateDepartPrevue)}
 📊 Statut: ${_voyage.statusDisplay}
     ''';

@@ -29,9 +29,9 @@ class Voyages extends Table {
   IntColumn get transporteurId => integer().nullable()();
   IntColumn get cargaisonId => integer()();
   TextColumn get cargaisonName => text().nullable()();
-  IntColumn get agenceDepartId => integer()();
+  IntColumn get agenceDepartId => integer().nullable()();
   TextColumn get agenceDepartName => text().nullable()();
-  IntColumn get agenceArriveeId => integer()();
+  IntColumn get agenceArriveeId => integer().nullable()();
   TextColumn get agenceArriveeName => text().nullable()();
   TextColumn get agenceDepartIds => text().nullable()();
   TextColumn get zoneDeportIds => text().nullable()();

@@ -38,57 +38,70 @@ class Voyage {
   @JsonKey(name: 'cargaison_id')
   final Cargaison cargaison;
   @JsonKey(name: 'agence_depart_ids', fromJson: _parseAgenceFromJson)
-  final Agence agenceDepart;
+  final Agence? agenceDepart;
   @JsonKey(name: 'agence_arrivee_ids', fromJson: _parseAgenceFromJson)
-  final Agence agenceArrivee;
+  final Agence? agenceArrivee;
 
-  static Agence _parseAgenceFromJson(dynamic json) {
-    if (json == null || json == '') {
-      return Agence(id: 0, name: 'Non défini', adresse: '');
+  static Agence? _parseAgenceFromJson(dynamic json) {
+    if (json == null || json == '' || json == false) {
+      return null;
     }
-    
-    // Si json est un Map avec 'id' et 'data', extraire les informations
-    Map<String, dynamic>? agenceData;
+
     dynamic agenceIdJson;
-    
-    if (json is Map && json.containsKey('id') && json.containsKey('data')) {
+    Map<String, dynamic>? agenceData;
+
+    // Cas enrichi { id: ..., data: {...} }
+    if (json is Map && json.containsKey('id')) {
       agenceIdJson = json['id'];
       agenceData = json['data'] as Map<String, dynamic>?;
     } else {
       agenceIdJson = json;
     }
-    
-    int agenceId;
-    String agenceName;
+
+    // 🔴 Cas CRITIQUE : liste vide []
+    if (agenceIdJson is List && agenceIdJson.isEmpty) {
+      return null;
+    }
+
+    int? agenceId;
+    String? agenceName;
     double? latitude;
     double? longitude;
-    
+
+    // Cas [id] ou [id, name]
     if (agenceIdJson is List) {
-      agenceId = agenceIdJson[0] is int ? agenceIdJson[0] : (agenceIdJson[0] is List ? agenceIdJson[0][0] : int.parse(agenceIdJson[0].toString()));
-      agenceName = agenceIdJson.length > 1 ? agenceIdJson[1] as String : 'Sans nom';
-    } else if (agenceIdJson is String && agenceIdJson.contains(',')) {
-      final ids = agenceIdJson.split(',');
-      agenceId = int.parse(ids[0]);
-      agenceName = 'Agence ${ids[0]}';
-    } else if (agenceIdJson is int || (agenceIdJson is String && int.tryParse(agenceIdJson) != null)) {
-      agenceId = agenceIdJson is int ? agenceIdJson : int.parse(agenceIdJson);
-      agenceName = 'Agence $agenceId';
-    } else {
-      throw FormatException('Format d\'agence invalide: $agenceIdJson');
-    }
-    
-    // Utiliser les données enrichies si disponibles
-    if (agenceData != null) {
-      latitude = agenceData['latitude'] is num ? (agenceData['latitude'] as num).toDouble() : null;
-      longitude = agenceData['longitude'] is num ? (agenceData['longitude'] as num).toDouble() : null;
-      if (agenceData['name'] != null) {
-        agenceName = agenceData['name'] as String;
+      final first = agenceIdJson[0];
+      agenceId = first is int ? first : int.tryParse(first.toString());
+
+      if (agenceIdJson.length > 1 && agenceIdJson[1] is String) {
+        agenceName = agenceIdJson[1] as String;
       }
     }
-    
+    // Cas "12,34"
+    else if (agenceIdJson is String && agenceIdJson.contains(',')) {
+      agenceId = int.tryParse(agenceIdJson.split(',').first);
+    }
+    // Cas int ou string numérique
+    else {
+      agenceId = agenceIdJson is int
+          ? agenceIdJson
+          : int.tryParse(agenceIdJson.toString());
+    }
+
+    if (agenceId == null) return null;
+
+    // Données enrichies
+    if (agenceData != null) {
+      latitude = (agenceData['latitude'] as num?)?.toDouble();
+      longitude = (agenceData['longitude'] as num?)?.toDouble();
+      if (agenceData['name'] is String) {
+        agenceName = agenceData['name'];
+      }
+    }
+
     return Agence(
       id: agenceId,
-      name: agenceName,
+      name: agenceName ?? 'Agence $agenceId',
       adresse: '',
       latitude: latitude,
       longitude: longitude,
@@ -415,10 +428,10 @@ class Voyage {
       chauffeurName: Value(chauffeur.name), // Sauvegarder le nom du chauffeur
       cargaisonId: Value(cargaison.id),
       cargaisonName: Value(cargaison.name), // Sauvegarder le nom de la cargaison
-      agenceDepartId: Value(agenceDepart.id),
-      agenceDepartName: Value(agenceDepart.name), // Sauvegarder le nom de l'agence de départ
-      agenceArriveeId: Value(agenceArrivee.id),
-      agenceArriveeName: Value(agenceArrivee.name), // Sauvegarder le nom de l'agence d'arrivée
+      agenceDepartId: Value(agenceDepart?.id),
+      agenceDepartName: Value(agenceDepart?.name), // Sauvegarder le nom de l'agence de départ
+      agenceArriveeId: Value(agenceArrivee?.id),
+      agenceArriveeName: Value(agenceArrivee?.name), // Sauvegarder le nom de l'agence d'arrivée
       instructionsParticulieres: Value(instructionsParticulieres),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),

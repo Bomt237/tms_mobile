@@ -1927,16 +1927,22 @@ class AppProvider extends ChangeNotifier {
       volumeTotal: 0.0,
       produits: const [],
     );
-    final agenceDepart = Agence(
-      id: r.agenceDepartId,
-      name: r.agenceDepartName ?? 'Agence #${r.agenceDepartId}',
-      adresse: '',
-    );
-    final agenceArrivee = Agence(
-      id: r.agenceArriveeId,
-      name: r.agenceArriveeName ?? 'Agence #${r.agenceArriveeId}',
-      adresse: '',
-    );
+    Agence? agenceDepart;
+    if (r.agenceDepartId != null) {
+      agenceDepart = Agence(
+        id: r.agenceDepartId!,
+        name: r.agenceDepartName ?? 'Agence #${r.agenceDepartId}',
+        adresse: '',
+      );
+    }
+    Agence? agenceArrivee;
+    if (r.agenceArriveeId != null) {
+      agenceArrivee = Agence(
+        id: r.agenceArriveeId!,
+        name: r.agenceArriveeName ?? 'Agence #${r.agenceArriveeId}',
+        adresse: '',
+      );
+    }
     return Voyage(
       id: r.id,
       name: r.name,

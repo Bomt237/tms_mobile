@@ -148,7 +148,7 @@ class _DechargementScreenState extends State<DechargementScreen> {
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    widget.voyage.agenceArrivee.name,
+                    widget.voyage.agenceArrivee?.name?? '—',
                     style: TextStyle(fontSize: 14, color: Colors.grey[700]),
                   ),
                 ),
@@ -339,13 +339,18 @@ class _DechargementScreenState extends State<DechargementScreen> {
   void _showAddDechargementDialog() {
     final produitCtrl = TextEditingController();
     final quantiteCtrl = TextEditingController();
+    final agenceArrivee = widget.voyage.agenceArrivee;
+    final agenceDepart = widget.voyage.agenceDepart;
+
     final bool hasArrivee =
-        (widget.voyage.agenceArrivee.id != 0 &&
-        widget.voyage.agenceArrivee.name.isNotEmpty);
+    (agenceArrivee?.id != null &&
+        agenceArrivee!.id != 0 &&
+        (agenceArrivee.name?.isNotEmpty ?? false));
+
     final lieuCtrl = TextEditingController(
       text: hasArrivee
-          ? widget.voyage.agenceArrivee.name
-          : widget.voyage.agenceDepart.name,
+          ? agenceArrivee?.name ?? ''
+          : agenceDepart?.name ?? '',
     );
     final notesCtrl = TextEditingController();
     final odometreCtrl = TextEditingController();
@@ -552,8 +557,8 @@ class _DechargementScreenState extends State<DechargementScreen> {
                                 'lieu': lieuCtrl.text.trim(),
                                 'notes': notesCtrl.text.trim(),
                                 'agence_id': hasArrivee
-                                    ? widget.voyage.agenceArrivee.id
-                                    : widget.voyage.agenceDepart.id,
+                                    ? widget.voyage.agenceArrivee?.id
+                                    : widget.voyage.agenceDepart?.id,
                                 'odometre': odo,
                               },
                             );

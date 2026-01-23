@@ -352,21 +352,20 @@ class OdooService {
       try {
         final vRow = await _database.getVoyageById(voyageId);
         if (vRow != null) {
-          // Fallback agence: arrivée sinon départ
-          if (!vals.containsKey('agence_id') ||
-              vals['agence_id'] == null ||
-              vals['agence_id'] == 0) {
-            final int arriveeId = vRow.agenceArriveeId;
-            final int departId = vRow.agenceDepartId;
-            vals['agence_id'] = (arriveeId != 0)
-                ? arriveeId
-                : ((departId != 0) ? departId : null);
+          // Fallback agence : arrivée sinon départ
+          if (!vals.containsKey('agence_id') || vals['agence_id'] == null) {
+            final int? arriveeId = vRow.agenceArriveeId;
+            final int? departId = vRow.agenceDepartId;
+
+            vals['agence_id'] = arriveeId ?? departId;
           }
+
           vals['cargaison_id'] = vRow.cargaisonId;
         }
       } catch (e) {
         print('[createDechargement][DB lookup] $e');
       }
+
 
       for (int attempt = 1; attempt <= 2; attempt++) {
         final args = attempt == 1
@@ -1552,11 +1551,12 @@ class OdooService {
       // Collecter tous les IDs d'agences uniques
       final Set<int> agenceIds = {};
       for (final voyage in voyages) {
-        if (voyage.agenceDepart.id > 0) {
-          agenceIds.add(voyage.agenceDepart.id);
+        final depart = voyage.agenceDepart;
+        if (depart != null && depart.id > 0 ) {
+          agenceIds.add(depart.id);
         }
-        if (voyage.agenceArrivee.id > 0) {
-          agenceIds.add(voyage.agenceArrivee.id);
+        if (depart != null && depart.id > 0) {
+          agenceIds.add(depart.id);
         }
       }
 
@@ -1576,13 +1576,15 @@ class OdooService {
       // Enrichir les voyages avec les coordonnées GPS et noms
       final List<Voyage> enrichedVoyages = [];
       for (final voyage in voyages) {
+        final depart = voyage.agenceDepart;
+        final arrivee = voyage.agenceArrivee;
         Agence? enrichedAgenceDepart;
         Agence? enrichedAgenceArrivee;
 
         // Enrichir l'agence de départ
-        if (voyage.agenceDepart.id > 0) {
-          if (agencesMap.containsKey(voyage.agenceDepart.id)) {
-            final agenceData = agencesMap[voyage.agenceDepart.id]!;
+        if (depart != null && depart.id > 0 && agencesMap.containsKey(depart.id)) {
+          if (agencesMap.containsKey(depart.id)) {
+            final agenceData = agencesMap[depart.id]!;
             final latitude = agenceData['agence_latitude'] is num
                 ? (agenceData['agence_latitude'] as num).toDouble()
                 : null;
@@ -1591,19 +1593,19 @@ class OdooService {
                 : null;
             // Récupérer le nom depuis les données Odoo
             final agenceName =
-                agenceData['name'] as String? ?? voyage.agenceDepart.name;
+                agenceData['name'] as String? ?? voyage.agenceDepart?.name;
 
             // Toujours enrichir avec le nom, même si pas de GPS
             enrichedAgenceDepart = Agence(
-              id: voyage.agenceDepart.id,
-              name: agenceName,
-              adresse: voyage.agenceDepart.adresse,
-              ville: voyage.agenceDepart.ville,
-              pays: voyage.agenceDepart.pays,
-              latitude: latitude ?? voyage.agenceDepart.latitude,
-              longitude: longitude ?? voyage.agenceDepart.longitude,
-              contact: voyage.agenceDepart.contact,
-              telephone: voyage.agenceDepart.telephone,
+              id: depart.id,
+              name: agenceData['name']?.toString() ?? 'Agence ${depart.id}',
+              adresse: depart.adresse,
+              ville: depart.ville,
+              pays: depart.pays,
+              latitude: latitude ?? depart.latitude,
+              longitude: longitude ?? depart.longitude,
+              contact: depart.contact,
+              telephone: depart.telephone,
             );
           } else {
             // Si l'agence n'est pas trouvée dans la map, garder l'original
@@ -1613,9 +1615,9 @@ class OdooService {
         }
 
         // Enrichir l'agence d'arrivée
-        if (voyage.agenceArrivee.id > 0) {
-          if (agencesMap.containsKey(voyage.agenceArrivee.id)) {
-            final agenceData = agencesMap[voyage.agenceArrivee.id]!;
+        if (arrivee != null && arrivee.id > 0 && agencesMap.containsKey(arrivee.id)) {
+          if (agencesMap.containsKey(arrivee.id)) {
+            final agenceData = agencesMap[arrivee.id]!;
             final latitude = agenceData['agence_latitude'] is num
                 ? (agenceData['agence_latitude'] as num).toDouble()
                 : null;
@@ -1624,19 +1626,19 @@ class OdooService {
                 : null;
             // Récupérer le nom depuis les données Odoo
             final agenceName =
-                agenceData['name'] as String? ?? voyage.agenceArrivee.name;
+                agenceData['name'] as String? ?? voyage.agenceArrivee?.name;
 
             // Toujours enrichir avec le nom, même si pas de GPS
             enrichedAgenceArrivee = Agence(
-              id: voyage.agenceArrivee.id,
-              name: agenceName,
-              adresse: voyage.agenceArrivee.adresse,
-              ville: voyage.agenceArrivee.ville,
-              pays: voyage.agenceArrivee.pays,
-              latitude: latitude ?? voyage.agenceArrivee.latitude,
-              longitude: longitude ?? voyage.agenceArrivee.longitude,
-              contact: voyage.agenceArrivee.contact,
-              telephone: voyage.agenceArrivee.telephone,
+              id: arrivee.id,
+              name: agenceData['name']?.toString() ?? 'Agence ${arrivee.id}',
+              adresse: arrivee.adresse,
+              ville: arrivee.ville,
+              pays: arrivee.pays,
+              latitude: latitude ?? arrivee.latitude,
+              longitude: longitude ?? arrivee.longitude,
+              contact: arrivee.contact,
+              telephone: arrivee.telephone,
             );
           } else {
             // Si l'agence n'est pas trouvée dans la map, garder l'original
@@ -2171,11 +2173,15 @@ class OdooService {
 
   /// Enrichir un voyage avec les noms des agences
   Future<Voyage?> _enrichVoyageAgencyNames(Voyage voyage) async {
+    final depart = voyage.agenceDepart;
+    final arrivee = voyage.agenceArrivee;
     try {
       // Collecter tous les IDs d'agences
       final Set<int> agenceIds = {};
-      if (voyage.agenceDepart.id > 0) agenceIds.add(voyage.agenceDepart.id);
-      if (voyage.agenceArrivee.id > 0) agenceIds.add(voyage.agenceArrivee.id);
+      if (depart != null &&
+          depart.id > 0) agenceIds.add(depart.id);
+      if (depart != null &&
+          depart.id > 0) agenceIds.add(depart.id);
 
       if (agenceIds.isEmpty) return voyage;
 
@@ -2218,29 +2224,31 @@ class OdooService {
 
           // Enrichir l'agence de départ
           Agence? enrichedDepart;
-          if (voyage.agenceDepart.id > 0 && agencesMap.containsKey(voyage.agenceDepart.id)) {
-            final agenceData = agencesMap[voyage.agenceDepart.id]!;
+          if (depart != null &&
+              depart.id > 0 && agencesMap.containsKey(depart.id)) {
+            final agenceData = agencesMap[depart.id]!;
             enrichedDepart = Agence(
-              id: voyage.agenceDepart.id,
-              name: agenceData['name']?.toString() ?? 'Agence ${voyage.agenceDepart.id}',
-              adresse: voyage.agenceDepart.adresse,
-              ville: voyage.agenceDepart.ville,
-              latitude: voyage.agenceDepart.latitude,
-              longitude: voyage.agenceDepart.longitude,
+              id: depart.id,
+              name: agenceData['name']?.toString() ?? 'Agence ${depart.id}',
+              adresse: depart.adresse,
+              ville: depart.ville,
+              latitude: depart.latitude,
+              longitude: depart.longitude,
             );
           }
 
           // Enrichir l'agence d'arrivée
           Agence? enrichedArrivee;
-          if (voyage.agenceArrivee.id > 0 && agencesMap.containsKey(voyage.agenceArrivee.id)) {
-            final agenceData = agencesMap[voyage.agenceArrivee.id]!;
+          if (arrivee != null &&
+              arrivee.id > 0  && agencesMap.containsKey(arrivee.id)) {
+            final agenceData = agencesMap[arrivee.id]!;
             enrichedArrivee = Agence(
-              id: voyage.agenceArrivee.id,
-              name: agenceData['name']?.toString() ?? 'Agence ${voyage.agenceArrivee.id}',
-              adresse: voyage.agenceArrivee.adresse,
-              ville: voyage.agenceArrivee.ville,
-              latitude: voyage.agenceArrivee.latitude,
-              longitude: voyage.agenceArrivee.longitude,
+              id: arrivee.id,
+              name: agenceData['name']?.toString() ?? 'Agence ${arrivee.id}',
+              adresse: arrivee.adresse,
+              ville: arrivee.ville,
+              latitude: arrivee.latitude,
+              longitude: arrivee.longitude,
             );
           }
 

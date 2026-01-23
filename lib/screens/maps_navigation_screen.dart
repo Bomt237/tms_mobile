@@ -467,22 +467,21 @@ class _MapsNavigationScreenState extends State<MapsNavigationScreen> {
   void _setupDestination() {
     if (widget.destination != null) {
       _destination = widget.destination;
-      _destinationName = widget.destinationName;
+      _destinationName = widget.destinationName ?? 'Destination';
     } else if (widget.voyage != null) {
-      // Utiliser l'agence d'arrivée du voyage
-      if (widget.voyage!.agenceArrivee.latitude != null && 
-          widget.voyage!.agenceArrivee.longitude != null) {
+      final arrivee = widget.voyage!.agenceArrivee;
+
+      if (arrivee?.latitude != null && arrivee?.longitude != null) {
         _destination = LatLng(
-          widget.voyage!.agenceArrivee.latitude!,
-          widget.voyage!.agenceArrivee.longitude!,
+          arrivee!.latitude!,
+          arrivee.longitude!,
         );
-        _destinationName = widget.voyage!.agenceArrivee.name;
+        _destinationName = arrivee.name ?? 'Agence d’arrivée';
       }
     }
-    
+
     if (_destination != null) {
       _addDestinationMarker();
-      // Ajuster la vue dès que possible (après le premier frame) si on a aussi la position courante
       if (_currentPosition != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
@@ -838,8 +837,8 @@ class _MapsNavigationScreenState extends State<MapsNavigationScreen> {
           children: [
             Text('Voyage: ${widget.voyage!.name}'),
             Text('Statut: ${widget.voyage!.statusDisplay}'),
-            Text('Départ: ${widget.voyage!.agenceDepart.name}'),
-            Text('Destination: ${widget.voyage!.agenceArrivee.name}'),
+            Text('Départ: ${widget.voyage!.agenceDepart?.name}'),
+            Text('Destination: ${widget.voyage!.agenceArrivee?.name}'),
             if (_distanceToDestination != null)
               Text('Distance restante: ${_formatDistance(_distanceToDestination!)}'),
           ],

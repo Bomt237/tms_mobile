@@ -923,7 +923,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             SizedBox(width: 4),
                             Expanded(
                               child: Text(
-                                '${provider.voyages.first.agenceDepart.name} → ${provider.voyages.first.agenceArrivee.name}',
+                                '${provider.voyages.first.agenceDepart?.name} → ${provider.voyages.first.agenceArrivee?.name}',
                                 style: TextStyle(color: Colors.grey[600]),
                               ),
                             ),
@@ -1387,7 +1387,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     children: [
                       SizedBox(height: 8),
                       Text(
-                        '${voyage.agenceDepart.name} → ${voyage.agenceArrivee.name}',
+                        '${voyage.agenceDepart?.name} → ${voyage.agenceArrivee?.name}',
                       ),
                       Text(
                         'Départ: ${_formatDateTime(voyage.dateDepartPrevue)}',
