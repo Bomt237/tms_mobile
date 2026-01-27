@@ -12129,6 +12129,15 @@ class $ChargementsTable extends Chargements
     type: DriftSqlType.double,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _uniteMeta = const VerificationMeta('unite');
+  @override
+  late final GeneratedColumn<String> unite = GeneratedColumn<String>(
+    'unite',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
   static const VerificationMeta _dateChargementMeta = const VerificationMeta(
     'dateChargement',
   );
@@ -12196,6 +12205,7 @@ class $ChargementsTable extends Chargements
     voyageId,
     produit,
     quantite,
+    unite,
     dateChargement,
     lieu,
     synchronise,
@@ -12258,6 +12268,14 @@ class $ChargementsTable extends Chargements
       );
     } else if (isInserting) {
       context.missing(_quantiteMeta);
+    }
+    if (data.containsKey('unite')) {
+      context.handle(
+        _uniteMeta,
+        unite.isAcceptableOrUnknown(data['unite']!, _uniteMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_uniteMeta);
     }
     if (data.containsKey('date_chargement')) {
       context.handle(
@@ -12336,6 +12354,10 @@ class $ChargementsTable extends Chargements
         DriftSqlType.double,
         data['${effectivePrefix}quantite'],
       )!,
+      unite: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}unite'],
+      )!,
       dateChargement: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}date_chargement'],
@@ -12373,6 +12395,7 @@ class ChargementData extends DataClass implements Insertable<ChargementData> {
   final int voyageId;
   final String produit;
   final double quantite;
+  final String unite;
   final DateTime dateChargement;
   final String lieu;
   final bool synchronise;
@@ -12386,6 +12409,7 @@ class ChargementData extends DataClass implements Insertable<ChargementData> {
     required this.voyageId,
     required this.produit,
     required this.quantite,
+    required this.unite,
     required this.dateChargement,
     required this.lieu,
     required this.synchronise,
@@ -12408,6 +12432,7 @@ class ChargementData extends DataClass implements Insertable<ChargementData> {
     map['voyage_id'] = Variable<int>(voyageId);
     map['produit'] = Variable<String>(produit);
     map['quantite'] = Variable<double>(quantite);
+    map['unite'] = Variable<String>(unite);
     map['date_chargement'] = Variable<DateTime>(dateChargement);
     map['lieu'] = Variable<String>(lieu);
     map['synchronise'] = Variable<bool>(synchronise);
@@ -12433,6 +12458,7 @@ class ChargementData extends DataClass implements Insertable<ChargementData> {
       voyageId: Value(voyageId),
       produit: Value(produit),
       quantite: Value(quantite),
+      unite: Value(unite),
       dateChargement: Value(dateChargement),
       lieu: Value(lieu),
       synchronise: Value(synchronise),
@@ -12456,6 +12482,7 @@ class ChargementData extends DataClass implements Insertable<ChargementData> {
       voyageId: serializer.fromJson<int>(json['voyageId']),
       produit: serializer.fromJson<String>(json['produit']),
       quantite: serializer.fromJson<double>(json['quantite']),
+      unite: serializer.fromJson<String>(json['unite']),
       dateChargement: serializer.fromJson<DateTime>(json['dateChargement']),
       lieu: serializer.fromJson<String>(json['lieu']),
       synchronise: serializer.fromJson<bool>(json['synchronise']),
@@ -12474,6 +12501,7 @@ class ChargementData extends DataClass implements Insertable<ChargementData> {
       'voyageId': serializer.toJson<int>(voyageId),
       'produit': serializer.toJson<String>(produit),
       'quantite': serializer.toJson<double>(quantite),
+      'unite': serializer.toJson<String>(unite),
       'dateChargement': serializer.toJson<DateTime>(dateChargement),
       'lieu': serializer.toJson<String>(lieu),
       'synchronise': serializer.toJson<bool>(synchronise),
@@ -12490,6 +12518,7 @@ class ChargementData extends DataClass implements Insertable<ChargementData> {
     int? voyageId,
     String? produit,
     double? quantite,
+    String? unite,
     DateTime? dateChargement,
     String? lieu,
     bool? synchronise,
@@ -12503,6 +12532,7 @@ class ChargementData extends DataClass implements Insertable<ChargementData> {
     voyageId: voyageId ?? this.voyageId,
     produit: produit ?? this.produit,
     quantite: quantite ?? this.quantite,
+    unite: unite ?? this.unite,
     dateChargement: dateChargement ?? this.dateChargement,
     lieu: lieu ?? this.lieu,
     synchronise: synchronise ?? this.synchronise,
@@ -12518,6 +12548,7 @@ class ChargementData extends DataClass implements Insertable<ChargementData> {
       voyageId: data.voyageId.present ? data.voyageId.value : this.voyageId,
       produit: data.produit.present ? data.produit.value : this.produit,
       quantite: data.quantite.present ? data.quantite.value : this.quantite,
+      unite: data.unite.present ? data.unite.value : this.unite,
       dateChargement: data.dateChargement.present
           ? data.dateChargement.value
           : this.dateChargement,
@@ -12540,6 +12571,7 @@ class ChargementData extends DataClass implements Insertable<ChargementData> {
           ..write('voyageId: $voyageId, ')
           ..write('produit: $produit, ')
           ..write('quantite: $quantite, ')
+          ..write('unite: $unite, ')
           ..write('dateChargement: $dateChargement, ')
           ..write('lieu: $lieu, ')
           ..write('synchronise: $synchronise, ')
@@ -12558,6 +12590,7 @@ class ChargementData extends DataClass implements Insertable<ChargementData> {
     voyageId,
     produit,
     quantite,
+    unite,
     dateChargement,
     lieu,
     synchronise,
@@ -12575,6 +12608,7 @@ class ChargementData extends DataClass implements Insertable<ChargementData> {
           other.voyageId == this.voyageId &&
           other.produit == this.produit &&
           other.quantite == this.quantite &&
+          other.unite == this.unite &&
           other.dateChargement == this.dateChargement &&
           other.lieu == this.lieu &&
           other.synchronise == this.synchronise &&
@@ -12590,6 +12624,7 @@ class ChargementsCompanion extends UpdateCompanion<ChargementData> {
   final Value<int> voyageId;
   final Value<String> produit;
   final Value<double> quantite;
+  final Value<String> unite;
   final Value<DateTime> dateChargement;
   final Value<String> lieu;
   final Value<bool> synchronise;
@@ -12603,6 +12638,7 @@ class ChargementsCompanion extends UpdateCompanion<ChargementData> {
     this.voyageId = const Value.absent(),
     this.produit = const Value.absent(),
     this.quantite = const Value.absent(),
+    this.unite = const Value.absent(),
     this.dateChargement = const Value.absent(),
     this.lieu = const Value.absent(),
     this.synchronise = const Value.absent(),
@@ -12617,6 +12653,7 @@ class ChargementsCompanion extends UpdateCompanion<ChargementData> {
     required int voyageId,
     required String produit,
     required double quantite,
+    required String unite,
     required DateTime dateChargement,
     required String lieu,
     this.synchronise = const Value.absent(),
@@ -12625,6 +12662,7 @@ class ChargementsCompanion extends UpdateCompanion<ChargementData> {
   }) : voyageId = Value(voyageId),
        produit = Value(produit),
        quantite = Value(quantite),
+       unite = Value(unite),
        dateChargement = Value(dateChargement),
        lieu = Value(lieu);
   static Insertable<ChargementData> custom({
@@ -12635,6 +12673,7 @@ class ChargementsCompanion extends UpdateCompanion<ChargementData> {
     Expression<int>? voyageId,
     Expression<String>? produit,
     Expression<double>? quantite,
+    Expression<String>? unite,
     Expression<DateTime>? dateChargement,
     Expression<String>? lieu,
     Expression<bool>? synchronise,
@@ -12649,6 +12688,7 @@ class ChargementsCompanion extends UpdateCompanion<ChargementData> {
       if (voyageId != null) 'voyage_id': voyageId,
       if (produit != null) 'produit': produit,
       if (quantite != null) 'quantite': quantite,
+      if (unite != null) 'unite': unite,
       if (dateChargement != null) 'date_chargement': dateChargement,
       if (lieu != null) 'lieu': lieu,
       if (synchronise != null) 'synchronise': synchronise,
@@ -12665,6 +12705,7 @@ class ChargementsCompanion extends UpdateCompanion<ChargementData> {
     Value<int>? voyageId,
     Value<String>? produit,
     Value<double>? quantite,
+    Value<String>? unite,
     Value<DateTime>? dateChargement,
     Value<String>? lieu,
     Value<bool>? synchronise,
@@ -12679,6 +12720,7 @@ class ChargementsCompanion extends UpdateCompanion<ChargementData> {
       voyageId: voyageId ?? this.voyageId,
       produit: produit ?? this.produit,
       quantite: quantite ?? this.quantite,
+      unite: unite ?? this.unite,
       dateChargement: dateChargement ?? this.dateChargement,
       lieu: lieu ?? this.lieu,
       synchronise: synchronise ?? this.synchronise,
@@ -12711,6 +12753,9 @@ class ChargementsCompanion extends UpdateCompanion<ChargementData> {
     if (quantite.present) {
       map['quantite'] = Variable<double>(quantite.value);
     }
+    if (unite.present) {
+      map['unite'] = Variable<String>(unite.value);
+    }
     if (dateChargement.present) {
       map['date_chargement'] = Variable<DateTime>(dateChargement.value);
     }
@@ -12739,6 +12784,7 @@ class ChargementsCompanion extends UpdateCompanion<ChargementData> {
           ..write('voyageId: $voyageId, ')
           ..write('produit: $produit, ')
           ..write('quantite: $quantite, ')
+          ..write('unite: $unite, ')
           ..write('dateChargement: $dateChargement, ')
           ..write('lieu: $lieu, ')
           ..write('synchronise: $synchronise, ')
@@ -12837,6 +12883,15 @@ class $DechargementsTable extends Dechargements
     type: DriftSqlType.double,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _uniteMeta = const VerificationMeta('unite');
+  @override
+  late final GeneratedColumn<String> unite = GeneratedColumn<String>(
+    'unite',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
   static const VerificationMeta _dateDechargementMeta = const VerificationMeta(
     'dateDechargement',
   );
@@ -12904,6 +12959,7 @@ class $DechargementsTable extends Dechargements
     voyageId,
     produit,
     quantite,
+    unite,
     dateDechargement,
     lieu,
     synchronise,
@@ -12966,6 +13022,14 @@ class $DechargementsTable extends Dechargements
       );
     } else if (isInserting) {
       context.missing(_quantiteMeta);
+    }
+    if (data.containsKey('unite')) {
+      context.handle(
+        _uniteMeta,
+        unite.isAcceptableOrUnknown(data['unite']!, _uniteMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_uniteMeta);
     }
     if (data.containsKey('date_dechargement')) {
       context.handle(
@@ -13044,6 +13108,10 @@ class $DechargementsTable extends Dechargements
         DriftSqlType.double,
         data['${effectivePrefix}quantite'],
       )!,
+      unite: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}unite'],
+      )!,
       dateDechargement: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}date_dechargement'],
@@ -13082,6 +13150,7 @@ class DechargementData extends DataClass
   final int voyageId;
   final String produit;
   final double quantite;
+  final String unite;
   final DateTime dateDechargement;
   final String lieu;
   final bool synchronise;
@@ -13095,6 +13164,7 @@ class DechargementData extends DataClass
     required this.voyageId,
     required this.produit,
     required this.quantite,
+    required this.unite,
     required this.dateDechargement,
     required this.lieu,
     required this.synchronise,
@@ -13117,6 +13187,7 @@ class DechargementData extends DataClass
     map['voyage_id'] = Variable<int>(voyageId);
     map['produit'] = Variable<String>(produit);
     map['quantite'] = Variable<double>(quantite);
+    map['unite'] = Variable<String>(unite);
     map['date_dechargement'] = Variable<DateTime>(dateDechargement);
     map['lieu'] = Variable<String>(lieu);
     map['synchronise'] = Variable<bool>(synchronise);
@@ -13142,6 +13213,7 @@ class DechargementData extends DataClass
       voyageId: Value(voyageId),
       produit: Value(produit),
       quantite: Value(quantite),
+      unite: Value(unite),
       dateDechargement: Value(dateDechargement),
       lieu: Value(lieu),
       synchronise: Value(synchronise),
@@ -13165,6 +13237,7 @@ class DechargementData extends DataClass
       voyageId: serializer.fromJson<int>(json['voyageId']),
       produit: serializer.fromJson<String>(json['produit']),
       quantite: serializer.fromJson<double>(json['quantite']),
+      unite: serializer.fromJson<String>(json['unite']),
       dateDechargement: serializer.fromJson<DateTime>(json['dateDechargement']),
       lieu: serializer.fromJson<String>(json['lieu']),
       synchronise: serializer.fromJson<bool>(json['synchronise']),
@@ -13183,6 +13256,7 @@ class DechargementData extends DataClass
       'voyageId': serializer.toJson<int>(voyageId),
       'produit': serializer.toJson<String>(produit),
       'quantite': serializer.toJson<double>(quantite),
+      'unite': serializer.toJson<String>(unite),
       'dateDechargement': serializer.toJson<DateTime>(dateDechargement),
       'lieu': serializer.toJson<String>(lieu),
       'synchronise': serializer.toJson<bool>(synchronise),
@@ -13199,6 +13273,7 @@ class DechargementData extends DataClass
     int? voyageId,
     String? produit,
     double? quantite,
+    String? unite,
     DateTime? dateDechargement,
     String? lieu,
     bool? synchronise,
@@ -13212,6 +13287,7 @@ class DechargementData extends DataClass
     voyageId: voyageId ?? this.voyageId,
     produit: produit ?? this.produit,
     quantite: quantite ?? this.quantite,
+    unite: unite ?? this.unite,
     dateDechargement: dateDechargement ?? this.dateDechargement,
     lieu: lieu ?? this.lieu,
     synchronise: synchronise ?? this.synchronise,
@@ -13227,6 +13303,7 @@ class DechargementData extends DataClass
       voyageId: data.voyageId.present ? data.voyageId.value : this.voyageId,
       produit: data.produit.present ? data.produit.value : this.produit,
       quantite: data.quantite.present ? data.quantite.value : this.quantite,
+      unite: data.unite.present ? data.unite.value : this.unite,
       dateDechargement: data.dateDechargement.present
           ? data.dateDechargement.value
           : this.dateDechargement,
@@ -13249,6 +13326,7 @@ class DechargementData extends DataClass
           ..write('voyageId: $voyageId, ')
           ..write('produit: $produit, ')
           ..write('quantite: $quantite, ')
+          ..write('unite: $unite, ')
           ..write('dateDechargement: $dateDechargement, ')
           ..write('lieu: $lieu, ')
           ..write('synchronise: $synchronise, ')
@@ -13267,6 +13345,7 @@ class DechargementData extends DataClass
     voyageId,
     produit,
     quantite,
+    unite,
     dateDechargement,
     lieu,
     synchronise,
@@ -13284,6 +13363,7 @@ class DechargementData extends DataClass
           other.voyageId == this.voyageId &&
           other.produit == this.produit &&
           other.quantite == this.quantite &&
+          other.unite == this.unite &&
           other.dateDechargement == this.dateDechargement &&
           other.lieu == this.lieu &&
           other.synchronise == this.synchronise &&
@@ -13299,6 +13379,7 @@ class DechargementsCompanion extends UpdateCompanion<DechargementData> {
   final Value<int> voyageId;
   final Value<String> produit;
   final Value<double> quantite;
+  final Value<String> unite;
   final Value<DateTime> dateDechargement;
   final Value<String> lieu;
   final Value<bool> synchronise;
@@ -13312,6 +13393,7 @@ class DechargementsCompanion extends UpdateCompanion<DechargementData> {
     this.voyageId = const Value.absent(),
     this.produit = const Value.absent(),
     this.quantite = const Value.absent(),
+    this.unite = const Value.absent(),
     this.dateDechargement = const Value.absent(),
     this.lieu = const Value.absent(),
     this.synchronise = const Value.absent(),
@@ -13326,6 +13408,7 @@ class DechargementsCompanion extends UpdateCompanion<DechargementData> {
     required int voyageId,
     required String produit,
     required double quantite,
+    required String unite,
     required DateTime dateDechargement,
     required String lieu,
     this.synchronise = const Value.absent(),
@@ -13334,6 +13417,7 @@ class DechargementsCompanion extends UpdateCompanion<DechargementData> {
   }) : voyageId = Value(voyageId),
        produit = Value(produit),
        quantite = Value(quantite),
+       unite = Value(unite),
        dateDechargement = Value(dateDechargement),
        lieu = Value(lieu);
   static Insertable<DechargementData> custom({
@@ -13344,6 +13428,7 @@ class DechargementsCompanion extends UpdateCompanion<DechargementData> {
     Expression<int>? voyageId,
     Expression<String>? produit,
     Expression<double>? quantite,
+    Expression<String>? unite,
     Expression<DateTime>? dateDechargement,
     Expression<String>? lieu,
     Expression<bool>? synchronise,
@@ -13358,6 +13443,7 @@ class DechargementsCompanion extends UpdateCompanion<DechargementData> {
       if (voyageId != null) 'voyage_id': voyageId,
       if (produit != null) 'produit': produit,
       if (quantite != null) 'quantite': quantite,
+      if (unite != null) 'unite': unite,
       if (dateDechargement != null) 'date_dechargement': dateDechargement,
       if (lieu != null) 'lieu': lieu,
       if (synchronise != null) 'synchronise': synchronise,
@@ -13374,6 +13460,7 @@ class DechargementsCompanion extends UpdateCompanion<DechargementData> {
     Value<int>? voyageId,
     Value<String>? produit,
     Value<double>? quantite,
+    Value<String>? unite,
     Value<DateTime>? dateDechargement,
     Value<String>? lieu,
     Value<bool>? synchronise,
@@ -13388,6 +13475,7 @@ class DechargementsCompanion extends UpdateCompanion<DechargementData> {
       voyageId: voyageId ?? this.voyageId,
       produit: produit ?? this.produit,
       quantite: quantite ?? this.quantite,
+      unite: unite ?? this.unite,
       dateDechargement: dateDechargement ?? this.dateDechargement,
       lieu: lieu ?? this.lieu,
       synchronise: synchronise ?? this.synchronise,
@@ -13420,6 +13508,9 @@ class DechargementsCompanion extends UpdateCompanion<DechargementData> {
     if (quantite.present) {
       map['quantite'] = Variable<double>(quantite.value);
     }
+    if (unite.present) {
+      map['unite'] = Variable<String>(unite.value);
+    }
     if (dateDechargement.present) {
       map['date_dechargement'] = Variable<DateTime>(dateDechargement.value);
     }
@@ -13448,6 +13539,7 @@ class DechargementsCompanion extends UpdateCompanion<DechargementData> {
           ..write('voyageId: $voyageId, ')
           ..write('produit: $produit, ')
           ..write('quantite: $quantite, ')
+          ..write('unite: $unite, ')
           ..write('dateDechargement: $dateDechargement, ')
           ..write('lieu: $lieu, ')
           ..write('synchronise: $synchronise, ')
@@ -21218,6 +21310,7 @@ typedef $$ChargementsTableCreateCompanionBuilder =
       required int voyageId,
       required String produit,
       required double quantite,
+      required String unite,
       required DateTime dateChargement,
       required String lieu,
       Value<bool> synchronise,
@@ -21233,6 +21326,7 @@ typedef $$ChargementsTableUpdateCompanionBuilder =
       Value<int> voyageId,
       Value<String> produit,
       Value<double> quantite,
+      Value<String> unite,
       Value<DateTime> dateChargement,
       Value<String> lieu,
       Value<bool> synchronise,
@@ -21300,6 +21394,11 @@ class $$ChargementsTableFilterComposer
 
   ColumnFilters<double> get quantite => $composableBuilder(
     column: $table.quantite,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get unite => $composableBuilder(
+    column: $table.unite,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -21391,6 +21490,11 @@ class $$ChargementsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get unite => $composableBuilder(
+    column: $table.unite,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get dateChargement => $composableBuilder(
     column: $table.dateChargement,
     builder: (column) => ColumnOrderings(column),
@@ -21466,6 +21570,9 @@ class $$ChargementsTableAnnotationComposer
 
   GeneratedColumn<double> get quantite =>
       $composableBuilder(column: $table.quantite, builder: (column) => column);
+
+  GeneratedColumn<String> get unite =>
+      $composableBuilder(column: $table.unite, builder: (column) => column);
 
   GeneratedColumn<DateTime> get dateChargement => $composableBuilder(
     column: $table.dateChargement,
@@ -21545,6 +21652,7 @@ class $$ChargementsTableTableManager
                 Value<int> voyageId = const Value.absent(),
                 Value<String> produit = const Value.absent(),
                 Value<double> quantite = const Value.absent(),
+                Value<String> unite = const Value.absent(),
                 Value<DateTime> dateChargement = const Value.absent(),
                 Value<String> lieu = const Value.absent(),
                 Value<bool> synchronise = const Value.absent(),
@@ -21558,6 +21666,7 @@ class $$ChargementsTableTableManager
                 voyageId: voyageId,
                 produit: produit,
                 quantite: quantite,
+                unite: unite,
                 dateChargement: dateChargement,
                 lieu: lieu,
                 synchronise: synchronise,
@@ -21573,6 +21682,7 @@ class $$ChargementsTableTableManager
                 required int voyageId,
                 required String produit,
                 required double quantite,
+                required String unite,
                 required DateTime dateChargement,
                 required String lieu,
                 Value<bool> synchronise = const Value.absent(),
@@ -21586,6 +21696,7 @@ class $$ChargementsTableTableManager
                 voyageId: voyageId,
                 produit: produit,
                 quantite: quantite,
+                unite: unite,
                 dateChargement: dateChargement,
                 lieu: lieu,
                 synchronise: synchronise,
@@ -21668,6 +21779,7 @@ typedef $$DechargementsTableCreateCompanionBuilder =
       required int voyageId,
       required String produit,
       required double quantite,
+      required String unite,
       required DateTime dateDechargement,
       required String lieu,
       Value<bool> synchronise,
@@ -21683,6 +21795,7 @@ typedef $$DechargementsTableUpdateCompanionBuilder =
       Value<int> voyageId,
       Value<String> produit,
       Value<double> quantite,
+      Value<String> unite,
       Value<DateTime> dateDechargement,
       Value<String> lieu,
       Value<bool> synchronise,
@@ -21755,6 +21868,11 @@ class $$DechargementsTableFilterComposer
 
   ColumnFilters<double> get quantite => $composableBuilder(
     column: $table.quantite,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get unite => $composableBuilder(
+    column: $table.unite,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -21846,6 +21964,11 @@ class $$DechargementsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get unite => $composableBuilder(
+    column: $table.unite,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get dateDechargement => $composableBuilder(
     column: $table.dateDechargement,
     builder: (column) => ColumnOrderings(column),
@@ -21921,6 +22044,9 @@ class $$DechargementsTableAnnotationComposer
 
   GeneratedColumn<double> get quantite =>
       $composableBuilder(column: $table.quantite, builder: (column) => column);
+
+  GeneratedColumn<String> get unite =>
+      $composableBuilder(column: $table.unite, builder: (column) => column);
 
   GeneratedColumn<DateTime> get dateDechargement => $composableBuilder(
     column: $table.dateDechargement,
@@ -22000,6 +22126,7 @@ class $$DechargementsTableTableManager
                 Value<int> voyageId = const Value.absent(),
                 Value<String> produit = const Value.absent(),
                 Value<double> quantite = const Value.absent(),
+                Value<String> unite = const Value.absent(),
                 Value<DateTime> dateDechargement = const Value.absent(),
                 Value<String> lieu = const Value.absent(),
                 Value<bool> synchronise = const Value.absent(),
@@ -22013,6 +22140,7 @@ class $$DechargementsTableTableManager
                 voyageId: voyageId,
                 produit: produit,
                 quantite: quantite,
+                unite: unite,
                 dateDechargement: dateDechargement,
                 lieu: lieu,
                 synchronise: synchronise,
@@ -22028,6 +22156,7 @@ class $$DechargementsTableTableManager
                 required int voyageId,
                 required String produit,
                 required double quantite,
+                required String unite,
                 required DateTime dateDechargement,
                 required String lieu,
                 Value<bool> synchronise = const Value.absent(),
@@ -22041,6 +22170,7 @@ class $$DechargementsTableTableManager
                 voyageId: voyageId,
                 produit: produit,
                 quantite: quantite,
+                unite: unite,
                 dateDechargement: dateDechargement,
                 lieu: lieu,
                 synchronise: synchronise,

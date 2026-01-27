@@ -860,7 +860,7 @@ class SyncService {
             quantite: (data['quantite'] as num).toDouble(),
             date: DateTime.parse(data['date']),
             lieu: data['lieu'],
-            notes: data['notes'],
+            unite: data['notes'],
             odometre: data['odometre'],
             agenceId: data['agence_id'],
           );

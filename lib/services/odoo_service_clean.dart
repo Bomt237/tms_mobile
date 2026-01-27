@@ -210,6 +210,7 @@ class OdooService {
     required int voyageId,
     required String produit,
     required double quantite,
+    required String unite,
     required DateTime date,
     String? lieu,
     String? notes,
@@ -219,8 +220,9 @@ class OdooService {
     if (!isAuthenticated) throw Exception('Non authentifié');
     try {
       print(
-        '[createChargement] voyage=$voyageId produit="$produit" q=$quantite date=$date lieu="$lieu" odo=$odometre',
+        '[createChargement] voyage=$voyageId produit="$produit" q=$quantite u=$unite date=$date lieu="$lieu" odo=$odometre',
       );
+      final String notesToSend = unite.isNotEmpty ? unite : (notes ?? '');
       final Map<String, dynamic> vals = {
         // Requis (confirmés par fields_get)
         // 'name' est readonly et généré automatiquement, ne pas l'envoyer
@@ -233,8 +235,8 @@ class OdooService {
         if (produit.isNotEmpty) 'instructions_particulieres': produit,
         // Stocker le lieu dans zone_chargement
         if (lieu != null && lieu.isNotEmpty) 'zone_chargement': lieu,
-        // Notes optionnelles
-        if (notes != null && notes.isNotEmpty) 'notes': notes,
+        // Stocker l'unité dans notes (remplace les notes utilisateur)
+        if (notesToSend.isNotEmpty) 'notes': notesToSend,
       }..removeWhere((k, v) => v == null || v == false);
 
       // Compléter depuis la DB locale (agence / cargaison)

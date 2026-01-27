@@ -197,7 +197,7 @@ class _DechargementScreenState extends State<DechargementScreen> {
                         ),
                         SizedBox(height: 4),
                         Text(
-                          '${item.quantite} • ${item.lieu}',
+                          '${item.quantite} ${item.unite ?? ''} • ${item.lieu}', // AJOUTER L'UNITÉ
                           style: TextStyle(
                             fontSize: 13,
                             color: Colors.grey[600],
@@ -357,6 +357,84 @@ class _DechargementScreenState extends State<DechargementScreen> {
     DateTime date = DateTime.now();
     bool isSaving = false;
 
+    // Variables pour le dropdown lieu
+    List<String> lieuxOptions = [];
+    final List<String> agencesList = [
+      'LDGDH',
+      'M120A',
+      'M120C',
+      'M120D',
+      'M120E',
+      'M120F',
+      'M120G',
+      'M120H',
+      'M120R',
+      'M130',
+      'METAL',
+      'METPR',
+      'MFBUR',
+      'MGBER',
+      'MGCMC',
+      'MGJAP',
+      'MGLMC',
+      'MGMET',
+      'MGMOK',
+      'MGPLA',
+      'MGSA',
+      'MGSAV',
+      'MGYAS',
+      'MLMC1',
+      'MP100',
+      'MP120',
+      'MPGAR',
+      'P120',
+      'PDMET',
+      'PDYAS',
+      'PFMET',
+      'PFPLA',
+      'PFYAS',
+      'PGDHA',
+      'PLAQU',
+      'POAS',
+      'PORT',
+      'QHMET',
+      'QHSE',
+      'SCMIC',
+      'SFYAS',
+      'SOREPCO 120CB',
+      'SOREPCO AKWA - AKBTQ',
+      'SOREPCO ALIMENTAIRE BESSENGUE - LDBES',
+      'SOREPCO ALIMENTAIRE DJELENG - LDDJE',
+      'SOREPCO ALIMENTAIRE MBOPPI - LDMBO',
+      'SOREPCO ALMENTAIRE BESSENGUE - ALBES',
+      'SOREPCO BAMENDA - BQBAM',
+      'SOREPCO BEACH - M80',
+      'SOREPCO BEACH - SBEA',
+      'SOREPCO BERTOUA - BQBER',
+      'SOREPCO CMIC',
+      'SOREPCO DJELENG - BQDJE',
+      'SOREPCO DJELENG - DJEMA',
+      'SOREPCO DJELENG - DJEMB',
+      'SOREPCO DOUCHE - BQDOU',
+      'SOREPCO ELIG-EDZOA - BQELI',
+      'SOREPCO EMERAUDE - BQEME',
+      'SOREPCO EMERAUDE - EMMAG',
+      'SOREPCO EMERAUDE - MAGEM',
+      'SOREPCO GRAND HANGAR - BQGDH',
+      'SOREPCO GRAND HANGAR - GHMAG',
+      'SOREPCO HM MOKOLO - HMMOK',
+      'SOREPCO HM MOKOLO - MOMA2',
+      'SOREPCO HM MOKOLO - MOMAG',
+      'SOREPCO HM MOKOLO - MOPAR',
+    ];
+    bool showCustomLieuField = false;
+    TextEditingController customLieuCtrl = TextEditingController();
+    String? selectedLieu = widget.voyage.agenceArrivee?.name;
+
+    // Variables pour le dropdown unité
+    List<String> unites = ['Tonne', 'kg', 'Litres', 'Mètre cube', 'Unité', 'Palette'];
+    String selectedUnite = 'Tonne'; // Valeur par défaut
+
     showDialog(
       context: context,
       barrierColor: Colors.black54,
@@ -440,6 +518,8 @@ class _DechargementScreenState extends State<DechargementScreen> {
                       hint: 'Nom du produit à décharger',
                       required: true,
                     ),
+
+                    //quantité
                     SizedBox(height: 16),
                     _buildModernTextField(
                       controller: quantiteCtrl,
@@ -449,13 +529,244 @@ class _DechargementScreenState extends State<DechargementScreen> {
                       keyboardType: TextInputType.numberWithOptions(decimal: true),
                       required: true,
                     ),
-                    SizedBox(height: 16),
+                    /*SizedBox(height: 16),
                     _buildModernTextField(
                       controller: lieuCtrl,
                       label: 'Lieu de déchargement',
                       icon: Icons.location_on,
                       hint: 'Adresse ou site',
+                    ),*/
+
+                    // Unité (Nouveau champ dropdown)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.straighten, size: 18, color: AppTheme.primaryColor),
+                            SizedBox(width: 8),
+                            Text(
+                              'Unité',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.grey[700],
+                              ),
+                            ),
+                            SizedBox(width: 4),
+                            Text('*', style: TextStyle(color: Colors.red, fontSize: 16)),
+                          ],
+                        ),
+                        SizedBox(height: 8),
+                        Container(
+                          decoration: BoxDecoration(
+                            color: Colors.grey[50],
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: Colors.grey[300]!),
+                          ),
+                          padding: EdgeInsets.symmetric(horizontal: 12),
+                          child: DropdownButtonHideUnderline(
+                            child: DropdownButton<String>(
+                              value: selectedUnite,
+                              isExpanded: true,
+                              icon: Icon(Icons.arrow_drop_down, color: AppTheme.primaryColor),
+                              style: TextStyle(
+                                fontSize: 16,
+                                color: Colors.grey[800],
+                              ),
+                              onChanged: (String? newValue) {
+                                setDialogState(() {
+                                  selectedUnite = newValue!;
+                                });
+                              },
+                              items: unites.map<DropdownMenuItem<String>>((String value) {
+                                return DropdownMenuItem<String>(
+                                  value: value,
+                                  child: Padding(
+                                    padding: EdgeInsets.symmetric(vertical: 8),
+                                    child: Text(value),
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
+                    SizedBox(height: 16),
+
+                    // Lieu de déchargement (Dropdown avec option personnalisée)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.location_on, size: 18, color: AppTheme.primaryColor),
+                            SizedBox(width: 8),
+                            Text(
+                              'Lieu de déchargement',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.grey[700],
+                              ),
+                            ),
+                          ],
+                        ),
+                        SizedBox(height: 8),
+
+                        // Boutons pour choisir entre agence ou lieu personnalisé
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ElevatedButton(
+                                onPressed: () {
+                                  setDialogState(() {
+                                    showCustomLieuField = false;
+                                    selectedLieu = null;
+                                    customLieuCtrl.clear();
+                                  });
+                                },
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: !showCustomLieuField ? AppTheme.primaryColor.withOpacity(0.1) : Colors.transparent,
+                                  foregroundColor: !showCustomLieuField ? AppTheme.primaryColor : Colors.grey[600],
+                                  elevation: 0,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.only(
+                                      topLeft: Radius.circular(8),
+                                      bottomLeft: Radius.circular(8),
+                                    ),
+                                    side: BorderSide(color: Colors.grey[300]!),
+                                  ),
+                                  padding: EdgeInsets.symmetric(vertical: 12),
+                                ),
+                                child: Text('Choisir une agence'),
+                              ),
+                            ),
+                            Expanded(
+                              child: ElevatedButton(
+                                onPressed: () {
+                                  setDialogState(() {
+                                    showCustomLieuField = true;
+                                    selectedLieu = null;
+                                  });
+                                },
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: showCustomLieuField ? AppTheme.primaryColor.withOpacity(0.1) : Colors.transparent,
+                                  foregroundColor: showCustomLieuField ? AppTheme.primaryColor : Colors.grey[600],
+                                  elevation: 0,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.only(
+                                      topRight: Radius.circular(8),
+                                      bottomRight: Radius.circular(8),
+                                    ),
+                                    side: BorderSide(color: Colors.grey[300]!),
+                                  ),
+                                  padding: EdgeInsets.symmetric(vertical: 12),
+                                ),
+                                child: Text('Lieu personnalisé'),
+                              ),
+                            ),
+                          ],
+                        ),
+                        SizedBox(height: 12),
+
+                        if (!showCustomLieuField)
+                          Container(
+                            decoration: BoxDecoration(
+                              color: Colors.grey[50],
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: Colors.grey[300]!),
+                            ),
+                            padding: EdgeInsets.symmetric(horizontal: 12),
+                            child: DropdownButtonHideUnderline(
+                              child: DropdownButton<String>(
+                                value: selectedLieu,
+                                isExpanded: true,
+                                hint: Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 8),
+                                  child: Text(
+                                    'Sélectionnez une agence',
+                                    style: TextStyle(color: Colors.grey[500]),
+                                  ),
+                                ),
+                                icon: Icon(Icons.arrow_drop_down, color: AppTheme.primaryColor),
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  color: Colors.grey[800],
+                                ),
+                                onChanged: (String? newValue) {
+                                  setDialogState(() {
+                                    selectedLieu = newValue;
+                                  });
+                                },
+                                items: [
+                                  // Option par défaut si disponible
+                                  if (widget.voyage.agenceArrivee?.name != null)
+                                    DropdownMenuItem<String>(
+                                      value: widget.voyage.agenceArrivee!.name!,
+                                      child: Padding(
+                                        padding: EdgeInsets.symmetric(vertical: 8),
+                                        child: Text(widget.voyage.agenceArrivee!.name!),
+                                      ),
+                                    ),
+
+                                  // TODO: Ajouter ici les autres agences
+                                  // Séparateur visuel
+                                  DropdownMenuItem<String>(
+                                    enabled: false,
+                                    child: Container(
+                                      height: 1,
+                                      color: Colors.grey[300],
+                                      margin: EdgeInsets.symmetric(vertical: 4),
+                                    ),
+                                  ),
+
+                                  // Toutes les agences
+                                  ...agencesList.map<DropdownMenuItem<String>>((String agence) {
+                                    return DropdownMenuItem<String>(
+                                      value: agence,
+                                      child: Padding(
+                                        padding: EdgeInsets.symmetric(vertical: 8),
+                                        child: Text(
+                                          agence,
+                                          style: TextStyle(fontSize: 15),
+                                        ),
+                                      ),
+                                    );
+                                  }).toList(),
+                                ],
+                              ),
+                            ),
+                          ),
+
+                        if (showCustomLieuField)
+                          TextField(
+                            controller: customLieuCtrl,
+                            decoration: InputDecoration(
+                              hintText: 'Entrez le lieu de déchargement',
+                              filled: true,
+                              fillColor: Colors.grey[50],
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide(color: Colors.grey[300]!),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide(color: Colors.grey[300]!),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide(color: AppTheme.primaryColor, width: 2),
+                              ),
+                              contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                              prefixIcon: Icon(Icons.edit_location, color: AppTheme.primaryColor),
+                            ),
+                          ),
+                      ],
+                    ),
+                    SizedBox(height: 16),
+
                     SizedBox(height: 16),
                     _buildModernTextField(
                       controller: notesCtrl,
@@ -512,6 +823,15 @@ class _DechargementScreenState extends State<DechargementScreen> {
                               ) ??
                               0;
                           final odo = int.tryParse(odometreCtrl.text.trim());
+
+                          // Récupérer le lieu sélectionné
+                          String lieuFinal;
+                          if (showCustomLieuField) {
+                            lieuFinal = customLieuCtrl.text.trim();
+                          } else {
+                            lieuFinal = selectedLieu ?? '';
+                          }
+
                           if (produit.isEmpty || q <= 0) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
@@ -530,6 +850,21 @@ class _DechargementScreenState extends State<DechargementScreen> {
                             );
                             return;
                           }
+
+                          // Vérification supplémentaire pour le lieu
+                          if (lieuFinal.isEmpty) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Veuillez sélectionner ou saisir un lieu de dechargement',
+                                ),
+                                backgroundColor: Colors.red,
+                              ),
+                            );
+                            return;
+                          }
+
+
                           setDialogState(() => isSaving = true);
                           try {
                             final rowId = await _db
@@ -539,8 +874,9 @@ class _DechargementScreenState extends State<DechargementScreen> {
                                     voyageId: Value(widget.voyage.id),
                                     produit: Value(produit),
                                     quantite: Value(q),
+                                    unite: Value(selectedUnite),
                                     dateDechargement: Value(date),
-                                    lieu: Value(lieuCtrl.text.trim()),
+                                    lieu: Value(lieuFinal), // ← Utiliser lieuFinal ici
                                     notes: Value(notesCtrl.text.trim()),
                                     synchronise: const Value(false),
                                   ),
@@ -553,8 +889,9 @@ class _DechargementScreenState extends State<DechargementScreen> {
                                 'voyage_id': widget.voyage.id,
                                 'produit': produit,
                                 'quantite': q,
+                                'unite': selectedUnite, // AJOUTER L'UNITÉ
                                 'date': date.toIso8601String(),
-                                'lieu': lieuCtrl.text.trim(),
+                                'lieu': lieuFinal, // ← Et ici aussi
                                 'notes': notesCtrl.text.trim(),
                                 'agence_id': hasArrivee
                                     ? widget.voyage.agenceArrivee?.id

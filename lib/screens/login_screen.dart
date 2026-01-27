@@ -11,10 +11,10 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _serverController = TextEditingController(text: '162.19.169.28');
-  final _portController = TextEditingController(text: '12169');
-  final _databaseController = TextEditingController(text: 'SIL_TMS');
-  final _usernameController = TextEditingController(text: 'demo');
+  final _serverController = TextEditingController(text: '144.126.142.22');
+  final _portController = TextEditingController(text: '80');
+  final _databaseController = TextEditingController(text: 'TMSSIL');
+  final _usernameController = TextEditingController(text: '');
   final _passwordController = TextEditingController();
 
   String _authMethod = 'json_rpc';

@@ -21,6 +21,9 @@ class Chargement {
   @JsonKey(name: 'zone_chargement')
   final String? lieu;
 
+  @JsonKey(name: 'notes')
+  final String? unite; // Nouveau champ pour l'unité
+
   @JsonKey(name: 'voyage_id', fromJson: _voyageIdFromJson)
   final int voyageId;
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -39,6 +42,7 @@ class Chargement {
     this.quantite,
     this.dateChargement,
     this.lieu,
+    this.unite, // Ajouté
     required this.voyageId,
     this.notes,
     this.active = true,
@@ -72,6 +76,7 @@ class Chargement {
       writeDate: Value(writeDate),
       produit: Value(produit ?? ''),
       quantite: Value(quantite ?? 0.0),
+      unite: Value(unite ?? ''), // Ajouté
       dateChargement: dateChargement != null ? Value(dateChargement!) : const Value.absent(),
       lieu: Value(lieu ?? ''),
       voyageId: Value(voyageId),

@@ -280,6 +280,7 @@ class Chargements extends Table {
   IntColumn get voyageId => integer().references(Voyages, #id)();
   TextColumn get produit => text()();
   RealColumn get quantite => real()();
+  TextColumn get unite => text()(); // NOUVEAU CHAMP
   DateTimeColumn get dateChargement => dateTime()();
   TextColumn get lieu => text()();
   BoolColumn get synchronise => boolean().withDefault(const Constant(false))();
@@ -298,6 +299,7 @@ class Dechargements extends Table {
   IntColumn get voyageId => integer().references(Voyages, #id)();
   TextColumn get produit => text()();
   RealColumn get quantite => real()();
+  TextColumn get unite => text()(); // NOUVEAU CHAMP
   DateTimeColumn get dateDechargement => dateTime()();
   TextColumn get lieu => text()();
   BoolColumn get synchronise => boolean().withDefault(const Constant(false))();
@@ -379,7 +381,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   @override
-  int get schemaVersion => 8; // v8: ajout colonnes agenceDepartName et agenceArriveeName
+  int get schemaVersion => 10; // v10: ajout colonne unite dans dechargements
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -567,6 +569,19 @@ class AppDatabase extends _$AppDatabase {
         // v8: Ajout colonnes pour les noms des agences
         await migrator.addColumn(voyages, voyages.agenceDepartName);
         await migrator.addColumn(voyages, voyages.agenceArriveeName);
+      }
+      if (from < 9) {
+        // v9: Ajout de la colonne unite à la table chargements
+        await migrator.database.customStatement('''
+    ALTER TABLE chargements ADD COLUMN unite
+  ''');
+      }
+
+      if (from < 10) {
+        // v10: Ajout de la colonne unite à la table dechargements (nullable)
+        await migrator.database.customStatement('''
+    ALTER TABLE dechargements ADD COLUMN unite TEXT
+  ''');
       }
     },
   );
