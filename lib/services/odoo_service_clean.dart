@@ -204,6 +204,10 @@ class OdooService {
     }
   }
 
+  /// Cache local des noms d'agences
+  final Map<int, String> _agenceNameCache = {};
+
+
   /// Créer un enregistrement de chargement minimal dans Odoo
   /// Retourne l'ID créé dans Odoo, ou null en cas d'échec
   Future<int?> createChargement({
@@ -239,12 +243,20 @@ class OdooService {
         if (notesToSend.isNotEmpty) 'notes': notesToSend,
       }..removeWhere((k, v) => v == null || v == false);
 
-      // Compléter depuis la DB locale (agence / cargaison)
+      // Compléter depuis la DB locale (agence / cargaison / name fallback)
       try {
         final vRow = await _database.getVoyageById(voyageId);
         if (vRow != null) {
           vals.putIfAbsent('agence_id', () => vRow.agenceDepartId);
           vals['cargaison_id'] = vRow.cargaisonId;
+          // Certains modèles exigent `name` malgré qu'il soit généralement readonly.
+          // Fournir un nom dérivé du voyage pour satisfaire la contrainte serveur.
+          if (!vals.containsKey('name') || vals['name'] == null) {
+            final voyageRef = (vRow.name != null && vRow.name.isNotEmpty)
+                ? vRow.name
+                : 'V$voyageId';
+            vals['name'] = 'CHG/$voyageRef/${DateFormat('yyyyMMddHHmmss').format(date)}';
+          }
         }
       } catch (e) {
         print('[createChargement][DB lookup] $e');
@@ -1301,53 +1313,49 @@ class OdooService {
       const int maxRetries = 2;
       for (int attempt = 1; attempt <= maxRetries; attempt++) {
         print('[getVoyages] Tentative $attempt/$maxRetries');
-        // Récupérer d'abord le partner_id
-        //final partnerId = await _getUserPartnerId();
-        print("Récupérer les voyages Session id $_sessionId");
-        print("Récupérer les voyages User id $_userId");
 
         final response = await http
             .post(
-              Uri.parse('$baseUrl/web/dataset/call_kw'),
-              headers: {
-                'Content-Type': 'application/json',
-                'Cookie': 'session_id=$_sessionId',
+          Uri.parse('$baseUrl/web/dataset/call_kw'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Cookie': 'session_id=$_sessionId',
+          },
+          body: jsonEncode({
+            "jsonrpc": "2.0",
+            "method": "call",
+            "params": {
+              "model": "sil.voyage",
+              "method": "search_read",
+              "args": [],
+              "kwargs": {
+                "domain": [],
+                "fields": [
+                  "id",
+                  "name",
+                  "status",
+                  "date_depart_prevue",
+                  "date_arrivee_prevue",
+                  "date_depart_reelle",
+                  "date_arrivee_reelle",
+                  "compteur_depart",
+                  "compteur_retour",
+                  "instructions_particulieres",
+                  "create_date",
+                  "write_date",
+                  "vehicle_id",
+                  "chauffeur_id",
+                  "cargaison_id",
+                  "agence_depart_ids",
+                  "agence_arrivee_ids",
+                  'voyage_cargaison_ids',
+                ],
+                "order": "date_depart_prevue desc",
               },
-              body: jsonEncode({
-                "jsonrpc": "2.0",
-                "method": "call",
-                "params": {
-                  "model": "sil.voyage", // Le modèle cible
-                  "method": "search_read", // La méthode Odoo à appeler
-                  "args": [],
-                  "kwargs": {
-                    "domain": [],
-                    "fields": [
-                      "id",
-                      "name",
-                      "status",
-                      "date_depart_prevue",
-                      "date_arrivee_prevue",
-                      "date_depart_reelle",
-                      "date_arrivee_reelle",
-                      "compteur_depart",
-                      "compteur_retour",
-                      "instructions_particulieres",
-                      "create_date",
-                      "write_date",
-                      "vehicle_id",
-                      "chauffeur_id",
-                      "cargaison_id",
-                      "agence_depart_ids",
-                      "agence_arrivee_ids",
-                      'voyage_cargaison_ids',
-                    ], // Les champs à récupérer
-                    "order": "date_depart_prevue desc", // L'ordre de tri
-                  },
-                },
-                "id": 2,
-              }),
-            )
+            },
+            "id": 2,
+          }),
+        )
             .timeout(const Duration(seconds: 20));
 
         if (response.statusCode == 200) {
@@ -1356,6 +1364,10 @@ class OdooService {
           if (data['result'] != null) {
             final List raw = data['result'] as List;
             final List<Voyage> voyages = [];
+
+            // Collecter tous les IDs d'agences pour un seul appel API
+            final Set<int> allAgenceIds = {};
+
             for (final rec in raw) {
               try {
                 // Créer une copie nettoyée du record
@@ -1374,7 +1386,6 @@ class OdooService {
                 }
 
                 // Traiter les champs ID avec format [id, name]
-                // Convertir les listes [id, name] en Maps complets pour le parser
                 if (cleanedRecord['vehicle_id'] != null &&
                     cleanedRecord['vehicle_id'] != false) {
                   final vehicleData = cleanedRecord['vehicle_id'];
@@ -1452,32 +1463,37 @@ class OdooService {
                 }
 
                 // Traiter les listes d'IDs pour les agences (Many2many)
-                // Odoo retourne [[id1, name1], [id2, name2], ...] pour Many2many
                 final idListFields = ['agence_depart_ids', 'agence_arrivee_ids'];
                 for (final field in idListFields) {
                   if (cleanedRecord[field] == null || cleanedRecord[field] == false) {
                     cleanedRecord[field] = null;
                   } else {
-                    // Convertir en format standard [id, name]
                     final value = cleanedRecord[field];
 
                     if (value is int) {
-                      // Si c'est un int, créer une liste [id, "Agence $id"]
+                      // Ajouter l'ID à la collection pour récupérer le nom
+                      allAgenceIds.add(value);
                       cleanedRecord[field] = [value, 'Agence $value'];
                     } else if (value is List) {
-                      // Si c'est une liste mais pas au bon format
                       if (value.isNotEmpty) {
                         if (value[0] is int && value.length == 1) {
-                          // Liste avec juste un ID [id]
-                          cleanedRecord[field] = [value[0], 'Agence ${value[0]}'];
+                          // Ajouter l'ID à la collection
+                          final id = value[0] as int;
+                          allAgenceIds.add(id);
+                          cleanedRecord[field] = [id, 'Agence $id'];
                         } else if (value[0] is List) {
-                          // Liste de listes [[id, name], ...] - prendre le premier
+                          // C'est un tuple [id, name] - garder tel quel
+                          final id = value[0][0] as int;
+                          allAgenceIds.add(id);
                           cleanedRecord[field] = value[0];
+                        } else if (value.length >= 2 && value[0] is int) {
+                          // C'est [id, name, ...]
+                          final id = value[0] as int;
+                          allAgenceIds.add(id);
+                          cleanedRecord[field] = value;
                         }
-                        // Sinon garder tel quel
                       }
                     }
-                    // Autres cas gardés tels quels
                   }
                 }
 
@@ -1503,7 +1519,6 @@ class OdooService {
                   }
                 }
 
-                print('Record nettoyé: $cleanedRecord');
                 voyages.add(Voyage.fromJson(cleanedRecord));
               } catch (e) {
                 print('⚠️ Erreur parsing voyage ${rec['id']}: $e');
@@ -1511,23 +1526,54 @@ class OdooService {
               }
             }
 
-            // Enrichir les voyages avec les coordonnées GPS des agences
-            final enrichedVoyages = await _enrichVoyagesWithAgencyGps(voyages);
+            // Étape 1: Récupérer les noms des agences en un seul appel
+            print('🔍 Récupération des noms pour ${allAgenceIds.length} agences...');
+            final agenceNames = await _getAgenceNames(allAgenceIds.toList());
+
+            // Étape 2: Enrichir les voyages avec les vrais noms d'agences
+            final List<Voyage> enrichedVoyages = voyages.map((voyage) {
+              // Enrichir agences de départ
+              final List<Agence> enrichedDepart = voyage.agencesDepart.map((agence) {
+                final realName = agenceNames[agence.id];
+                if (realName != null && realName != 'Agence ${agence.id}') {
+                  return agence.copyWith(name: realName);
+                }
+                return agence;
+              }).toList();
+
+              // Enrichir agences d'arrivée
+              final List<Agence> enrichedArrivee = voyage.agencesArrivee.map((agence) {
+                final realName = agenceNames[agence.id];
+                if (realName != null && realName != 'Agence ${agence.id}') {
+                  return agence.copyWith(name: realName);
+                }
+                return agence;
+              }).toList();
+
+              // Retourner un nouveau voyage enrichi
+              return voyage.copyWith(
+                agencesDepart: enrichedDepart,
+                agencesArrivee: enrichedArrivee,
+              );
+            }).toList();
+
+            // Enrichir aussi avec les coordonnées GPS si disponible
+            final finalVoyages = await _enrichVoyagesWithAgencyGps(enrichedVoyages);
 
             // Sauvegarder automatiquement en local (principe local-first)
             try {
               final db = SyncService().database;
-              for (final voyage in enrichedVoyages) {
+              for (final voyage in finalVoyages) {
                 await db.upsertVoyageByServerId(voyage.toCompanion());
               }
               print(
-                '✅ ${enrichedVoyages.length} voyage(s) sauvegardé(s) localement',
+                '✅ ${finalVoyages.length} voyage(s) sauvegardé(s) localement',
               );
             } catch (e) {
               print('⚠️ Erreur lors de la sauvegarde locale des voyages: $e');
             }
 
-            return enrichedVoyages;
+            return finalVoyages;
           }
         }
         // si pas 200 ou pas de result et dernières tentatives échouent, on réessaie
@@ -1549,119 +1595,167 @@ class OdooService {
 
   /// Enrichir les voyages avec les coordonnées GPS des agences
   Future<List<Voyage>> _enrichVoyagesWithAgencyGps(List<Voyage> voyages) async {
+    final Set<int> agenceIds = {};
+
+    // Récupérer tous les IDs d'agences
+    for (final voyage in voyages) {
+      // Agences de départ
+      for (final agence in voyage.agencesDepart) {
+        if (agence.latitude == null || agence.longitude == null) {
+          agenceIds.add(agence.id);
+        }
+      }
+      // Agences d'arrivée
+      for (final agence in voyage.agencesArrivee) {
+        if (agence.latitude == null || agence.longitude == null) {
+          agenceIds.add(agence.id);
+        }
+      }
+    }
+
+    if (agenceIds.isEmpty) return voyages; // Retourner les voyages tels quels
+
     try {
-      // Collecter tous les IDs d'agences uniques
-      final Set<int> agenceIds = {};
-      for (final voyage in voyages) {
-        final depart = voyage.agenceDepart;
-        if (depart != null && depart.id > 0 ) {
-          agenceIds.add(depart.id);
-        }
-        if (depart != null && depart.id > 0) {
-          agenceIds.add(depart.id);
-        }
-      }
+      // Utiliser le même pattern que dans getAgenceNames
+      final response = await http
+          .post(
+        Uri.parse('$baseUrl/web/dataset/call_kw'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$_sessionId',
+        },
+        body: jsonEncode({
+          "jsonrpc": "2.0",
+          "method": "call",
+          "params": {
+            "model": "res.branch", // Modèle des agences dans Odoo
+            "method": "search_read",
+            "args": [],
+            "kwargs": {
+              "domain": [
+                ["id", "in", agenceIds.toList()],
+                ["is_agency", "=", true],
+              ],
+              "fields": ["id", "name", "agence_latitude", "agence_longitude"],
+            },
+          },
+          "id": Random().nextInt(1000),
+        }),
+      )
+          .timeout(const Duration(seconds: 10));
 
-      if (agenceIds.isEmpty) {
-        return voyages; // Pas d'agences à enrichir
-      }
-
-      // Récupérer les agences avec leurs coordonnées GPS et noms
-      final agencesGps = await _getAgencesGps(agenceIds.toList());
-
-      // Créer un Map pour accès rapide
-      final Map<int, Map<String, dynamic>> agencesMap = {};
-      for (final agence in agencesGps) {
-        agencesMap[agence['id'] as int] = agence;
-      }
-
-      // Enrichir les voyages avec les coordonnées GPS et noms
-      final List<Voyage> enrichedVoyages = [];
-      for (final voyage in voyages) {
-        final depart = voyage.agenceDepart;
-        final arrivee = voyage.agenceArrivee;
-        Agence? enrichedAgenceDepart;
-        Agence? enrichedAgenceArrivee;
-
-        // Enrichir l'agence de départ
-        if (depart != null && depart.id > 0 && agencesMap.containsKey(depart.id)) {
-          if (agencesMap.containsKey(depart.id)) {
-            final agenceData = agencesMap[depart.id]!;
-            final latitude = agenceData['agence_latitude'] is num
-                ? (agenceData['agence_latitude'] as num).toDouble()
-                : null;
-            final longitude = agenceData['agence_longitude'] is num
-                ? (agenceData['agence_longitude'] as num).toDouble()
-                : null;
-            // Récupérer le nom depuis les données Odoo
-            final agenceName =
-                agenceData['name'] as String? ?? voyage.agenceDepart?.name;
-
-            // Toujours enrichir avec le nom, même si pas de GPS
-            enrichedAgenceDepart = Agence(
-              id: depart.id,
-              name: agenceData['name']?.toString() ?? 'Agence ${depart.id}',
-              adresse: depart.adresse,
-              ville: depart.ville,
-              pays: depart.pays,
-              latitude: latitude ?? depart.latitude,
-              longitude: longitude ?? depart.longitude,
-              contact: depart.contact,
-              telephone: depart.telephone,
-            );
-          } else {
-            // Si l'agence n'est pas trouvée dans la map, garder l'original
-            // (peut arriver si l'agence n'existe plus ou si la requête a échoué)
-            enrichedAgenceDepart = voyage.agenceDepart;
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['result'] != null && data['result'] is List) {
+          final Map<int, Map<String, dynamic>> agenceMap = {};
+          for (final agenceData in data['result'] as List) {
+            final id = agenceData['id'] as int;
+            agenceMap[id] = agenceData;
           }
-        }
 
-        // Enrichir l'agence d'arrivée
-        if (arrivee != null && arrivee.id > 0 && agencesMap.containsKey(arrivee.id)) {
-          if (agencesMap.containsKey(arrivee.id)) {
-            final agenceData = agencesMap[arrivee.id]!;
-            final latitude = agenceData['agence_latitude'] is num
-                ? (agenceData['agence_latitude'] as num).toDouble()
-                : null;
-            final longitude = agenceData['agence_longitude'] is num
-                ? (agenceData['agence_longitude'] as num).toDouble()
-                : null;
-            // Récupérer le nom depuis les données Odoo
-            final agenceName =
-                agenceData['name'] as String? ?? voyage.agenceArrivee?.name;
+          // Créer une nouvelle liste de voyages enrichis
+          final List<Voyage> enrichedVoyages = [];
 
-            // Toujours enrichir avec le nom, même si pas de GPS
-            enrichedAgenceArrivee = Agence(
-              id: arrivee.id,
-              name: agenceData['name']?.toString() ?? 'Agence ${arrivee.id}',
-              adresse: arrivee.adresse,
-              ville: arrivee.ville,
-              pays: arrivee.pays,
-              latitude: latitude ?? arrivee.latitude,
-              longitude: longitude ?? arrivee.longitude,
-              contact: arrivee.contact,
-              telephone: arrivee.telephone,
+          for (final voyage in voyages) {
+            // Enrichir agences de départ
+            final List<Agence> enrichedDepart = [];
+            for (final agence in voyage.agencesDepart) {
+              final agenceData = agenceMap[agence.id];
+              if (agenceData != null) {
+                // Utiliser les champs Odoo: agence_latitude et agence_longitude
+                enrichedDepart.add(agence.copyWith(
+                  latitude: (agenceData['agence_latitude'] as num?)?.toDouble(),
+                  longitude: (agenceData['agence_longitude'] as num?)?.toDouble(),
+                  name: agenceData['name'] as String? ?? agence.name,
+                ));
+              } else {
+                enrichedDepart.add(agence);
+              }
+            }
+
+            // Enrichir agences d'arrivée
+            final List<Agence> enrichedArrivee = [];
+            for (final agence in voyage.agencesArrivee) {
+              final agenceData = agenceMap[agence.id];
+              if (agenceData != null) {
+                enrichedArrivee.add(agence.copyWith(
+                  latitude: (agenceData['agence_latitude'] as num?)?.toDouble(),
+                  longitude: (agenceData['agence_longitude'] as num?)?.toDouble(),
+                  name: agenceData['name'] as String? ?? agence.name,
+                ));
+              } else {
+                enrichedArrivee.add(agence);
+              }
+            }
+
+            // Créer un nouveau voyage enrichi
+            final enrichedVoyage = voyage.copyWith(
+              agencesDepart: enrichedDepart,
+              agencesArrivee: enrichedArrivee,
             );
-          } else {
-            // Si l'agence n'est pas trouvée dans la map, garder l'original
-            enrichedAgenceArrivee = voyage.agenceArrivee;
+
+            enrichedVoyages.add(enrichedVoyage);
           }
+
+          return enrichedVoyages; // Retourner la liste enrichie
         }
-
-        // Créer un nouveau voyage avec les agences enrichies
-        final enrichedVoyage = voyage.copyWith(
-          agenceDepart: enrichedAgenceDepart ?? voyage.agenceDepart,
-          agenceArrivee: enrichedAgenceArrivee ?? voyage.agenceArrivee,
-        );
-
-        enrichedVoyages.add(enrichedVoyage);
       }
-
-      return enrichedVoyages;
+      return voyages; // En cas d'erreur, retourner les voyages originaux
     } catch (e) {
-      print('⚠️ Erreur lors de l\'enrichissement des agences avec GPS: $e');
-      // En cas d'erreur, retourner les voyages non enrichis
-      return voyages;
+      print('❌ Erreur enrichissement GPS agences: $e');
+      return voyages; // En cas d'erreur, retourner les voyages originaux
+    }
+  }
+
+
+  /// Enrichir un voyage avec les noms des agences (version améliorée)
+  Future<Voyage> enrichirVoyageAvecNomsAgences(Voyage voyage) async {
+    if (!isAuthenticated) return voyage;
+
+    try {
+      final Set<int> agenceIds = {};
+
+      // Collecter tous les IDs d'agences du voyage
+      for (final agence in voyage.agencesDepart) {
+        agenceIds.add(agence.id);
+      }
+      for (final agence in voyage.agencesArrivee) {
+        agenceIds.add(agence.id);
+      }
+
+      if (agenceIds.isEmpty) return voyage;
+
+      // Récupérer les noms des agences
+      final agenceNames = await _getAgenceNames(agenceIds.toList());
+
+      if (agenceNames.isEmpty) return voyage;
+
+      // Enrichir agences de départ
+      final List<Agence> enrichedDepart = voyage.agencesDepart.map((agence) {
+        final realName = agenceNames[agence.id];
+        if (realName != null && realName != 'Agence ${agence.id}') {
+          return agence.copyWith(name: realName);
+        }
+        return agence;
+      }).toList();
+
+      // Enrichir agences d'arrivée
+      final List<Agence> enrichedArrivee = voyage.agencesArrivee.map((agence) {
+        final realName = agenceNames[agence.id];
+        if (realName != null && realName != 'Agence ${agence.id}') {
+          return agence.copyWith(name: realName);
+        }
+        return agence;
+      }).toList();
+
+      // Créer un nouveau voyage enrichi
+      return voyage.copyWith(
+        agencesDepart: enrichedDepart,
+        agencesArrivee: enrichedArrivee,
+      );
+    } catch (e) {
+      print('❌ Erreur lors de l\'enrichissement des noms d\'agences: $e');
+      return voyage; // Retourner le voyage original en cas d'erreur
     }
   }
 
@@ -2175,96 +2269,71 @@ class OdooService {
 
   /// Enrichir un voyage avec les noms des agences
   Future<Voyage?> _enrichVoyageAgencyNames(Voyage voyage) async {
-    final depart = voyage.agenceDepart;
-    final arrivee = voyage.agenceArrivee;
-    try {
-      // Collecter tous les IDs d'agences
-      final Set<int> agenceIds = {};
-      if (depart != null &&
-          depart.id > 0) agenceIds.add(depart.id);
-      if (depart != null &&
-          depart.id > 0) agenceIds.add(depart.id);
+    final Set<int> agenceIds = {};
 
-      if (agenceIds.isEmpty) return voyage;
-
-      // Récupérer les agences depuis Odoo
-      final response = await http
-          .post(
-        Uri.parse('$baseUrl/web/dataset/call_kw'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Cookie': 'session_id=$_sessionId',
-        },
-        body: jsonEncode({
-          "jsonrpc": "2.0",
-          "method": "call",
-          "params": {
-            "model": "res.branch", // ou le modèle réel des agences
-            "method": "search_read",
-            "args": [],
-            "kwargs": {
-              "domain": [["id", "in", agenceIds.toList()]],
-              "fields": ["id", "name", "street", "city", "country_id"],
-            },
-          },
-          "id": Random().nextInt(1000),
-        }),
-      )
-          .timeout(const Duration(seconds: 10));
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        if (data['result'] != null && data['result'] is List) {
-          final agencesData = List<Map<String, dynamic>>.from(data['result']);
-
-          // Créer une map pour accès rapide
-          final Map<int, Map<String, dynamic>> agencesMap = {};
-          for (final agence in agencesData) {
-            final id = agence['id'] as int;
-            agencesMap[id] = agence;
-          }
-
-          // Enrichir l'agence de départ
-          Agence? enrichedDepart;
-          if (depart != null &&
-              depart.id > 0 && agencesMap.containsKey(depart.id)) {
-            final agenceData = agencesMap[depart.id]!;
-            enrichedDepart = Agence(
-              id: depart.id,
-              name: agenceData['name']?.toString() ?? 'Agence ${depart.id}',
-              adresse: depart.adresse,
-              ville: depart.ville,
-              latitude: depart.latitude,
-              longitude: depart.longitude,
-            );
-          }
-
-          // Enrichir l'agence d'arrivée
-          Agence? enrichedArrivee;
-          if (arrivee != null &&
-              arrivee.id > 0  && agencesMap.containsKey(arrivee.id)) {
-            final agenceData = agencesMap[arrivee.id]!;
-            enrichedArrivee = Agence(
-              id: arrivee.id,
-              name: agenceData['name']?.toString() ?? 'Agence ${arrivee.id}',
-              adresse: arrivee.adresse,
-              ville: arrivee.ville,
-              latitude: arrivee.latitude,
-              longitude: arrivee.longitude,
-            );
-          }
-
-          return voyage.copyWith(
-            agenceDepart: enrichedDepart ?? voyage.agenceDepart,
-            agenceArrivee: enrichedArrivee ?? voyage.agenceArrivee,
-          );
-        }
-      }
-    } catch (e) {
-      print('⚠️ Erreur lors de l\'enrichissement des noms d\'agences: $e');
+    // Collecter tous les IDs d'agences du voyage
+    for (final agence in voyage.agencesDepart) {
+      agenceIds.add(agence.id);
+    }
+    for (final agence in voyage.agencesArrivee) {
+      agenceIds.add(agence.id);
     }
 
-    return voyage;
+    if (agenceIds.isEmpty) {
+      print('🔄 [_enrichVoyageAgencyNames] Aucune agence à enrichir');
+      return voyage;
+    }
+
+    try {
+      print('🔍 [_enrichVoyageAgencyNames] Récupération des noms pour ${agenceIds.length} agences');
+
+      // Récupérer les noms des agences
+      final agenceNames = await _getAgenceNames(agenceIds.toList());
+
+      if (agenceNames.isEmpty) {
+        print('⚠️ [_enrichVoyageAgencyNames] Aucun nom d\'agence récupéré pour les IDs: $agenceIds');
+        return voyage;
+      }
+
+      // Log des noms récupérés
+      print('📋 [_enrichVoyageAgencyNames] Noms d\'agences récupérés:');
+      agenceNames.forEach((id, name) {
+        print('   - ID $id: "$name"');
+      });
+
+      // Enrichir agences de départ
+      final List<Agence> enrichedDepart = voyage.agencesDepart.map((agence) {
+        final realName = agenceNames[agence.id];
+        if (realName != null && realName != 'Agence ${agence.id}') {
+          print('🏢 [_enrichVoyageAgencyNames] Départ: ID ${agence.id} -> "$realName" (ancien: "${agence.name}")');
+          return agence.copyWith(name: realName);
+        }
+        return agence;
+      }).toList();
+
+      // Enrichir agences d'arrivée
+      final List<Agence> enrichedArrivee = voyage.agencesArrivee.map((agence) {
+        final realName = agenceNames[agence.id];
+        if (realName != null && realName != 'Agence ${agence.id}') {
+          print('🏢 [_enrichVoyageAgencyNames] Arrivée: ID ${agence.id} -> "$realName" (ancien: "${agence.name}")');
+          return agence.copyWith(name: realName);
+        }
+        return agence;
+      }).toList();
+
+      // Créer un nouveau voyage enrichi
+      final enrichedVoyage = voyage.copyWith(
+        agencesDepart: enrichedDepart,
+        agencesArrivee: enrichedArrivee,
+      );
+
+      print('✅ [_enrichVoyageAgencyNames] Voyage enrichi avec ${enrichedDepart.length + enrichedArrivee.length} agence(s)');
+      return enrichedVoyage;
+
+    } catch (e) {
+      print('❌ [_enrichVoyageAgencyNames] Erreur enrichissement noms agences: $e');
+      return voyage; // En cas d'erreur, retourner le voyage original
+    }
   }
 
   Future<Cargaison?> getCargaisonDetails(int voyageId) async {
@@ -2456,12 +2525,24 @@ class OdooService {
     }
   }
 
-  /// Récupérer un voyage précis par ID
-  Future<Voyage?> getVoyageById(int voyageId) async {
-    if (!isAuthenticated) throw Exception('Non authentifié');
+  /// Tester la récupération des noms d'agences
+  Future<void> testAgenceNames(List<int> agenceIds) async {
+    print('🧪 [testAgenceNames] Test pour IDs: $agenceIds');
+
+    if (!isAuthenticated) {
+      print('❌ Non authentifié');
+      return;
+    }
+
     try {
-      final response = await http
-          .post(
+      final agenceNames = await _getAgenceNames(agenceIds);
+
+      if (agenceNames.isEmpty) {
+        print('❌ Aucun nom récupéré');
+
+        // Tester une requête directe pour debug
+        if (agenceIds.isNotEmpty) {
+          final testResponse = await http.post(
             Uri.parse('$baseUrl/web/dataset/call_kw'),
             headers: {
               'Content-Type': 'application/json',
@@ -2471,38 +2552,89 @@ class OdooService {
               "jsonrpc": "2.0",
               "method": "call",
               "params": {
-                "model": "sil.voyage",
+                "model": "res.branch",
                 "method": "search_read",
                 "args": [],
                 "kwargs": {
-                  "domain": [
-                    ["id", "=", voyageId],
-                  ],
-                  "fields": [
-                    "id",
-                    "name",
-                    "status",
-                    "date_depart_prevue",
-                    "date_arrivee_prevue",
-                    "date_depart_reelle",
-                    "date_arrivee_reelle",
-                    "compteur_depart",
-                    "compteur_retour",
-                    "instructions_particulieres",
-                    "create_date",
-                    "write_date",
-                    "vehicle_id",
-                    "chauffeur_id",
-                    "cargaison_id",
-                    "agence_depart_ids",
-                    "agence_arrivee_ids",
-                  ],
+                  "domain": [["id", "=", agenceIds.first]],
+                  "fields": ["id", "name", "display_name", "code"],
                   "limit": 1,
                 },
               },
-              "id": 21,
+              "id": Random().nextInt(1000),
             }),
-          )
+          );
+
+          if (testResponse.statusCode == 200) {
+            final testData = jsonDecode(testResponse.body);
+            print('🔍 Test réponse brute: ${testResponse.body}');
+            if (testData['result'] != null && testData['result'] is List) {
+              final results = testData['result'] as List;
+              print('📊 Résultats: $results');
+            }
+          } else {
+            print('❌ Test HTTP ${testResponse.statusCode}');
+          }
+        }
+      } else {
+        print('✅ Noms récupérés:');
+        agenceNames.forEach((id, name) {
+          print('   - $id: "$name"');
+        });
+      }
+    } catch (e) {
+      print('❌ Erreur test: $e');
+    }
+  }
+
+  /// Récupérer un voyage précis par ID (version améliorée avec gestion complète des agences)
+  /// Récupérer un voyage précis par ID (version améliorée avec gestion complète des agences)
+  Future<Voyage?> getVoyageById(int voyageId) async {
+    if (!isAuthenticated) throw Exception('Non authentifié');
+    try {
+      final response = await http
+          .post(
+        Uri.parse('$baseUrl/web/dataset/call_kw'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$_sessionId',
+        },
+        body: jsonEncode({
+          "jsonrpc": "2.0",
+          "method": "call",
+          "params": {
+            "model": "sil.voyage",
+            "method": "search_read",
+            "args": [],
+            "kwargs": {
+              "domain": [
+                ["id", "=", voyageId],
+              ],
+              "fields": [
+                "id",
+                "name",
+                "status",
+                "date_depart_prevue",
+                "date_arrivee_prevue",
+                "date_depart_reelle",
+                "date_arrivee_reelle",
+                "compteur_depart",
+                "compteur_retour",
+                "instructions_particulieres",
+                "create_date",
+                "write_date",
+                "vehicle_id",
+                "chauffeur_id",
+                "cargaison_id",
+                "agence_depart_ids",
+                "agence_arrivee_ids",
+              ],
+              "limit": 1,
+            },
+          },
+          "id": 21,
+        }),
+      )
           .timeout(const Duration(seconds: 20));
 
       if (response.statusCode == 200) {
@@ -2512,17 +2644,21 @@ class OdooService {
             data['result'].isNotEmpty) {
           final rec = Map<String, dynamic>.from(data['result'][0]);
 
+          print('🔄 [getVoyageById] Traitement du voyage ID: $voyageId');
+          print('📊 Données brutes: ${rec.keys.toList()}');
+
           // Nettoyages minimaux (mêmes règles que getVoyages)
           final dateFields = ['date_depart_reelle', 'date_arrivee_reelle'];
           for (final field in dateFields) {
             if (rec[field] == false || rec[field] == null) rec[field] = null;
           }
+
           final numericFields = ['compteur_depart', 'compteur_retour'];
           for (final field in numericFields) {
             if (rec[field] == null || rec[field] == false) rec[field] = 0.0;
           }
 
-          // Transformer vehicle_id, chauffeur_id, cargaison_id en objets Map (comme dans getVoyages)
+          // Transformer vehicle_id, chauffeur_id, cargaison_id en objets Map
           if (rec['vehicle_id'] != null && rec['vehicle_id'] != false) {
             final vehicleData = rec['vehicle_id'];
             if (vehicleData is List && vehicleData.isNotEmpty) {
@@ -2596,63 +2732,112 @@ class OdooService {
             rec['cargaison_id'] = null;
           }
 
-          // Traiter les listes d'IDs pour les agences (Many2many)
-          // Odoo retourne [[id1, name1], [id2, name2], ...] pour Many2many
-          // ou parfois juste un int pour Many2one
-          // Traiter les listes d'IDs pour les agences
-          final idListFields = ['agence_depart_ids', 'agence_arrivee_ids'];
-          final List<int> agenceIds = [];
+          // ============ GESTION AMÉLIORÉE DES AGENCES ============
 
-          for (final field in idListFields) {
-            if (rec[field] == null || rec[field] == false) {
-              rec[field] = null;
-            } else if (rec[field] is List) {
-              // Si c'est une liste, prendre le premier élément si disponible
-              final list = rec[field] as List;
-              if (list.isNotEmpty) {
-                final firstElement = list[0];
-                if (firstElement is List && firstElement.length >= 2) {
-                  // C'est un tuple [id, name], le garder tel quel
-                  rec[field] = firstElement;
-                  agenceIds.add(firstElement[0] as int);
-                } else if (firstElement is int) {
-                  // C'est juste un ID, l'ajouter à la liste pour récupérer le nom
-                  agenceIds.add(firstElement);
-                }
-              } else {
-                rec[field] = null;
-              }
-            } else if (rec[field] is int) {
-              // Si c'est déjà un int, l'ajouter à la liste pour récupérer le nom
-              final id = rec[field] as int;
-              agenceIds.add(id);
-            }
-          }
+          // Pour les agences, nous allons les traiter d'une manière plus simple
+          // et laisser Voyage.fromJson() les parser avec sa logique interne
 
-          // Récupérer les noms des agences si nécessaire
-          if (agenceIds.isNotEmpty) {
-            final agenceNames = await _getAgenceNames(agenceIds);
+          // Collecter les IDs d'agences pour enrichissement ultérieur
+          final Set<int> agenceIds = {};
 
-            // Mettre à jour les agences avec leurs vrais noms
-            for (final field in idListFields) {
-              if (rec[field] != null) {
-                if (rec[field] is List) {
-                  final list = rec[field] as List;
-                  if (list.isNotEmpty && list[0] is int) {
-                    final id = list[0] as int;
-                    final name = agenceNames[id] ?? 'Agence $id';
-                    rec[field] = [id, name];
+          // Pour agence_depart_ids
+          if (rec['agence_depart_ids'] != null && rec['agence_depart_ids'] != false) {
+            final value = rec['agence_depart_ids'];
+            if (value is List) {
+              if (value.isNotEmpty && value[0] is List) {
+                // Format: [[id1, name1], [id2, name2], ...]
+                for (final tuple in value) {
+                  if (tuple is List && tuple.isNotEmpty) {
+                    final id = tuple[0] as int;
+                    agenceIds.add(id);
                   }
-                } else if (rec[field] is int) {
-                  final id = rec[field] as int;
-                  final name = agenceNames[id] ?? 'Agence $id';
-                  rec[field] = [id, name];
+                }
+              } else if (value.isNotEmpty && value[0] is int) {
+                // Format: [id1, id2, id3]
+                for (final id in value.cast<int>()) {
+                  agenceIds.add(id);
                 }
               }
+            } else if (value is int) {
+              agenceIds.add(value);
             }
           }
 
-          return Voyage.fromJson(rec);
+          // Pour agence_arrivee_ids
+          if (rec['agence_arrivee_ids'] != null && rec['agence_arrivee_ids'] != false) {
+            final value = rec['agence_arrivee_ids'];
+            if (value is List) {
+              if (value.isNotEmpty && value[0] is List) {
+                for (final tuple in value) {
+                  if (tuple is List && tuple.isNotEmpty) {
+                    final id = tuple[0] as int;
+                    agenceIds.add(id);
+                  }
+                }
+              } else if (value.isNotEmpty && value[0] is int) {
+                for (final id in value.cast<int>()) {
+                  agenceIds.add(id);
+                }
+              }
+            } else if (value is int) {
+              agenceIds.add(value);
+            }
+          }
+
+          print('📋 IDs d\'agences collectés: $agenceIds');
+
+          // Ajouter des valeurs par défaut pour les champs requis
+          rec['chargements'] ??= [];
+          rec['dechargements'] ??= [];
+          rec['positionsGps'] ??= [];
+          rec['messages'] ??= [];
+          rec['isEnRetour'] ??= false;
+          rec['livraisonConfirmee'] ??= false;
+          rec['notificationEnvoyee'] ??= false;
+
+          // Normaliser les clés pour compatibilité
+          rec['dateDepartPrevue'] = rec['date_depart_prevue'];
+          rec['dateArriveePrevue'] = rec['date_arrivee_prevue'];
+          rec['dateDepartReelle'] = rec['date_depart_reelle'];
+          rec['dateArriveeReelle'] = rec['date_arrivee_reelle'];
+          rec['createdAt'] = rec['create_date'];
+          rec['updatedAt'] = rec['write_date'];
+          rec['instructionsParticulieres'] = rec['instructions_particulieres'] ?? '';
+
+          print('📦 Création du voyage avec données nettoyées...');
+
+          try {
+            // Créer le voyage AVEC les données brutes des agences
+            // Voyage.fromJson() contient déjà sa logique de parsing
+            final voyage = Voyage.fromJson(rec);
+
+            print('✅ Voyage créé avec succès: ${voyage.name}');
+            print('   - ${voyage.agencesDepart.length} agence(s) de départ');
+            print('   - ${voyage.agencesArrivee.length} agence(s) d\'arrivée');
+
+            // === AJOUT IMPORTANT : ENRICHIR LES NOMS D'AGENCES ===
+            print('🔄 Enrichissement des noms d\'agences...');
+            final enrichedVoyage = await _enrichVoyageAgencyNames(voyage);
+
+            if (enrichedVoyage != null) {
+              // Afficher les détails des agences pour vérification
+              print('🔍 Vérification des agences enrichies:');
+              for (final agence in enrichedVoyage.agencesDepart) {
+                print('   🏢 Départ: "${agence.name}" (ID: ${agence.id})');
+              }
+              for (final agence in enrichedVoyage.agencesArrivee) {
+                print('   🏢 Arrivée: "${agence.name}" (ID: ${agence.id})');
+              }
+            }
+
+            return enrichedVoyage; // ← RETOURNER LE VOYAGE ENRICHI
+
+          } catch (e, stackTrace) {
+            print('❌ Erreur lors de la création du voyage: $e');
+            print('StackTrace: $stackTrace');
+            print('Données problématiques: $rec');
+            return null;
+          }
         }
       }
       return null;
@@ -2662,13 +2847,35 @@ class OdooService {
     }
   }
 
-  /// Récupérer les noms des agences depuis Odoo
+  /// Récupérer les noms des agences depuis Odoo (avec cache local)
   Future<Map<int, String>> _getAgenceNames(List<int> agenceIds) async {
     if (agenceIds.isEmpty) return {};
 
+    // 🔍 Séparer ce qui est déjà en cache
+    final Map<int, String> result = {};
+    final List<int> idsToFetch = [];
+
+    for (final id in agenceIds) {
+      if (_agenceNameCache.containsKey(id)) {
+        result[id] = _agenceNameCache[id]!;
+      } else {
+        idsToFetch.add(id);
+      }
+    }
+
+    print(
+      '🔍 [_getAgenceNames] Cache: ${result.length} trouvés, '
+          '${idsToFetch.length} à récupérer (${idsToFetch})',
+    );
+
+    // 🚀 Si tout est déjà en cache, on sort
+    if (idsToFetch.isEmpty) {
+      print('✅ [_getAgenceNames] Tout provient du cache');
+      return result;
+    }
+
     try {
-      final response = await http
-          .post(
+      final response = await http.post(
         Uri.parse('$baseUrl/web/dataset/call_kw'),
         headers: {
           'Content-Type': 'application/json',
@@ -2678,37 +2885,56 @@ class OdooService {
           "jsonrpc": "2.0",
           "method": "call",
           "params": {
-            "model": "res.branch", // Modèle des agences dans Odoo
-            "method": "search_read",
-            "args": [],
+            "model": "res.branch",
+            "method": "name_get",
+            "args": [idsToFetch],
             "kwargs": {
-              "domain": [["id", "in", agenceIds]],
-              "fields": ["id", "name"],
+              "context": {"active_test": false},
             },
           },
           "id": Random().nextInt(1000),
         }),
-      )
-          .timeout(const Duration(seconds: 10));
+      ).timeout(const Duration(seconds: 10));
 
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        if (data['result'] != null && data['result'] is List) {
-          final Map<int, String> result = {};
-          for (final agence in data['result'] as List) {
-            final id = agence['id'] as int;
-            final name = agence['name']?.toString() ?? 'Agence $id';
-            result[id] = name;
-          }
-          return result;
+      if (response.statusCode != 200) {
+        print('❌ [_getAgenceNames] HTTP ${response.statusCode}: ${response.body}');
+        return result; // on retourne au moins ce qu’on a
+      }
+
+      final data = jsonDecode(response.body);
+      final resultData = data['result'];
+
+      if (resultData == null || resultData is! List) {
+        print('⚠️ [_getAgenceNames] name_get vide ou invalide');
+        return result;
+      }
+
+      for (final item in resultData) {
+        if (item is List && item.length >= 2) {
+          final int id = item[0] as int;
+          final String name = item[1] as String;
+
+          // 🧠 Mise en cache
+          _agenceNameCache[id] = name;
+          result[id] = name;
+
+          print('✅ [_getAgenceNames] ID $id -> "$name" (cache mis à jour)');
         }
       }
-    } catch (e) {
-      print('⚠️ Erreur lors de la récupération des noms d\'agences: $e');
-    }
 
-    return {};
+      print(
+        '✅ [_getAgenceNames] Total retourné: ${result.length} '
+            '(cache: ${_agenceNameCache.length})',
+      );
+
+      return result;
+    } catch (e) {
+      print('❌ [_getAgenceNames] Erreur: $e');
+      return result;
+    }
   }
+
+
 
   /// Récupérer les réservations (plannings) pour le chauffeur actuel.
   /// Si [since] est fourni, ne récupère que celles mises à jour après cette date.

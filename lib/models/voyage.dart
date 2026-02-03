@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:json_annotation/json_annotation.dart';
 import 'gps_position.dart';
 import 'message.dart';
@@ -37,16 +39,27 @@ class Voyage {
   final Chauffeur chauffeur;
   @JsonKey(name: 'cargaison_id')
   final Cargaison cargaison;
-  @JsonKey(name: 'agence_depart_ids', fromJson: _parseAgenceFromJson)
-  final Agence? agenceDepart;
-  @JsonKey(name: 'agence_arrivee_ids', fromJson: _parseAgenceFromJson)
-  final Agence? agenceArrivee;
+  @JsonKey(name: 'agence_depart_ids', fromJson: _parseAgencesFromJson)
+  final List<Agence> agencesDepart;
+  @JsonKey(name: 'agence_arrivee_ids', fromJson: _parseAgencesFromJson)
+  final List<Agence> agencesArrivee;
 
-  static Agence? _parseAgenceFromJson(dynamic json) {
+  static List<Agence> _parseAgencesFromJson(dynamic json) {
     if (json == null || json == '' || json == false) {
-      return null;
+      return [];
     }
 
+    // Si c'est déjà une liste d'Agence (cas rare), on la retourne
+    if (json is List<Agence>) {
+      return json;
+    }
+
+    // Si c'est une liste vide
+    if (json is List && json.isEmpty) {
+      return [];
+    }
+
+    final List<Agence> agences = [];
     dynamic agenceIdJson;
     Map<String, dynamic>? agenceData;
 
@@ -58,54 +71,123 @@ class Voyage {
       agenceIdJson = json;
     }
 
-    // 🔴 Cas CRITIQUE : liste vide []
-    if (agenceIdJson is List && agenceIdJson.isEmpty) {
-      return null;
-    }
-
-    int? agenceId;
-    String? agenceName;
-    double? latitude;
-    double? longitude;
-
-    // Cas [id] ou [id, name]
+    // Cas 1: C'est une liste d'IDs (comme [1185, 1188, 1189, 827])
     if (agenceIdJson is List) {
-      final first = agenceIdJson[0];
-      agenceId = first is int ? first : int.tryParse(first.toString());
+      for (var item in agenceIdJson) {
+        // Chaque item peut être:
+        // - Un nombre (1185)
+        // - Une chaîne numérique ("1185")
+        // - Une liste [id, nom]
+        // - Un objet enrichi
 
-      if (agenceIdJson.length > 1 && agenceIdJson[1] is String) {
-        agenceName = agenceIdJson[1] as String;
+        int? agenceId;
+        String? agenceName;
+        double? latitude;
+        double? longitude;
+
+        if (item is List && item.isNotEmpty) {
+          // Format [id, nom]
+          final first = item[0];
+          agenceId = first is int ? first : int.tryParse(first.toString());
+
+          if (item.length > 1 && item[1] is String) {
+            agenceName = item[1] as String;
+          }
+        } else if (item is int) {
+          agenceId = item;
+        } else if (item is String) {
+          // Pourrait être "1185" ou "1185, NomAgence"
+          if (item.contains(',')) {
+            final parts = item.split(',');
+            agenceId = int.tryParse(parts[0].trim());
+            if (parts.length > 1) {
+              agenceName = parts[1].trim();
+            }
+          } else {
+            agenceId = int.tryParse(item);
+          }
+        } else if (item is Map) {
+          // Objet enrichi
+          final id = item['id'];
+          agenceId = id is int ? id : int.tryParse(id?.toString() ?? '');
+
+          if (item['name'] is String) {
+            agenceName = item['name'] as String;
+          }
+
+          latitude = (item['latitude'] as num?)?.toDouble();
+          longitude = (item['longitude'] as num?)?.toDouble();
+        }
+
+        if (agenceId != null) {
+          // Données enrichies (si disponibles)
+          if (agenceData != null) {
+            latitude ??= (agenceData['latitude'] as num?)?.toDouble();
+            longitude ??= (agenceData['longitude'] as num?)?.toDouble();
+            if (agenceData['name'] is String && agenceName == null) {
+              agenceName = agenceData['name'];
+            }
+          }
+
+          final agence = Agence(
+            id: agenceId,
+            name: agenceName ?? 'Agence $agenceId',
+            adresse: '',
+            latitude: latitude,
+            longitude: longitude,
+          );
+
+          // Éviter les doublons
+          if (!agences.any((a) => a.id == agenceId)) {
+            agences.add(agence);
+          }
+        }
       }
     }
-    // Cas "12,34"
-    else if (agenceIdJson is String && agenceIdJson.contains(',')) {
-      agenceId = int.tryParse(agenceIdJson.split(',').first);
-    }
-    // Cas int ou string numérique
+    // Cas 2: C'est un seul ID (pour compatibilité avec l'ancien format)
     else {
-      agenceId = agenceIdJson is int
-          ? agenceIdJson
-          : int.tryParse(agenceIdJson.toString());
-    }
+      int? agenceId;
+      String? agenceName;
+      double? latitude;
+      double? longitude;
 
-    if (agenceId == null) return null;
+      // Cas "12,34"
+      if (agenceIdJson is String && agenceIdJson.contains(',')) {
+        agenceId = int.tryParse(agenceIdJson.split(',').first);
+        final parts = agenceIdJson.split(',');
+        if (parts.length > 1) {
+          agenceName = parts[1].trim();
+        }
+      }
+      // Cas int ou string numérique
+      else {
+        agenceId = agenceIdJson is int
+            ? agenceIdJson
+            : int.tryParse(agenceIdJson.toString());
+      }
 
-    // Données enrichies
-    if (agenceData != null) {
-      latitude = (agenceData['latitude'] as num?)?.toDouble();
-      longitude = (agenceData['longitude'] as num?)?.toDouble();
-      if (agenceData['name'] is String) {
-        agenceName = agenceData['name'];
+      if (agenceId != null) {
+        // Données enrichies
+        if (agenceData != null) {
+          latitude = (agenceData['latitude'] as num?)?.toDouble();
+          longitude = (agenceData['longitude'] as num?)?.toDouble();
+          if (agenceData['name'] is String) {
+            agenceName = agenceData['name'];
+          }
+        }
+
+        final agence = Agence(
+          id: agenceId,
+          name: agenceName ?? 'Agence $agenceId',
+          adresse: '',
+          latitude: latitude,
+          longitude: longitude,
+        );
+        agences.add(agence);
       }
     }
 
-    return Agence(
-      id: agenceId,
-      name: agenceName ?? 'Agence $agenceId',
-      adresse: '',
-      latitude: latitude,
-      longitude: longitude,
-    );
+    return agences;
   }
 
   final String? instructionsParticulieres;
@@ -148,8 +230,8 @@ class Voyage {
     required this.vehicle,
     required this.chauffeur,
     required this.cargaison,
-    required this.agenceDepart,
-    required this.agenceArrivee,
+    required this.agencesDepart,
+    required this.agencesArrivee,
     this.instructionsParticulieres,
     required this.chargements,
     required this.dechargements,
@@ -284,10 +366,18 @@ class Voyage {
             cleanedJson['create_date'] ?? cleanedJson['createdAt'];
         cleanedJson['updatedAt'] =
             cleanedJson['write_date'] ?? cleanedJson['updatedAt'];
-        cleanedJson['instructionsParticulieres'] =
-            cleanedJson['instructions_particulieres'] ??
-                cleanedJson['instructionsParticulieres'] ??
-                '';
+        // Normaliser `instructions_particulieres` — certains endpoints renvoient
+        // `false` (bool) au lieu d'une chaîne. Garantir une String ou null.
+        final dynamic _rawInstructions = cleanedJson['instructions_particulieres'] ??
+            cleanedJson['instructionsParticulieres'];
+        if (_rawInstructions is bool) {
+          // false -> empty string, true -> 'true'
+          cleanedJson['instructionsParticulieres'] = _rawInstructions ? 'true' : '';
+        } else if (_rawInstructions == null) {
+          cleanedJson['instructionsParticulieres'] = '';
+        } else {
+          cleanedJson['instructionsParticulieres'] = _rawInstructions.toString();
+        }
 
         print('JSON nettoyé: $cleanedJson');
       } catch (e) {
@@ -372,10 +462,10 @@ class Voyage {
           vehicle: vehicle,
           chauffeur: chauffeur,
           cargaison: cargaison,
-          agenceDepart: Voyage._parseAgenceFromJson(
+          agencesDepart: Voyage._parseAgencesFromJson(
             cleanedJson['agence_depart_ids'],
           ),
-          agenceArrivee: Voyage._parseAgenceFromJson(
+          agencesArrivee: Voyage._parseAgencesFromJson(
             cleanedJson['agence_arrivee_ids'],
           ),
           instructionsParticulieres:
@@ -408,6 +498,25 @@ class Voyage {
   Map<String, dynamic> toJson() => _$VoyageToJson(this);
 
   VoyagesCompanion toCompanion() {
+    // Convertir les listes d'agences en JSON pour stockage
+    final agencesDepartJson = agencesDepart.map((a) => {
+      'id': a.id,
+      'name': a.name, // Stocker le nom avec l'ID
+      if (a.latitude != null) 'latitude': a.latitude,
+      if (a.longitude != null) 'longitude': a.longitude,
+    }).toList();
+
+    final agencesArriveeJson = agencesArrivee.map((a) => {
+      'id': a.id,
+      'name': a.name, // Stocker le nom avec l'ID
+      if (a.latitude != null) 'latitude': a.latitude,
+      if (a.longitude != null) 'longitude': a.longitude,
+    }).toList();
+
+
+    // Pour la rétrocompatibilité, garder aussi les premières agences
+    final firstAgenceDepart = agencesDepart.isNotEmpty ? agencesDepart.first : null;
+    final firstAgenceArrivee = agencesArrivee.isNotEmpty ? agencesArrivee.first : null;
     return VoyagesCompanion(
       id: Value(id),
       name: Value(name),
@@ -428,10 +537,12 @@ class Voyage {
       chauffeurName: Value(chauffeur.name), // Sauvegarder le nom du chauffeur
       cargaisonId: Value(cargaison.id),
       cargaisonName: Value(cargaison.name), // Sauvegarder le nom de la cargaison
-      agenceDepartId: Value(agenceDepart?.id),
-      agenceDepartName: Value(agenceDepart?.name), // Sauvegarder le nom de l'agence de départ
-      agenceArriveeId: Value(agenceArrivee?.id),
-      agenceArriveeName: Value(agenceArrivee?.name), // Sauvegarder le nom de l'agence d'arrivée
+      agenceDepartId: Value(firstAgenceDepart?.id),
+      agenceDepartName: Value(firstAgenceDepart?.name), // Ici, utilisez le nom de l'agence
+      agenceArriveeId: Value(firstAgenceArrivee?.id),
+      agenceArriveeName: Value(firstAgenceArrivee?.name), // Ici, utilisez le nom de l'agence
+      agenceDepartIds: Value(jsonEncode(agencesDepartJson)),
+      agenceArriveeIds: Value(jsonEncode(agencesArriveeJson)),
       instructionsParticulieres: Value(instructionsParticulieres),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
@@ -444,6 +555,7 @@ class Voyage {
       synchronise: const Value(true),
     );
   }
+
 
   // Getters utilitaires
   bool get isPlanifie => status == 'planifie';
@@ -525,8 +637,8 @@ class Voyage {
     Vehicle? vehicle,
     Chauffeur? chauffeur,
     Cargaison? cargaison,
-    Agence? agenceDepart,
-    Agence? agenceArrivee,
+    List<Agence>? agencesDepart,        // Changé ici
+    List<Agence>? agencesArrivee,       // Changé ici
     String? instructionsParticulieres,
     List<Chargement>? chargements,
     List<Dechargement>? dechargements,
@@ -565,8 +677,8 @@ class Voyage {
       vehicle: vehicle ?? this.vehicle,
       chauffeur: chauffeur ?? this.chauffeur,
       cargaison: cargaison ?? this.cargaison,
-      agenceDepart: agenceDepart ?? this.agenceDepart,
-      agenceArrivee: agenceArrivee ?? this.agenceArrivee,
+      agencesDepart: agencesDepart ?? this.agencesDepart,        // Changé ici
+      agencesArrivee: agencesArrivee ?? this.agencesArrivee,     // Changé ici
       instructionsParticulieres:
           instructionsParticulieres ?? this.instructionsParticulieres,
       chargements: chargements ?? this.chargements,
@@ -931,6 +1043,31 @@ class Agence {
 
   factory Agence.fromJson(Map<String, dynamic> json) => _$AgenceFromJson(json);
   Map<String, dynamic> toJson() => _$AgenceToJson(this);
+
+  // Ajoute cette méthode pour permettre l'enrichissement
+  Agence copyWith({
+    int? id,
+    String? name,
+    String? adresse,
+    String? ville,
+    String? pays,
+    double? latitude,
+    double? longitude,
+    String? contact,
+    String? telephone,
+  }) {
+    return Agence(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      adresse: adresse ?? this.adresse,
+      ville: ville ?? this.ville,
+      pays: pays ?? this.pays,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
+      contact: contact ?? this.contact,
+      telephone: telephone ?? this.telephone,
+    );
+  }
 }
 
 @JsonSerializable()

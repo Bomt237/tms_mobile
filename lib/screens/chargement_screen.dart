@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/voyage.dart';
+import '../services/odoo_service_clean.dart' show OdooService;
 import '../utils/app_theme.dart';
 import '../database/database.dart';
 import 'package:drift/drift.dart' hide Column;
@@ -20,11 +21,13 @@ class _ChargementScreenState extends State<ChargementScreen> {
   List<ChargementData> _items = [];
   StreamSubscription<SyncEvent>? _syncSub;
   bool _isLoading = false;
+  Voyage? _enrichedVoyage; // Ajoutez ce champ
 
   @override
   void initState() {
     super.initState();
     _loadLocalItems();
+    _enrichVoyageData(); // Appelez cette nouvelle méthode
     // Se mettre à jour au fil des synchronisations
     _syncSub = SyncService().syncEventStream.listen((event) async {
       if (!mounted) return;
@@ -36,6 +39,29 @@ class _ChargementScreenState extends State<ChargementScreen> {
       }
     });
   }
+
+  Future<void> _enrichVoyageData() async {
+    try {
+      // Utiliser le OdooService pour enrichir les noms d'agences
+      final odooService = OdooService();
+
+      // Récupérer le voyage depuis Odoo avec les noms d'agences
+      final enrichedVoyage = await odooService.getVoyageById(widget.voyage.id);
+
+      if (enrichedVoyage != null && mounted) {
+        setState(() {
+          _enrichedVoyage = enrichedVoyage;
+        });
+        print('✅ [ChargementScreen] Voyage enrichi avec noms d\'agences');
+      }
+    } catch (e) {
+      print('⚠️ [ChargementScreen] Erreur enrichissement voyage: $e');
+      // Garder le voyage original
+      _enrichedVoyage = widget.voyage;
+    }
+  }
+  Voyage get _currentVoyage => _enrichedVoyage ?? widget.voyage;
+
 
   Future<void> _loadLocalItems() async {
     // Charger tous les chargements pour ce voyage (peu importe le statut)
@@ -141,7 +167,7 @@ class _ChargementScreenState extends State<ChargementScreen> {
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    widget.voyage.agenceDepart?.name ?? '—',
+                    _currentVoyage.agencesDepart.first.name ?? '—',
                     style: TextStyle(fontSize: 14, color: Colors.grey[700]),
                   ),
                 ),
@@ -348,98 +374,57 @@ class _ChargementScreenState extends State<ChargementScreen> {
 
   void _showAddChargementDialog() {
     final quantiteCtrl = TextEditingController();
-    final lieuCtrl = TextEditingController(
-      text: widget.voyage.agenceDepart?.name,
-    );
     final notesCtrl = TextEditingController();
     final odometreCtrl = TextEditingController();
     DateTime date = DateTime.now();
-    final int? agenceIdForPayload = widget.voyage.agenceDepart?.id;
     bool isSaving = false;
 
-    final List<String> agencesList = [
-      'LDGDH',
-      'M120A',
-      'M120C',
-      'M120D',
-      'M120E',
-      'M120F',
-      'M120G',
-      'M120H',
-      'M120R',
-      'M130',
-      'METAL',
-      'METPR',
-      'MFBUR',
-      'MGBER',
-      'MGCMC',
-      'MGJAP',
-      'MGLMC',
-      'MGMET',
-      'MGMOK',
-      'MGPLA',
-      'MGSA',
-      'MGSAV',
-      'MGYAS',
-      'MLMC1',
-      'MP100',
-      'MP120',
-      'MPGAR',
-      'P120',
-      'PDMET',
-      'PDYAS',
-      'PFMET',
-      'PFPLA',
-      'PFYAS',
-      'PGDHA',
-      'PLAQU',
-      'POAS',
-      'PORT',
-      'QHMET',
-      'QHSE',
-      'SCMIC',
-      'SFYAS',
-      'SOREPCO 120CB',
-      'SOREPCO AKWA - AKBTQ',
-      'SOREPCO ALIMENTAIRE BESSENGUE - LDBES',
-      'SOREPCO ALIMENTAIRE DJELENG - LDDJE',
-      'SOREPCO ALIMENTAIRE MBOPPI - LDMBO',
-      'SOREPCO ALMENTAIRE BESSENGUE - ALBES',
-      'SOREPCO BAMENDA - BQBAM',
-      'SOREPCO BEACH - M80',
-      'SOREPCO BEACH - SBEA',
-      'SOREPCO BERTOUA - BQBER',
-      'SOREPCO CMIC',
-      'SOREPCO DJELENG - BQDJE',
-      'SOREPCO DJELENG - DJEMA',
-      'SOREPCO DJELENG - DJEMB',
-      'SOREPCO DOUCHE - BQDOU',
-      'SOREPCO ELIG-EDZOA - BQELI',
-      'SOREPCO EMERAUDE - BQEME',
-      'SOREPCO EMERAUDE - EMMAG',
-      'SOREPCO EMERAUDE - MAGEM',
-      'SOREPCO GRAND HANGAR - BQGDH',
-      'SOREPCO GRAND HANGAR - GHMAG',
-      'SOREPCO HM MOKOLO - HMMOK',
-      'SOREPCO HM MOKOLO - MOMA2',
-      'SOREPCO HM MOKOLO - MOMAG',
-      'SOREPCO HM MOKOLO - MOPAR',
-    ];
+
+
+    // RÉCUPÉRER LA LISTE DES NOMS D'AGENCES DU VOYAGE
+    List<String> nomsAgences = [];
+
+    // Ajouter les noms des agences de départ
+    for (final agence in _currentVoyage.agencesDepart) { // Utiliser _currentVoyage
+      if (agence.name.isNotEmpty && agence.name != 'Agence ${agence.id}') {
+        nomsAgences.add(agence.name);
+        print('🏢 Agence départ: ${agence.id} -> "${agence.name}"');
+      }
+    }
+
+   /* // Ajouter les noms des agences d'arrivée
+    for (final agence in _currentVoyage.agencesArrivee) { // Utiliser _currentVoyage
+      if (agence.name.isNotEmpty && agence.name != 'Agence ${agence.id}') {
+        nomsAgences.add(agence.name);
+        print('🏢 Agence arrivée: ${agence.id} -> "${agence.name}"');
+      }
+    }*/
+
+    // Éliminer les doublons
+    nomsAgences = nomsAgences.toSet().toList();
+
+    // Trier par ordre alphabétique
+    nomsAgences.sort();
+
+    print('🔍 [ChargementScreen] ${nomsAgences.length} agence(s) trouvée(s): $nomsAgences');
 
     // Variables pour le dropdown lieu
-    List<String> lieuxOptions = []; // Remplir plus tard avec les agences
     bool showCustomLieuField = false;
     TextEditingController customLieuCtrl = TextEditingController();
-    String? selectedLieu = widget.voyage.agenceDepart?.name;
+
+    // Sélectionner par défaut la première agence de départ si disponible
+    String? selectedAgenceName = _currentVoyage.agencesDepart.isNotEmpty
+        ? _currentVoyage.agencesDepart.first.name
+        : null;
 
     // Variables pour le dropdown unité
     List<String> unites = ['Tonne', 'Kg', 'Litres', 'Mètre cube', 'Unité', 'Palette'];
-    String selectedUnite = 'Tonne'; // Valeur par défaut
+    String selectedUnite = 'Tonne';
 
     showDialog(
       context: context,
       barrierColor: Colors.black54,
-      barrierDismissible: false, // Empêcher la fermeture pendant le chargement
+      barrierDismissible: false,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => Dialog(
           shape: RoundedRectangleBorder(
@@ -448,7 +433,7 @@ class _ChargementScreenState extends State<ChargementScreen> {
           child: Container(
             constraints: BoxConstraints(
               maxWidth: 500,
-              maxHeight: MediaQuery.of(context).size.height * 0.9, // Augmenté pour accommoder plus de champs
+              maxHeight: MediaQuery.of(context).size.height * 0.9,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -544,7 +529,7 @@ class _ChargementScreenState extends State<ChargementScreen> {
                         required: true,
                       ),
 
-                      // Unité (Nouveau champ dropdown)
+                      // Unité
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -602,184 +587,152 @@ class _ChargementScreenState extends State<ChargementScreen> {
                       ),
                       SizedBox(height: 16),
 
-                  // Lieu de chargement (Dropdown avec option personnalisée)
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+                      // Lieu de chargement
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(Icons.location_on, size: 18, color: AppTheme.primaryColor),
-                          SizedBox(width: 8),
-                          Text(
-                            'Lieu de chargement',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.grey[700],
-                            ),
-                          ),
-                        ],
-                      ),
-                      SizedBox(height: 8),
-
-                      /*SizedBox(height: 16),
-                      _buildModernTextField(
-                        controller: lieuCtrl,
-                        label: 'Lieu de chargement',
-                        icon: Icons.location_on,
-                        hint: 'Adresse ou site',
-                      ),*/
-
-                      // Boutons pour choisir entre agence ou lieu personnalisé
-                      Row(
-                        children: [
-                          Expanded(
-                            child: ElevatedButton(
-                              onPressed: () {
-                                setDialogState(() {
-                                  showCustomLieuField = false;
-                                  selectedLieu = null;
-                                  customLieuCtrl.clear();
-                                });
-                              },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: !showCustomLieuField ? AppTheme.primaryColor.withOpacity(0.1) : Colors.transparent,
-                                foregroundColor: !showCustomLieuField ? AppTheme.primaryColor : Colors.grey[600],
-                                elevation: 0,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.only(
-                                    topLeft: Radius.circular(8),
-                                    bottomLeft: Radius.circular(8),
-                                  ),
-                                  side: BorderSide(color: Colors.grey[300]!),
-                                ),
-                                padding: EdgeInsets.symmetric(vertical: 12),
-                              ),
-                              child: Text('Choisir une agence'),
-                            ),
-                          ),
-                          Expanded(
-                            child: ElevatedButton(
-                              onPressed: () {
-                                setDialogState(() {
-                                  showCustomLieuField = true;
-                                  selectedLieu = null;
-                                });
-                              },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: showCustomLieuField ? AppTheme.primaryColor.withOpacity(0.1) : Colors.transparent,
-                                foregroundColor: showCustomLieuField ? AppTheme.primaryColor : Colors.grey[600],
-                                elevation: 0,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.only(
-                                    topRight: Radius.circular(8),
-                                    bottomRight: Radius.circular(8),
-                                  ),
-                                  side: BorderSide(color: Colors.grey[300]!),
-                                ),
-                                padding: EdgeInsets.symmetric(vertical: 12),
-                              ),
-                              child: Text('Lieu personnalisé'),
-                            ),
-                          ),
-                        ],
-                      ),
-                      SizedBox(height: 12),
-
-                      if (!showCustomLieuField)
-                        Container(
-                          decoration: BoxDecoration(
-                            color: Colors.grey[50],
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: Colors.grey[300]!),
-                          ),
-                          padding: EdgeInsets.symmetric(horizontal: 12),
-                          child: DropdownButtonHideUnderline(
-                            child: DropdownButton<String>(
-                              value: selectedLieu,
-                              isExpanded: true,
-                              hint: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 8),
-                                child: Text(
-                                  'Sélectionnez une agence',
-                                  style: TextStyle(color: Colors.grey[500]),
+                          Row(
+                            children: [
+                              Icon(Icons.location_on, size: 18, color: AppTheme.primaryColor),
+                              SizedBox(width: 8),
+                              Text(
+                                'Lieu de chargement',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.grey[700],
                                 ),
                               ),
-                              icon: Icon(Icons.arrow_drop_down, color: AppTheme.primaryColor),
-                              style: TextStyle(
-                                fontSize: 16,
-                                color: Colors.grey[800],
-                              ),
-                              onChanged: (String? newValue) {
-                                setDialogState(() {
-                                  selectedLieu = newValue;
-                                });
-                              },
-                              items: [
-                                // Option par défaut si disponible
-                                if (widget.voyage.agenceDepart?.name != null)
-                                  DropdownMenuItem<String>(
-                                    value: widget.voyage.agenceDepart!.name!,
-                                    child: Padding(
-                                      padding: EdgeInsets.symmetric(vertical: 8),
-                                      child: Text(widget.voyage.agenceDepart!.name!),
-                                    ),
-                                  ),
-                                // TODO: Ajouter ici les autres agences
-                                // Séparateur visuel
-                                DropdownMenuItem<String>(
-                                  enabled: false,
-                                  child: Container(
-                                    height: 1,
-                                    color: Colors.grey[300],
-                                    margin: EdgeInsets.symmetric(vertical: 4),
-                                  ),
-                                ),
+                            ],
+                          ),
+                          SizedBox(height: 8),
 
-                                // Toutes les agences
-                                ...agencesList.map<DropdownMenuItem<String>>((String agence) {
-                                  return DropdownMenuItem<String>(
-                                    value: agence,
-                                    child: Padding(
-                                      padding: EdgeInsets.symmetric(vertical: 8),
-                                      child: Text(
-                                        agence,
-                                        style: TextStyle(fontSize: 15),
+                          // Boutons pour choisir entre agence ou lieu personnalisé
+                          Row(
+                            children: [
+                              Expanded(
+                                child: ElevatedButton(
+                                  onPressed: () {
+                                    setDialogState(() {
+                                      showCustomLieuField = false;
+                                      customLieuCtrl.clear();
+                                    });
+                                  },
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: !showCustomLieuField ? AppTheme.primaryColor.withOpacity(0.1) : Colors.transparent,
+                                    foregroundColor: !showCustomLieuField ? AppTheme.primaryColor : Colors.grey[600],
+                                    elevation: 0,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.only(
+                                        topLeft: Radius.circular(8),
+                                        bottomLeft: Radius.circular(8),
                                       ),
+                                      side: BorderSide(color: Colors.grey[300]!),
                                     ),
-                                  );
-                                }).toList(),
-                              ],
-                            ),
+                                    padding: EdgeInsets.symmetric(vertical: 12),
+                                  ),
+                                  child: Text('Choisir une agence'),
+                                ),
+                              ),
+                              Expanded(
+                                child: ElevatedButton(
+                                  onPressed: () {
+                                    setDialogState(() {
+                                      showCustomLieuField = true;
+                                      selectedAgenceName = null;
+                                    });
+                                  },
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: showCustomLieuField ? AppTheme.primaryColor.withOpacity(0.1) : Colors.transparent,
+                                    foregroundColor: showCustomLieuField ? AppTheme.primaryColor : Colors.grey[600],
+                                    elevation: 0,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.only(
+                                        topRight: Radius.circular(8),
+                                        bottomRight: Radius.circular(8),
+                                      ),
+                                      side: BorderSide(color: Colors.grey[300]!),
+                                    ),
+                                    padding: EdgeInsets.symmetric(vertical: 12),
+                                  ),
+                                  child: Text('Lieu personnalisé'),
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
+                          SizedBox(height: 12),
 
-                      if (showCustomLieuField)
-                        TextField(
-                          controller: customLieuCtrl,
-                          decoration: InputDecoration(
-                            hintText: 'Entrez le lieu de chargement',
-                            filled: true,
-                            fillColor: Colors.grey[50],
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide(color: Colors.grey[300]!),
+                          if (!showCustomLieuField)
+                            Container(
+                              decoration: BoxDecoration(
+                                color: Colors.grey[50],
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: Colors.grey[300]!),
+                              ),
+                              padding: EdgeInsets.symmetric(horizontal: 12),
+                              child: DropdownButtonHideUnderline(
+                                child: DropdownButton<String>(
+                                  value: selectedAgenceName,
+                                  isExpanded: true,
+                                  hint: Padding(
+                                    padding: EdgeInsets.symmetric(vertical: 8),
+                                    child: Text(
+                                      'Sélectionnez une agence',
+                                      style: TextStyle(color: Colors.grey[500]),
+                                    ),
+                                  ),
+                                  icon: Icon(Icons.arrow_drop_down, color: AppTheme.primaryColor),
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    color: Colors.grey[800],
+                                  ),
+                                  onChanged: (String? newValue) {
+                                    setDialogState(() {
+                                      selectedAgenceName = newValue;
+                                    });
+                                  },
+                                  items: nomsAgences.map<DropdownMenuItem<String>>((String nomAgence) {
+                                    return DropdownMenuItem<String>(
+                                      value: nomAgence,
+                                      child: Padding(
+                                        padding: EdgeInsets.symmetric(vertical: 8),
+                                        child: Text(
+                                          nomAgence,
+                                          style: TextStyle(fontSize: 15),
+                                        ),
+                                      ),
+                                    );
+                                  }).toList(),
+                                ),
+                              ),
                             ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide(color: Colors.grey[300]!),
+
+                          if (showCustomLieuField)
+                            TextField(
+                              controller: customLieuCtrl,
+                              decoration: InputDecoration(
+                                hintText: 'Entrez le lieu de chargement',
+                                filled: true,
+                                fillColor: Colors.grey[50],
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(color: Colors.grey[300]!),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(color: Colors.grey[300]!),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(color: AppTheme.primaryColor, width: 2),
+                                ),
+                                contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                                prefixIcon: Icon(Icons.edit_location, color: AppTheme.primaryColor),
+                              ),
                             ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide(color: AppTheme.primaryColor, width: 2),
-                            ),
-                            contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                            prefixIcon: Icon(Icons.edit_location, color: AppTheme.primaryColor),
-                          ),
-                        ),
-                    ],
-                  ),
-                      SizedBox(height: 16),
+                        ],
+                      ),
+
                       SizedBox(height: 16),
                       _buildModernTextField(
                         controller: odometreCtrl,
@@ -825,132 +778,135 @@ class _ChargementScreenState extends State<ChargementScreen> {
                           onPressed: isSaving
                               ? null
                               : () async {
-                                  final produit = notesCtrl.text.trim();
-                                  final q =
-                                      double.tryParse(
-                                        quantiteCtrl.text.trim() == ''
-                                            ? '0'
-                                            : quantiteCtrl.text.trim(),
-                                      ) ??
-                                      0;
-                                  final odo = int.tryParse(
-                                    odometreCtrl.text.trim(),
-                                  );
+                            final produit = notesCtrl.text.trim();
+                            final q = double.tryParse(
+                              quantiteCtrl.text.trim() == ''
+                                  ? '0'
+                                  : quantiteCtrl.text.trim(),
+                            ) ??
+                                0;
+                            final odo = int.tryParse(
+                              odometreCtrl.text.trim(),
+                            );
 
-                                  // Récupérer le lieu sélectionné
-                                  String lieuFinal;
-                                  if (showCustomLieuField) {
-                                    lieuFinal = customLieuCtrl.text.trim();
-                                  } else {
-                                    lieuFinal = selectedLieu ?? '';
-                                  }
+                            // Récupérer le lieu sélectionné
+                            String lieuFinal;
 
-                                  if (produit.isEmpty || q <= 0) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          'Veuillez remplir tous les champs requis',
-                                        ),
-                                        backgroundColor: Colors.red,
-                                      ),
-                                    );
-                                    return;
-                                  }
-                                  if (odo == null) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          'Veuillez saisir l\'odomètre (km)',
-                                        ),
-                                        backgroundColor: Colors.red,
-                                      ),
-                                    );
-                                    return;
-                                  }
+                            if (showCustomLieuField) {
+                              lieuFinal = customLieuCtrl.text.trim();
+                            } else {
+                              lieuFinal = selectedAgenceName ?? '';
+                            }
 
-                                  // Vérification supplémentaire pour le lieu
-                                  if (lieuFinal.isEmpty) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          'Veuillez sélectionner ou saisir un lieu de chargement',
-                                        ),
-                                        backgroundColor: Colors.red,
-                                      ),
-                                    );
-                                    return;
-                                  }
+                            if (produit.isEmpty || q <= 0) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Veuillez remplir tous les champs requis',
+                                  ),
+                                  backgroundColor: Colors.red,
+                                ),
+                              );
+                              return;
+                            }
+                            if (odo == null) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Veuillez saisir l\'odomètre (km)',
+                                  ),
+                                  backgroundColor: Colors.red,
+                                ),
+                              );
+                              return;
+                            }
 
-                                  setDialogState(() => isSaving = true);
-                                  try {
-                                    final rowId = await _db
-                                        .into(_db.chargements)
-                                        .insert(
-                                          ChargementsCompanion(
-                                            voyageId: Value(widget.voyage.id),
-                                            produit: Value(produit),
-                                            quantite: Value(q),
-                                            dateChargement: Value(date),
-                                            lieu: Value(lieuFinal), // ← Utiliser lieuFinal ici
-                                            notes: Value(notesCtrl.text.trim()),
-                                            synchronise: const Value(false),
-                                            // TODO: Ajouter le champ unité dans la table chargements
-                                            unite: Value(selectedUnite),
-                                          ),
-                                        );
-                                    await SyncService().addToSyncQueue(
-                                      modelName: 'chargement',
-                                      recordId: rowId,
-                                      operation: 'create',
-                                      data: {
-                                        'voyage_id': widget.voyage.id,
-                                        'produit': produit,
-                                        'quantite': q,
-                                        'unite': selectedUnite, // Ajout de l'unité
-                                        'date': date.toIso8601String(),
-                                        'lieu': lieuFinal, // ← Et ici aussi
-                                        'notes': selectedUnite,
-                                        'agence_id': agenceIdForPayload,
-                                        'odometre': odo,
-                                      },
-                                    );
-                                    try {
-                                      await SyncService().syncVoyage(
-                                        widget.voyage.id,
-                                      );
-                                    } catch (_) {}
-                                    Navigator.pop(context);
-                                    await _loadLocalItems();
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Row(
-                                          children: [
-                                            Icon(
-                                              Icons.check_circle,
-                                              color: Colors.white,
-                                            ),
-                                            SizedBox(width: 8),
-                                            Text(
-                                              'Chargement ajouté avec succès',
-                                            ),
-                                          ],
-                                        ),
-                                        backgroundColor: Colors.green,
+                            // Vérification supplémentaire pour le lieu
+                            if (lieuFinal.isEmpty) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Veuillez sélectionner ou saisir un lieu de chargement',
+                                  ),
+                                  backgroundColor: Colors.red,
+                                ),
+                              );
+                              return;
+                            }
+
+                            setDialogState(() => isSaving = true);
+                            try {
+                              final rowId = await _db
+                                  .into(_db.chargements)
+                                  .insert(
+                                ChargementsCompanion(
+                                  voyageId: Value(widget.voyage.id),
+                                  produit: Value(produit),
+                                  quantite: Value(q),
+                                  dateChargement: Value(date),
+                                  lieu: Value(lieuFinal),
+                                  notes: Value(selectedUnite),
+                                  synchronise: const Value(false),
+                                  unite: Value(selectedUnite),
+                                ),
+                              );
+
+                              final syncData = {
+                                'voyage_id': widget.voyage.id,
+                                'produit': produit,
+                                'quantite': q,
+                                'unite': selectedUnite,
+                                'date': date.toIso8601String(),
+                                'lieu': lieuFinal,
+                                'notes': selectedUnite,
+                                'odometre': odo,
+                              };
+
+                              await SyncService().addToSyncQueue(
+                                modelName: 'chargement',
+                                recordId: rowId,
+                                operation: 'create',
+                                data: syncData,
+                              );
+
+                              try {
+                                await SyncService().syncVoyage(
+                                  widget.voyage.id,
+                                );
+                              } catch (_) {}
+
+                              Navigator.pop(context);
+                              await _loadLocalItems();
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.check_circle,
+                                        color: Colors.white,
                                       ),
-                                    );
-                                  } catch (e) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          'Erreur: ${e.toString()}',
-                                        ),
-                                        backgroundColor: Colors.red,
+                                      SizedBox(width: 8),
+                                      Text(
+                                        'Chargement ajouté avec succès',
                                       ),
-                                    );
-                                  } finally {
-                                    setDialogState(() => isSaving = false);
-                                  }
-                                },
+                                    ],
+                                  ),
+                                  backgroundColor: Colors.green,
+                                ),
+                              );
+                            } catch (e) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Erreur: ${e.toString()}',
+                                  ),
+                                  backgroundColor: Colors.red,
+                                ),
+                              );
+                            } finally {
+                              setDialogState(() => isSaving = false);
+                            }
+                          },
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppTheme.primaryColor,
                             foregroundColor: Colors.white,
@@ -961,23 +917,23 @@ class _ChargementScreenState extends State<ChargementScreen> {
                           ),
                           child: isSaving
                               ? SizedBox(
-                                  height: 20,
-                                  width: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    valueColor: AlwaysStoppedAnimation<Color>(
-                                      Colors.white,
-                                    ),
-                                  ),
-                                )
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                Colors.white,
+                              ),
+                            ),
+                          )
                               : Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(Icons.save, size: 20),
-                                    SizedBox(width: 8),
-                                    Text('Enregistrer'),
-                                  ],
-                                ),
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.save, size: 20),
+                              SizedBox(width: 8),
+                              Text('Enregistrer'),
+                            ],
+                          ),
                         ),
                       ),
                     ],

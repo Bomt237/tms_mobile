@@ -469,14 +469,14 @@ class _MapsNavigationScreenState extends State<MapsNavigationScreen> {
       _destination = widget.destination;
       _destinationName = widget.destinationName ?? 'Destination';
     } else if (widget.voyage != null) {
-      final arrivee = widget.voyage!.agenceArrivee;
+      final arrivee = widget.voyage!.agencesArrivee;
 
-      if (arrivee?.latitude != null && arrivee?.longitude != null) {
+      if (arrivee.first.latitude != null && arrivee.first.longitude != null) {
         _destination = LatLng(
-          arrivee!.latitude!,
-          arrivee.longitude!,
+          arrivee.first.latitude!,
+          arrivee.first.longitude!,
         );
-        _destinationName = arrivee.name ?? 'Agence d’arrivée';
+        _destinationName = arrivee.first.name ?? 'Agence d’arrivée';
       }
     }
 
@@ -837,8 +837,8 @@ class _MapsNavigationScreenState extends State<MapsNavigationScreen> {
           children: [
             Text('Voyage: ${widget.voyage!.name}'),
             Text('Statut: ${widget.voyage!.statusDisplay}'),
-            Text('Départ: ${widget.voyage!.agenceDepart?.name}'),
-            Text('Destination: ${widget.voyage!.agenceArrivee?.name}'),
+            Text('Départ: ${widget.voyage!.agencesDepart.first.name}'),
+            Text('Destination: ${widget.voyage!.agencesArrivee.first.name}'),
             if (_distanceToDestination != null)
               Text('Distance restante: ${_formatDistance(_distanceToDestination!)}'),
           ],

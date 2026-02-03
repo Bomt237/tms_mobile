@@ -244,7 +244,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${_voyage.agenceDepart?.name} → ${_voyage.agenceArrivee?.name}',
+                        '${_voyage.agencesDepart.isNotEmpty ? _voyage.agencesDepart.first.name : "Aucune"} → ${_voyage.agencesArrivee.isNotEmpty ? _voyage.agencesArrivee.first.name : "Aucune"}',
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w700,
@@ -619,49 +619,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-         /* _buildModernInfoSection(
-            title: 'Véhicule',
-            icon: Icons.directions_car_rounded,
-            trailing: TextButton.icon(
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => VehicleDocumentsScreen(
-                      vehicleId: _voyage.vehicle.id,
-                      vehicleName: _voyage.vehicle.name,
-                    ),
-                  ),
-                );
-              },
-              icon: Icon(
-                Icons.description_outlined,
-                size: 18,
-                color: AppTheme.primaryColor,
-              ),
-              label: Text(
-                'Documents',
-                style: TextStyle(color: AppTheme.primaryColor),
-              ),
-              style: TextButton.styleFrom(
-                padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              ),
-            ),
-            children: [
-              _buildInfoRow('Nom', _voyage.vehicle.name),
-              if (_voyage.vehicle.licensePlate.isNotEmpty)
-                _buildInfoRow('Plaque', _voyage.vehicle.licensePlate),
-              if (_voyage.vehicle.model != null &&
-                  _voyage.vehicle.model!.isNotEmpty)
-                _buildInfoRow('Modèle', _voyage.vehicle.model!),
-              if (_voyage.vehicle.brand != null &&
-                  _voyage.vehicle.brand!.isNotEmpty)
-                _buildInfoRow('Marque', _voyage.vehicle.brand!),
-              if (_voyage.vehicle.odometer != null)
-                _buildInfoRow('Odomètre', '${_voyage.vehicle.odometer} km'),
-            ],
-          ),
 
-          SizedBox(height: 20),*/
 
           _buildModernInfoSection(
             title: 'Cargaison',
@@ -740,18 +698,7 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
                                   color: Colors.grey[800],
                                 ),
                               ),
-                              /*if (produit.description != null && produit.description!.isNotEmpty)
-                                Padding(
-                                  padding: EdgeInsets.only(top: 2),
-                                  child: Text(
-                                    produit.description!,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: Colors.grey[600],
-                                      fontStyle: FontStyle.italic,
-                                    ),
-                                  ),
-                                ),*/
+
                               SizedBox(height: 2),
                               Row(
                                 children: [
@@ -810,103 +757,12 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
                   ),
                 ),
               ],
-              /*SizedBox(height: 12),
-              Text(
-                'Produits:',
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: Colors.grey[700],
-                ),
-              ),
-              SizedBox(height: 8),
-              ..._voyage.cargaison.produits.map(
-                (produit) => Padding(
-                  padding: EdgeInsets.only(left: 8, bottom: 6),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          color: AppTheme.primaryColor,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          '${produit.name}: ${produit.quantitePrevue} ${produit.unite}',
-                          style: TextStyle(fontSize: 13),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),*/
+
             ],
           ),
 
           SizedBox(height: 20),
 
-          /*Row(
-            children: [
-              Expanded(
-                child: _buildModernInfoSection(
-                  title: 'Agence Départ',
-                  icon: Icons.location_on_rounded,
-                  children: [
-                    _buildInfoRow('Nom', _voyage.agenceDepart.name),
-                    _buildInfoRow('Adresse', _voyage.agenceDepart.adresse),
-                    if (_voyage.agenceDepart.ville != null)
-                      _buildInfoRow('Ville', _voyage.agenceDepart.ville!),
-                    if (_voyage.agenceDepart.contact != null)
-                      _buildInfoRow('Contact', _voyage.agenceDepart.contact!),
-                    if (_voyage.agenceDepart.telephone != null)
-                      _buildInfoRow(
-                        'Téléphone',
-                        _voyage.agenceDepart.telephone!,
-                      ),
-                  ],
-                ),
-              ),
-              SizedBox(width: 12),
-              Expanded(
-                child: _buildModernInfoSection(
-                  title: 'Agence Arrivée',
-                  icon: Icons.flag_rounded,
-                  children: [
-                    _buildInfoRow('Nom', _voyage.agenceArrivee.name),
-                    _buildInfoRow('Adresse', _voyage.agenceArrivee.adresse),
-                    if (_voyage.agenceArrivee.ville != null)
-                      _buildInfoRow('Ville', _voyage.agenceArrivee.ville!),
-                    if (_voyage.agenceArrivee.contact != null)
-                      _buildInfoRow('Contact', _voyage.agenceArrivee.contact!),
-                    if (_voyage.agenceArrivee.telephone != null)
-                      _buildInfoRow(
-                        'Téléphone',
-                        _voyage.agenceArrivee.telephone!,
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-
-          SizedBox(height: 20),
-*/
-          /*_buildModernInfoSection(
-            title: 'Chauffeur',
-            icon: Icons.person_rounded,
-            children: [
-              _buildInfoRow('Nom', _voyage.chauffeur.name),
-              if (_voyage.chauffeur.email != null)
-                _buildInfoRow('Email', _voyage.chauffeur.email!),
-              if (_voyage.chauffeur.phone != null)
-                _buildInfoRow('Téléphone', _voyage.chauffeur.phone!),
-            ],
-          ),
-
-          SizedBox(height: 20),*/
 
           // Section Dépenses
           Consumer<AppProvider>(
@@ -1682,9 +1538,9 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
     if (_isNavigating) return;
 
     // Essayer d'abord l'agence d'arrivée
-    final arrivee = _voyage.agenceArrivee;
+    final arrivee = _voyage.agencesArrivee;
 
-    if (arrivee?.latitude != null && arrivee?.longitude != null) {
+    if (arrivee.first.latitude != null && arrivee.first.longitude != null) {
       _isNavigating = true;
       Navigator.push(
         context,
@@ -1692,10 +1548,10 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
           builder: (context) => MapsNavigationScreen(
             voyage: _voyage,
             destination: LatLng(
-              arrivee!.latitude!,
-              arrivee.longitude!,
+              arrivee.first.latitude!,
+              arrivee.first.longitude!,
             ),
-            destinationName: arrivee.name ?? 'Agence d arrivee',
+            destinationName: arrivee.first.name ?? 'Agence d arrivee',
           ),
         ),
       ).then((_) => _isNavigating = false);
@@ -1703,9 +1559,9 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
     }
 
     // Sinon, essayer l'agence de départ
-    final depart = _voyage.agenceDepart;
+    final depart = _voyage.agencesDepart;
 
-    if (depart?.latitude != null && depart?.longitude != null) {
+    if (depart.first.latitude != null && depart.first.longitude != null) {
       _isNavigating = true;
       Navigator.push(
         context,
@@ -1713,10 +1569,10 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
           builder: (context) => MapsNavigationScreen(
             voyage: _voyage,
             destination: LatLng(
-              depart!.latitude!,
-              depart.longitude!,
+              depart.first.latitude!,
+              depart.first.longitude!,
             ),
-            destinationName: depart.name ?? 'Agence de départ',
+            destinationName: depart.first.name ?? 'Agence de départ',
           ),
         ),
       ).then((_) => _isNavigating = false);
@@ -1909,8 +1765,8 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
     final String details =
         '''
 📦 Voyage: ${_voyage.name}
-🚀 Départ: ${_voyage.agenceDepart?.name}
-📍 Arrivée: ${_voyage.agenceArrivee?.name}
+🚀 Départ: ${_voyage.agencesDepart.first.name}
+📍 Arrivée: ${_voyage.agencesArrivee.first.name}
 📅 Date: ${_formatDateTime(_voyage.dateDepartPrevue)}
 📊 Statut: ${_voyage.statusDisplay}
     ''';

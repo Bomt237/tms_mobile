@@ -128,7 +128,7 @@ class _DeliveryConfirmationScreenState extends State<DeliveryConfirmationScreen>
                       ),
                       SizedBox(width: 8),
                       Expanded(
-                        child: Text(widget.voyage.agenceArrivee?.name ?? 'null'),
+                        child: Text(widget.voyage.agencesArrivee.first.name),
                       ),
                     ],
                   ),

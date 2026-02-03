@@ -54,8 +54,12 @@ void main() {
         vehicle: Vehicle(id: 1, name: 'Truck', licensePlate: 'AA-123', documents: const [], createdAt: now, updatedAt: now),
         chauffeur: Chauffeur(id: 1, name: 'Driver', documents: const []),
         cargaison: Cargaison(id: 1, name: 'Cargo', description: 'Desc', poidsTotal: 0, volumeTotal: 0, produits: const []),
-        agenceDepart: Agence(id: 1, name: 'A', adresse: ''),
-        agenceArrivee: Agence(id: 2, name: 'B', adresse: ''),
+        agencesDepart: [ // Liste
+          Agence(id: 1, name: 'A', adresse: ''),
+        ],
+        agencesArrivee: [ // Liste
+          Agence(id: 2, name: 'B', adresse: ''),
+        ],
         chargements: const [],
         dechargements: const [],
         createdAt: now,

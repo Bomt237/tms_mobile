@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:async';
@@ -1927,22 +1929,95 @@ class AppProvider extends ChangeNotifier {
       volumeTotal: 0.0,
       produits: const [],
     );
-    Agence? agenceDepart;
-    if (r.agenceDepartId != null) {
-      agenceDepart = Agence(
-        id: r.agenceDepartId!,
-        name: r.agenceDepartName ?? 'Agence #${r.agenceDepartId}',
-        adresse: '',
-      );
+
+    // Fonction pour parser les listes d'agences depuis la BD
+    List<Agence> _parseAgencesFromDatabase(String? jsonString, {
+      String? singleAgenceName, // Gardé pour rétrocompatibilité
+    }) {
+      final agences = <Agence>[];
+
+      if (jsonString == null || jsonString.isEmpty) {
+        // Si pas de JSON, vérifier si on a une agence unique (rétrocompatibilité)
+        if (singleAgenceName != null && r.agenceDepartId != null) {
+          agences.add(Agence(
+            id: r.agenceDepartId!,
+            name: singleAgenceName,
+            adresse: '',
+          ));
+        }
+        return agences;
+      }
+
+      try {
+        final jsonData = jsonDecode(jsonString) as List<dynamic>;
+
+        for (var item in jsonData) {
+          if (item is Map<String, dynamic>) {
+            // NOUVEAU: Cas où l'agence est stockée avec son nom
+            agences.add(Agence(
+              id: item['id'] as int? ?? 0,
+              name: item['name'] as String? ?? 'Agence ${item['id']}', // Récupère le nom du JSON
+              adresse: '',
+              latitude: (item['latitude'] as num?)?.toDouble(),
+              longitude: (item['longitude'] as num?)?.toDouble(),
+            ));
+          } else if (item is int) {
+            // Ancien format: seulement l'ID (pour rétrocompatibilité)
+            // Utilisez singleAgenceName pour la première agence si disponible
+            final String agenceName;
+            if (agences.isEmpty && singleAgenceName != null) {
+              agenceName = singleAgenceName;
+            } else {
+              agenceName = 'Agence $item';
+            }
+
+            agences.add(Agence(
+              id: item,
+              name: agenceName,
+              adresse: '',
+            ));
+          } else if (item is String) {
+            // Format: "ID,Nom" (pour rétrocompatibilité)
+            final parts = item.split(',');
+            if (parts.isNotEmpty) {
+              final id = int.tryParse(parts[0].trim());
+              if (id != null) {
+                final name = parts.length > 1 ? parts[1].trim() : 'Agence $id';
+                agences.add(Agence(
+                  id: id,
+                  name: name,
+                  adresse: '',
+                ));
+              }
+            }
+          }
+        }
+      } catch (e) {
+        debugPrint('❌ Erreur parsing agences depuis BD: $e');
+        // Fallback: utiliser l'agence unique si disponible
+        if (singleAgenceName != null && r.agenceDepartId != null) {
+          agences.add(Agence(
+            id: r.agenceDepartId!,
+            name: singleAgenceName,
+            adresse: '',
+          ));
+        }
+      }
+
+      return agences;
     }
-    Agence? agenceArrivee;
-    if (r.agenceArriveeId != null) {
-      agenceArrivee = Agence(
-        id: r.agenceArriveeId!,
-        name: r.agenceArriveeName ?? 'Agence #${r.agenceArriveeId}',
-        adresse: '',
-      );
-    }
+
+    // Récupérer les agences de départ
+    final List<Agence> agencesDepart = _parseAgencesFromDatabase(
+      r.agenceDepartIds,
+      singleAgenceName: r.agenceDepartName,
+    );
+
+    // Récupérer les agences d'arrivée
+    final List<Agence> agencesArrivee = _parseAgencesFromDatabase(
+      r.agenceArriveeIds,
+      singleAgenceName: r.agenceArriveeName,
+    );
     return Voyage(
       id: r.id,
       name: r.name,
@@ -1960,8 +2035,8 @@ class AppProvider extends ChangeNotifier {
       vehicle: vehicle,
       chauffeur: chauffeur,
       cargaison: cargaison,
-      agenceDepart: agenceDepart,
-      agenceArrivee: agenceArrivee,
+      agencesDepart: agencesDepart,        // Changé ici
+      agencesArrivee: agencesArrivee,      // Changé ici
       instructionsParticulieres: r.instructionsParticulieres,
       chargements: const [],
       dechargements: const [],
@@ -2097,16 +2172,20 @@ class AppProvider extends ChangeNotifier {
             ),
           ],
         ),
-        agenceDepart: Agence(
-          id: 1,
-          name: 'Agence Douala',
-          adresse: 'Douala, Cameroun',
-        ),
-        agenceArrivee: Agence(
-          id: 2,
-          name: 'Agence Yaoundé',
-          adresse: 'Yaoundé, Cameroun',
-        ),
+        agencesDepart: [ // Changé ici
+          Agence(
+            id: 1,
+            name: 'Agence Douala',
+            adresse: 'Douala, Cameroun',
+          ),
+        ],
+        agencesArrivee: [ // Changé ici
+          Agence(
+            id: 2,
+            name: 'Agence Yaoundé',
+            adresse: 'Yaoundé, Cameroun',
+          ),
+        ],
         chargements: [
           Chargement(
             id: 1,
@@ -2161,16 +2240,20 @@ class AppProvider extends ChangeNotifier {
           volumeTotal: 0.0,
           produits: [],
         ),
-        agenceDepart: Agence(
-          id: 2,
-          name: 'Agence Yaoundé',
-          adresse: 'Yaoundé, Cameroun',
-        ),
-        agenceArrivee: Agence(
-          id: 1,
-          name: 'Agence Douala',
-          adresse: 'Douala, Cameroun',
-        ),
+        agencesDepart: [
+          Agence(
+            id: 2,
+            name: 'Agence Yaoundé',
+            adresse: 'Yaoundé, Cameroun',
+          ),
+        ],
+        agencesArrivee: [
+          Agence(
+            id: 1,
+            name: 'Agence Douala',
+            adresse: 'Douala, Cameroun',
+          ),
+        ],
         chargements: [
           Chargement(
             id: 2,

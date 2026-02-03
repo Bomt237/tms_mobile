@@ -923,7 +923,12 @@ class _HomeScreenState extends State<HomeScreen> {
                             SizedBox(width: 4),
                             Expanded(
                               child: Text(
-                                '${provider.voyages.first.agenceDepart?.name} → ${provider.voyages.first.agenceArrivee?.name}',
+                                '${provider.voyages.isNotEmpty && provider.voyages.first.agencesDepart.isNotEmpty
+                                    ? provider.voyages.first.agencesDepart.first.name
+                                    : "Départ non défini"} '
+                                    '→ ${provider.voyages.isNotEmpty && provider.voyages.first.agencesArrivee.isNotEmpty
+                                    ? provider.voyages.first.agencesArrivee.first.name
+                                    : "Arrivée non définie"}',
                                 style: TextStyle(color: Colors.grey[600]),
                               ),
                             ),
@@ -1387,7 +1392,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     children: [
                       SizedBox(height: 8),
                       Text(
-                        '${voyage.agenceDepart?.name} → ${voyage.agenceArrivee?.name}',
+                        '${voyage.agencesDepart.isNotEmpty ? voyage.agencesDepart.first.name : "Départ non défini"} '
+                            '→ ${voyage.agencesArrivee.isNotEmpty ? voyage.agencesArrivee.first.name : "Arrivée non définie"}',
                       ),
                       Text(
                         'Départ: ${_formatDateTime(voyage.dateDepartPrevue)}',

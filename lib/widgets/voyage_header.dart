@@ -67,7 +67,8 @@ class VoyageHeader extends StatelessWidget {
           ),
           SizedBox(height: 12),
           Text(
-            '${voyage.agenceDepart?.name} → ${voyage.agenceArrivee?.name}',
+            '${voyage.agencesDepart.isNotEmpty ? voyage.agencesDepart.first.name : "Départ non défini"} '
+                '→ ${voyage.agencesArrivee.isNotEmpty ? voyage.agencesArrivee.first.name : "Arrivée non définie"}',
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,

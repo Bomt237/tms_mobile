@@ -28,8 +28,8 @@ Voyage _$VoyageFromJson(Map<String, dynamic> json) {
     vehicle: Vehicle.fromJson(json['vehicle_id'] as Map<String, dynamic>),
     chauffeur: Chauffeur.fromJson(json['chauffeur_id'] as Map<String, dynamic>),
     cargaison: Cargaison.fromJson(json['cargaison_id'] as Map<String, dynamic>),
-    agenceDepart: Voyage._parseAgenceFromJson(json['agence_depart_ids']),
-    agenceArrivee: Voyage._parseAgenceFromJson(json['agence_arrivee_ids']),
+    agencesDepart: Voyage._parseAgencesFromJson(json['agence_depart_ids']),
+    agencesArrivee: Voyage._parseAgencesFromJson(json['agence_arrivee_ids']),
     instructionsParticulieres: json['instructionsParticulieres'] as String?,
     chargements: (json['chargements'] as List<dynamic>)
         .map((e) => Chargement.fromJson(e as Map<String, dynamic>))
@@ -78,8 +78,8 @@ Map<String, dynamic> _$VoyageToJson(Voyage instance) => <String, dynamic>{
   'vehicle_id': instance.vehicle,
   'chauffeur_id': instance.chauffeur,
   'cargaison_id': instance.cargaison,
-  'agence_depart_ids': instance.agenceDepart,
-  'agence_arrivee_ids': instance.agenceArrivee,
+  'agence_depart_ids': instance.agencesDepart,
+  'agence_arrivee_ids': instance.agencesArrivee,
   'instructionsParticulieres': instance.instructionsParticulieres,
   'chargements': instance.chargements,
   'dechargements': instance.dechargements,

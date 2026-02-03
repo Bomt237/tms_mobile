@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../models/voyage.dart';
+import '../services/odoo_service_clean.dart';
 import '../utils/app_theme.dart';
 import '../database/database.dart';
 import 'package:drift/drift.dart' hide Column;
@@ -21,11 +22,13 @@ class _DechargementScreenState extends State<DechargementScreen> {
   List<DechargementData> _items = [];
   StreamSubscription<SyncEvent>? _syncSub;
   bool _isLoading = false;
+  Voyage? _enrichedVoyage; // Ajoutez ce champ
 
   @override
   void initState() {
     super.initState();
     _loadLocalItems();
+    _enrichVoyageData(); // Appelez cette nouvelle méthode
     _syncSub = SyncService().syncEventStream.listen((event) async {
       if (!mounted) return;
       if (event.type == SyncEventType.completed ||
@@ -49,6 +52,29 @@ class _DechargementScreenState extends State<DechargementScreen> {
       setState(() => _items = []);
     }
   }
+
+  Future<void> _enrichVoyageData() async {
+    try {
+      // Utiliser le OdooService pour enrichir les noms d'agences
+      final odooService = OdooService();
+
+      // Récupérer le voyage depuis Odoo avec les noms d'agences
+      final enrichedVoyage = await odooService.getVoyageById(widget.voyage.id);
+
+      if (enrichedVoyage != null && mounted) {
+        setState(() {
+          _enrichedVoyage = enrichedVoyage;
+        });
+        print('✅ [ChargementScreen] Voyage enrichi avec noms d\'agences');
+      }
+    } catch (e) {
+      print('⚠️ [ChargementScreen] Erreur enrichissement voyage: $e');
+      // Garder le voyage original
+      _enrichedVoyage = widget.voyage;
+    }
+  }
+  Voyage get _currentVoyage => _enrichedVoyage ?? widget.voyage;
+
 
   @override
   void dispose() {
@@ -148,7 +174,7 @@ class _DechargementScreenState extends State<DechargementScreen> {
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    widget.voyage.agenceArrivee?.name?? '—',
+                    widget.voyage.agencesArrivee.first.name,
                     style: TextStyle(fontSize: 14, color: Colors.grey[700]),
                   ),
                 ),
@@ -337,341 +363,181 @@ class _DechargementScreenState extends State<DechargementScreen> {
 
 
   void _showAddDechargementDialog() {
-    final produitCtrl = TextEditingController();
     final quantiteCtrl = TextEditingController();
-    final agenceArrivee = widget.voyage.agenceArrivee;
-    final agenceDepart = widget.voyage.agenceDepart;
-
-    final bool hasArrivee =
-    (agenceArrivee?.id != null &&
-        agenceArrivee!.id != 0 &&
-        (agenceArrivee.name?.isNotEmpty ?? false));
-
-    final lieuCtrl = TextEditingController(
-      text: hasArrivee
-          ? agenceArrivee?.name ?? ''
-          : agenceDepart?.name ?? '',
-    );
     final notesCtrl = TextEditingController();
     final odometreCtrl = TextEditingController();
     DateTime date = DateTime.now();
     bool isSaving = false;
 
+    // RÉCUPÉRER LA LISTE DES NOMS D'AGENCES DU VOYAGE
+    List<String> nomsAgences = [];
+
+    /*// Ajouter les noms des agences de départ
+    for (final agence in _currentVoyage.agencesDepart) {
+      if (agence.name.isNotEmpty && agence.name != 'Agence ${agence.id}') {
+        nomsAgences.add(agence.name);
+        print('🏢 Agence départ: ${agence.id} -> "${agence.name}"');
+      }
+    }*/
+
+    // Ajouter les noms des agences d'arrivée
+    for (final agence in _currentVoyage.agencesArrivee) {
+      if (agence.name.isNotEmpty && agence.name != 'Agence ${agence.id}') {
+        nomsAgences.add(agence.name);
+        print('🏢 Agence arrivée: ${agence.id} -> "${agence.name}"');
+      }
+    }
+
+    // Éliminer les doublons
+    nomsAgences = nomsAgences.toSet().toList();
+
+    // Trier par ordre alphabétique
+    nomsAgences.sort();
+
+    print('🔍 [DechargementScreen] ${nomsAgences.length} agence(s) trouvée(s): $nomsAgences');
+
     // Variables pour le dropdown lieu
-    List<String> lieuxOptions = [];
-    final List<String> agencesList = [
-      'LDGDH',
-      'M120A',
-      'M120C',
-      'M120D',
-      'M120E',
-      'M120F',
-      'M120G',
-      'M120H',
-      'M120R',
-      'M130',
-      'METAL',
-      'METPR',
-      'MFBUR',
-      'MGBER',
-      'MGCMC',
-      'MGJAP',
-      'MGLMC',
-      'MGMET',
-      'MGMOK',
-      'MGPLA',
-      'MGSA',
-      'MGSAV',
-      'MGYAS',
-      'MLMC1',
-      'MP100',
-      'MP120',
-      'MPGAR',
-      'P120',
-      'PDMET',
-      'PDYAS',
-      'PFMET',
-      'PFPLA',
-      'PFYAS',
-      'PGDHA',
-      'PLAQU',
-      'POAS',
-      'PORT',
-      'QHMET',
-      'QHSE',
-      'SCMIC',
-      'SFYAS',
-      'SOREPCO 120CB',
-      'SOREPCO AKWA - AKBTQ',
-      'SOREPCO ALIMENTAIRE BESSENGUE - LDBES',
-      'SOREPCO ALIMENTAIRE DJELENG - LDDJE',
-      'SOREPCO ALIMENTAIRE MBOPPI - LDMBO',
-      'SOREPCO ALMENTAIRE BESSENGUE - ALBES',
-      'SOREPCO BAMENDA - BQBAM',
-      'SOREPCO BEACH - M80',
-      'SOREPCO BEACH - SBEA',
-      'SOREPCO BERTOUA - BQBER',
-      'SOREPCO CMIC',
-      'SOREPCO DJELENG - BQDJE',
-      'SOREPCO DJELENG - DJEMA',
-      'SOREPCO DJELENG - DJEMB',
-      'SOREPCO DOUCHE - BQDOU',
-      'SOREPCO ELIG-EDZOA - BQELI',
-      'SOREPCO EMERAUDE - BQEME',
-      'SOREPCO EMERAUDE - EMMAG',
-      'SOREPCO EMERAUDE - MAGEM',
-      'SOREPCO GRAND HANGAR - BQGDH',
-      'SOREPCO GRAND HANGAR - GHMAG',
-      'SOREPCO HM MOKOLO - HMMOK',
-      'SOREPCO HM MOKOLO - MOMA2',
-      'SOREPCO HM MOKOLO - MOMAG',
-      'SOREPCO HM MOKOLO - MOPAR',
-    ];
     bool showCustomLieuField = false;
     TextEditingController customLieuCtrl = TextEditingController();
-    String? selectedLieu = widget.voyage.agenceArrivee?.name;
+
+    // Sélectionner par défaut la première agence d'arrivée si disponible
+    String? selectedAgenceName = _currentVoyage.agencesArrivee.isNotEmpty
+        ? _currentVoyage.agencesArrivee.first.name
+        : null;
 
     // Variables pour le dropdown unité
-    List<String> unites = ['Tonne', 'kg', 'Litres', 'Mètre cube', 'Unité', 'Palette'];
-    String selectedUnite = 'Tonne'; // Valeur par défaut
+    List<String> unites = ['Tonne', 'Kg', 'Litres', 'Mètre cube', 'Unité', 'Palette'];
+    String selectedUnite = 'Tonne';
 
     showDialog(
       context: context,
       barrierColor: Colors.black54,
-      barrierDismissible: false, // Empêcher la fermeture pendant le chargement
+      barrierDismissible: false,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        child: Container(
-          constraints: BoxConstraints(maxWidth: 500, maxHeight: MediaQuery.of(context).size.height * 0.8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Header avec gradient
-              Container(
-                padding: EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      AppTheme.primaryColor,
-                      AppTheme.primaryColor.withOpacity(0.8),
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Container(
+            constraints: BoxConstraints(
+              maxWidth: 500,
+              maxHeight: MediaQuery.of(context).size.height * 0.9,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Header avec gradient
+                Container(
+                  padding: EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        AppTheme.primaryColor,
+                        AppTheme.primaryColor.withOpacity(0.8),
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.only(
+                      topLeft: Radius.circular(20),
+                      topRight: Radius.circular(20),
+                    ),
                   ),
-                  borderRadius: BorderRadius.only(
-                    topLeft: Radius.circular(20),
-                    topRight: Radius.circular(20),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.2),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(
+                          Icons.add_circle_outline,
+                          color: Colors.white,
+                          size: 24,
+                        ),
+                      ),
+                      SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Nouveau déchargement',
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                              ),
+                            ),
+                            SizedBox(height: 4),
+                            Text(
+                              widget.voyage.name,
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: Colors.white.withOpacity(0.9),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: isSaving
+                            ? null
+                            : () => Navigator.pop(context),
+                        icon: Icon(Icons.close, color: Colors.white),
+                      ),
+                    ],
                   ),
                 ),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.2),
-                        borderRadius: BorderRadius.circular(10),
+                // Form content
+                Expanded(
+                  child: ListView(
+                    padding: EdgeInsets.all(24),
+                    shrinkWrap: true,
+                    children: [
+                      _buildModernTextField(
+                        controller: notesCtrl,
+                        label: 'Produit / Désignation',
+                        icon: Icons.inventory,
+                        hint: 'Nom du produit à décharger',
+                        required: true,
                       ),
-                      child: Icon(Icons.add_circle_outline, color: Colors.white, size: 24),
-                    ),
-                    SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
+
+                      // Quantité
+                      SizedBox(height: 16),
+                      _buildModernTextField(
+                        controller: quantiteCtrl,
+                        label: 'Quantité',
+                        icon: Icons.scale,
+                        hint: '0.00',
+                        keyboardType: TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        required: true,
+                      ),
+
+                      // Unité
+                      Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            'Nouveau déchargement',
-                            style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                            ),
-                          ),
-                          SizedBox(height: 4),
-                          Text(
-                            widget.voyage.name,
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: Colors.white.withOpacity(0.9),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: isSaving ? null : () => Navigator.pop(context),
-                      icon: Icon(Icons.close, color: Colors.white),
-                    ),
-                  ],
-                ),
-              ),
-              // Form content
-              Expanded(
-                child: ListView(
-                  padding: EdgeInsets.all(24),
-                  shrinkWrap: true,
-                  children: [
-                    _buildModernTextField(
-                      controller: produitCtrl,
-                      label: 'Produit / Désignation',
-                      icon: Icons.inventory,
-                      hint: 'Nom du produit à décharger',
-                      required: true,
-                    ),
-
-                    //quantité
-                    SizedBox(height: 16),
-                    _buildModernTextField(
-                      controller: quantiteCtrl,
-                      label: 'Quantité',
-                      icon: Icons.scale,
-                      hint: '0.00',
-                      keyboardType: TextInputType.numberWithOptions(decimal: true),
-                      required: true,
-                    ),
-                    /*SizedBox(height: 16),
-                    _buildModernTextField(
-                      controller: lieuCtrl,
-                      label: 'Lieu de déchargement',
-                      icon: Icons.location_on,
-                      hint: 'Adresse ou site',
-                    ),*/
-
-                    // Unité (Nouveau champ dropdown)
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(Icons.straighten, size: 18, color: AppTheme.primaryColor),
-                            SizedBox(width: 8),
-                            Text(
-                              'Unité',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.grey[700],
-                              ),
-                            ),
-                            SizedBox(width: 4),
-                            Text('*', style: TextStyle(color: Colors.red, fontSize: 16)),
-                          ],
-                        ),
-                        SizedBox(height: 8),
-                        Container(
-                          decoration: BoxDecoration(
-                            color: Colors.grey[50],
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: Colors.grey[300]!),
-                          ),
-                          padding: EdgeInsets.symmetric(horizontal: 12),
-                          child: DropdownButtonHideUnderline(
-                            child: DropdownButton<String>(
-                              value: selectedUnite,
-                              isExpanded: true,
-                              icon: Icon(Icons.arrow_drop_down, color: AppTheme.primaryColor),
-                              style: TextStyle(
-                                fontSize: 16,
-                                color: Colors.grey[800],
-                              ),
-                              onChanged: (String? newValue) {
-                                setDialogState(() {
-                                  selectedUnite = newValue!;
-                                });
-                              },
-                              items: unites.map<DropdownMenuItem<String>>((String value) {
-                                return DropdownMenuItem<String>(
-                                  value: value,
-                                  child: Padding(
-                                    padding: EdgeInsets.symmetric(vertical: 8),
-                                    child: Text(value),
-                                  ),
-                                );
-                              }).toList(),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: 16),
-
-                    // Lieu de déchargement (Dropdown avec option personnalisée)
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(Icons.location_on, size: 18, color: AppTheme.primaryColor),
-                            SizedBox(width: 8),
-                            Text(
-                              'Lieu de déchargement',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.grey[700],
-                              ),
-                            ),
-                          ],
-                        ),
-                        SizedBox(height: 8),
-
-                        // Boutons pour choisir entre agence ou lieu personnalisé
-                        Row(
-                          children: [
-                            Expanded(
-                              child: ElevatedButton(
-                                onPressed: () {
-                                  setDialogState(() {
-                                    showCustomLieuField = false;
-                                    selectedLieu = null;
-                                    customLieuCtrl.clear();
-                                  });
-                                },
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: !showCustomLieuField ? AppTheme.primaryColor.withOpacity(0.1) : Colors.transparent,
-                                  foregroundColor: !showCustomLieuField ? AppTheme.primaryColor : Colors.grey[600],
-                                  elevation: 0,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.only(
-                                      topLeft: Radius.circular(8),
-                                      bottomLeft: Radius.circular(8),
-                                    ),
-                                    side: BorderSide(color: Colors.grey[300]!),
-                                  ),
-                                  padding: EdgeInsets.symmetric(vertical: 12),
+                          Row(
+                            children: [
+                              Icon(Icons.straighten, size: 18, color: AppTheme.primaryColor),
+                              SizedBox(width: 8),
+                              Text(
+                                'Unité',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.grey[700],
                                 ),
-                                child: Text('Choisir une agence'),
                               ),
-                            ),
-                            Expanded(
-                              child: ElevatedButton(
-                                onPressed: () {
-                                  setDialogState(() {
-                                    showCustomLieuField = true;
-                                    selectedLieu = null;
-                                  });
-                                },
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: showCustomLieuField ? AppTheme.primaryColor.withOpacity(0.1) : Colors.transparent,
-                                  foregroundColor: showCustomLieuField ? AppTheme.primaryColor : Colors.grey[600],
-                                  elevation: 0,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.only(
-                                      topRight: Radius.circular(8),
-                                      bottomRight: Radius.circular(8),
-                                    ),
-                                    side: BorderSide(color: Colors.grey[300]!),
-                                  ),
-                                  padding: EdgeInsets.symmetric(vertical: 12),
-                                ),
-                                child: Text('Lieu personnalisé'),
-                              ),
-                            ),
-                          ],
-                        ),
-                        SizedBox(height: 12),
-
-                        if (!showCustomLieuField)
+                              SizedBox(width: 4),
+                              Text('*', style: TextStyle(color: Colors.red, fontSize: 16)),
+                            ],
+                          ),
+                          SizedBox(height: 8),
                           Container(
                             decoration: BoxDecoration(
                               color: Colors.grey[50],
@@ -681,15 +547,8 @@ class _DechargementScreenState extends State<DechargementScreen> {
                             padding: EdgeInsets.symmetric(horizontal: 12),
                             child: DropdownButtonHideUnderline(
                               child: DropdownButton<String>(
-                                value: selectedLieu,
+                                value: selectedUnite,
                                 isExpanded: true,
-                                hint: Padding(
-                                  padding: EdgeInsets.symmetric(vertical: 8),
-                                  child: Text(
-                                    'Sélectionnez une agence',
-                                    style: TextStyle(color: Colors.grey[500]),
-                                  ),
-                                ),
                                 icon: Icon(Icons.arrow_drop_down, color: AppTheme.primaryColor),
                                 style: TextStyle(
                                   fontSize: 16,
@@ -697,270 +556,381 @@ class _DechargementScreenState extends State<DechargementScreen> {
                                 ),
                                 onChanged: (String? newValue) {
                                   setDialogState(() {
-                                    selectedLieu = newValue;
+                                    selectedUnite = newValue!;
                                   });
                                 },
-                                items: [
-                                  // Option par défaut si disponible
-                                  if (widget.voyage.agenceArrivee?.name != null)
-                                    DropdownMenuItem<String>(
-                                      value: widget.voyage.agenceArrivee!.name!,
-                                      child: Padding(
-                                        padding: EdgeInsets.symmetric(vertical: 8),
-                                        child: Text(widget.voyage.agenceArrivee!.name!),
-                                      ),
+                                items: unites.map<DropdownMenuItem<String>>((String value) {
+                                  return DropdownMenuItem<String>(
+                                    value: value,
+                                    child: Padding(
+                                      padding: EdgeInsets.symmetric(vertical: 8),
+                                      child: Text(value),
                                     ),
+                                  );
+                                }).toList(),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: 16),
 
-                                  // TODO: Ajouter ici les autres agences
-                                  // Séparateur visuel
-                                  DropdownMenuItem<String>(
-                                    enabled: false,
-                                    child: Container(
-                                      height: 1,
-                                      color: Colors.grey[300],
-                                      margin: EdgeInsets.symmetric(vertical: 4),
+                      // Lieu de déchargement
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(Icons.location_on, size: 18, color: AppTheme.primaryColor),
+                              SizedBox(width: 8),
+                              Text(
+                                'Lieu de déchargement',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.grey[700],
+                                ),
+                              ),
+                            ],
+                          ),
+                          SizedBox(height: 8),
+
+                          // Boutons pour choisir entre agence ou lieu personnalisé
+                          Row(
+                            children: [
+                              Expanded(
+                                child: ElevatedButton(
+                                  onPressed: () {
+                                    setDialogState(() {
+                                      showCustomLieuField = false;
+                                      customLieuCtrl.clear();
+                                    });
+                                  },
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: !showCustomLieuField ? AppTheme.primaryColor.withOpacity(0.1) : Colors.transparent,
+                                    foregroundColor: !showCustomLieuField ? AppTheme.primaryColor : Colors.grey[600],
+                                    elevation: 0,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.only(
+                                        topLeft: Radius.circular(8),
+                                        bottomLeft: Radius.circular(8),
+                                      ),
+                                      side: BorderSide(color: Colors.grey[300]!),
+                                    ),
+                                    padding: EdgeInsets.symmetric(vertical: 12),
+                                  ),
+                                  child: Text('Choisir une agence'),
+                                ),
+                              ),
+                              Expanded(
+                                child: ElevatedButton(
+                                  onPressed: () {
+                                    setDialogState(() {
+                                      showCustomLieuField = true;
+                                      selectedAgenceName = null;
+                                    });
+                                  },
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: showCustomLieuField ? AppTheme.primaryColor.withOpacity(0.1) : Colors.transparent,
+                                    foregroundColor: showCustomLieuField ? AppTheme.primaryColor : Colors.grey[600],
+                                    elevation: 0,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.only(
+                                        topRight: Radius.circular(8),
+                                        bottomRight: Radius.circular(8),
+                                      ),
+                                      side: BorderSide(color: Colors.grey[300]!),
+                                    ),
+                                    padding: EdgeInsets.symmetric(vertical: 12),
+                                  ),
+                                  child: Text('Lieu personnalisé'),
+                                ),
+                              ),
+                            ],
+                          ),
+                          SizedBox(height: 12),
+
+                          if (!showCustomLieuField)
+                            Container(
+                              decoration: BoxDecoration(
+                                color: Colors.grey[50],
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: Colors.grey[300]!),
+                              ),
+                              padding: EdgeInsets.symmetric(horizontal: 12),
+                              child: DropdownButtonHideUnderline(
+                                child: DropdownButton<String>(
+                                  value: selectedAgenceName,
+                                  isExpanded: true,
+                                  hint: Padding(
+                                    padding: EdgeInsets.symmetric(vertical: 8),
+                                    child: Text(
+                                      'Sélectionnez une agence',
+                                      style: TextStyle(color: Colors.grey[500]),
                                     ),
                                   ),
-
-                                  // Toutes les agences
-                                  ...agencesList.map<DropdownMenuItem<String>>((String agence) {
+                                  icon: Icon(Icons.arrow_drop_down, color: AppTheme.primaryColor),
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    color: Colors.grey[800],
+                                  ),
+                                  onChanged: (String? newValue) {
+                                    setDialogState(() {
+                                      selectedAgenceName = newValue;
+                                    });
+                                  },
+                                  items: nomsAgences.map<DropdownMenuItem<String>>((String nomAgence) {
                                     return DropdownMenuItem<String>(
-                                      value: agence,
+                                      value: nomAgence,
                                       child: Padding(
                                         padding: EdgeInsets.symmetric(vertical: 8),
                                         child: Text(
-                                          agence,
+                                          nomAgence,
                                           style: TextStyle(fontSize: 15),
                                         ),
                                       ),
                                     );
                                   }).toList(),
-                                ],
+                                ),
                               ),
                             ),
-                          ),
 
-                        if (showCustomLieuField)
-                          TextField(
-                            controller: customLieuCtrl,
-                            decoration: InputDecoration(
-                              hintText: 'Entrez le lieu de déchargement',
-                              filled: true,
-                              fillColor: Colors.grey[50],
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide(color: Colors.grey[300]!),
+                          if (showCustomLieuField)
+                            TextField(
+                              controller: customLieuCtrl,
+                              decoration: InputDecoration(
+                                hintText: 'Entrez le lieu de déchargement',
+                                filled: true,
+                                fillColor: Colors.grey[50],
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(color: Colors.grey[300]!),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(color: Colors.grey[300]!),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(color: AppTheme.primaryColor, width: 2),
+                                ),
+                                contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                                prefixIcon: Icon(Icons.edit_location, color: AppTheme.primaryColor),
                               ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide(color: Colors.grey[300]!),
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide(color: AppTheme.primaryColor, width: 2),
-                              ),
-                              contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                              prefixIcon: Icon(Icons.edit_location, color: AppTheme.primaryColor),
                             ),
-                          ),
-                      ],
-                    ),
-                    SizedBox(height: 16),
+                        ],
+                      ),
 
-                    SizedBox(height: 16),
-                    _buildModernTextField(
-                      controller: notesCtrl,
-                      label: 'Notes',
-                      icon: Icons.note,
-                      hint: 'Observations (optionnel)',
-                    ),
-                    SizedBox(height: 16),
-                    _buildModernTextField(
-                      controller: odometreCtrl,
-                      label: 'Odomètre d\'arrivée (km)',
-                      icon: Icons.speed,
-                      hint: 'Kilométrage',
-                      keyboardType: TextInputType.number,
-                      required: true,
-                    ),
-                  ],
-                ),
-              ),
-              // Actions
-              Container(
-                padding: EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                decoration: BoxDecoration(
-                  color: Colors.grey[50],
-                  borderRadius: BorderRadius.only(
-                    bottomLeft: Radius.circular(20),
-                    bottomRight: Radius.circular(20),
+                      SizedBox(height: 16),
+                      _buildModernTextField(
+                        controller: odometreCtrl,
+                        label: 'Odomètre d\'arrivée (km)',
+                        icon: Icons.speed,
+                        hint: 'Kilométrage',
+                        keyboardType: TextInputType.number,
+                        required: true,
+                      ),
+                    ],
                   ),
                 ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: isSaving ? null : () => Navigator.pop(context),
-                        style: OutlinedButton.styleFrom(
-                          padding: EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: Text('Annuler'),
-                      ),
+                // Actions
+                Container(
+                  padding: EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                  decoration: BoxDecoration(
+                    color: Colors.grey[50],
+                    borderRadius: BorderRadius.only(
+                      bottomLeft: Radius.circular(20),
+                      bottomRight: Radius.circular(20),
                     ),
-                    SizedBox(width: 12),
-                    Expanded(
-                      flex: 2,
-                      child: ElevatedButton(
-                        onPressed: isSaving ? null : () async {
-                          final produit = produitCtrl.text.trim();
-                          final q = double.tryParse(
-                                quantiteCtrl.text.trim() == ''
-                                    ? '0'
-                                    : quantiteCtrl.text.trim(),
-                              ) ??
-                              0;
-                          final odo = int.tryParse(odometreCtrl.text.trim());
-
-                          // Récupérer le lieu sélectionné
-                          String lieuFinal;
-                          if (showCustomLieuField) {
-                            lieuFinal = customLieuCtrl.text.trim();
-                          } else {
-                            lieuFinal = selectedLieu ?? '';
-                          }
-
-                          if (produit.isEmpty || q <= 0) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('Veuillez remplir tous les champs requis'),
-                                backgroundColor: Colors.red,
-                              ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: isSaving
+                              ? null
+                              : () => Navigator.pop(context),
+                          style: OutlinedButton.styleFrom(
+                            padding: EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: Text('Annuler'),
+                        ),
+                      ),
+                      SizedBox(width: 12),
+                      Expanded(
+                        flex: 2,
+                        child: ElevatedButton(
+                          onPressed: isSaving
+                              ? null
+                              : () async {
+                            final produit = notesCtrl.text.trim();
+                            final q = double.tryParse(
+                              quantiteCtrl.text.trim() == ''
+                                  ? '0'
+                                  : quantiteCtrl.text.trim(),
+                            ) ??
+                                0;
+                            final odo = int.tryParse(
+                              odometreCtrl.text.trim(),
                             );
-                            return;
-                          }
-                          if (odo == null) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('Veuillez renseigner l\'odomètre d\'arrivée'),
-                                backgroundColor: Colors.red,
-                              ),
-                            );
-                            return;
-                          }
 
-                          // Vérification supplémentaire pour le lieu
-                          if (lieuFinal.isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  'Veuillez sélectionner ou saisir un lieu de dechargement',
-                                ),
-                                backgroundColor: Colors.red,
-                              ),
-                            );
-                            return;
-                          }
+                            // Récupérer le lieu sélectionné
+                            String lieuFinal;
 
+                            if (showCustomLieuField) {
+                              lieuFinal = customLieuCtrl.text.trim();
+                            } else {
+                              lieuFinal = selectedAgenceName ?? '';
+                            }
 
-                          setDialogState(() => isSaving = true);
-                          try {
-                            final rowId = await _db
-                                .into(_db.dechargements)
-                                .insert(
-                                  DechargementsCompanion(
-                                    voyageId: Value(widget.voyage.id),
-                                    produit: Value(produit),
-                                    quantite: Value(q),
-                                    unite: Value(selectedUnite),
-                                    dateDechargement: Value(date),
-                                    lieu: Value(lieuFinal), // ← Utiliser lieuFinal ici
-                                    notes: Value(notesCtrl.text.trim()),
-                                    synchronise: const Value(false),
+                            if (produit.isEmpty || q <= 0) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Veuillez remplir tous les champs requis',
                                   ),
-                                );
-                            await SyncService().addToSyncQueue(
-                              modelName: 'dechargement',
-                              recordId: rowId,
-                              operation: 'create',
-                              data: {
+                                  backgroundColor: Colors.red,
+                                ),
+                              );
+                              return;
+                            }
+                            if (odo == null) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Veuillez saisir l\'odomètre d\'arrivée (km)',
+                                  ),
+                                  backgroundColor: Colors.red,
+                                ),
+                              );
+                              return;
+                            }
+
+                            // Vérification supplémentaire pour le lieu
+                            if (lieuFinal.isEmpty) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Veuillez sélectionner ou saisir un lieu de déchargement',
+                                  ),
+                                  backgroundColor: Colors.red,
+                                ),
+                              );
+                              return;
+                            }
+
+                            setDialogState(() => isSaving = true);
+                            try {
+                              final rowId = await _db
+                                  .into(_db.dechargements)
+                                  .insert(
+                                DechargementsCompanion(
+                                  voyageId: Value(widget.voyage.id),
+                                  produit: Value(produit),
+                                  quantite: Value(q),
+                                  dateDechargement: Value(date),
+                                  lieu: Value(lieuFinal),
+                                  notes: Value(selectedUnite),
+                                  synchronise: const Value(false),
+                                  unite: Value(selectedUnite),
+                                ),
+                              );
+
+                              final syncData = {
                                 'voyage_id': widget.voyage.id,
                                 'produit': produit,
                                 'quantite': q,
-                                'unite': selectedUnite, // AJOUTER L'UNITÉ
+                                'unite': selectedUnite,
                                 'date': date.toIso8601String(),
-                                'lieu': lieuFinal, // ← Et ici aussi
-                                'notes': notesCtrl.text.trim(),
-                                'agence_id': hasArrivee
-                                    ? widget.voyage.agenceArrivee?.id
-                                    : widget.voyage.agenceDepart?.id,
+                                'lieu': lieuFinal,
+                                'notes': selectedUnite,
                                 'odometre': odo,
-                              },
-                            );
-                            try {
-                              await SyncService().syncVoyage(widget.voyage.id);
-                            } catch (_) {}
-                            Navigator.pop(context);
-                            await _loadLocalItems();
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Row(
-                                  children: [
-                                    Icon(Icons.check_circle, color: Colors.white),
-                                    SizedBox(width: 8),
-                                    Text('Déchargement ajouté avec succès'),
-                                  ],
+                              };
+
+                              await SyncService().addToSyncQueue(
+                                modelName: 'dechargement',
+                                recordId: rowId,
+                                operation: 'create',
+                                data: syncData,
+                              );
+
+                              try {
+                                await SyncService().syncVoyage(
+                                  widget.voyage.id,
+                                );
+                              } catch (_) {}
+
+                              Navigator.pop(context);
+                              await _loadLocalItems();
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.check_circle,
+                                        color: Colors.white,
+                                      ),
+                                      SizedBox(width: 8),
+                                      Text(
+                                        'Déchargement ajouté avec succès',
+                                      ),
+                                    ],
+                                  ),
+                                  backgroundColor: Colors.green,
                                 ),
-                                backgroundColor: Colors.green,
+                              );
+                            } catch (e) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Erreur: ${e.toString()}',
+                                  ),
+                                  backgroundColor: Colors.red,
+                                ),
+                              );
+                            } finally {
+                              setDialogState(() => isSaving = false);
+                            }
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.primaryColor,
+                            foregroundColor: Colors.white,
+                            padding: EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: isSaving
+                              ? SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                Colors.white,
                               ),
-                            );
-                          } catch (e) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('Erreur: ${e.toString()}'),
-                                backgroundColor: Colors.red,
-                              ),
-                            );
-                          } finally {
-                            setDialogState(() => isSaving = false);
-                          }
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.primaryColor,
-                          foregroundColor: Colors.white,
-                          padding: EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                            ),
+                          )
+                              : Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.save, size: 20),
+                              SizedBox(width: 8),
+                              Text('Enregistrer'),
+                            ],
                           ),
                         ),
-                        child: isSaving
-                            ? SizedBox(
-                                height: 20,
-                                width: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                                ),
-                              )
-                            : Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(Icons.save, size: 20),
-                                  SizedBox(width: 8),
-                                  Text('Enregistrer'),
-                                ],
-                              ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
       ),
     );
   }
