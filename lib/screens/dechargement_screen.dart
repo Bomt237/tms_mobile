@@ -406,8 +406,8 @@ class _DechargementScreenState extends State<DechargementScreen> {
         : null;
 
     // Variables pour le dropdown unité
-    List<String> unites = ['Tonne', 'Kg', 'Litres', 'Mètre cube', 'Unité', 'Palette'];
-    String selectedUnite = 'Tonne';
+    List<String> unites = ['tonne', 'kg', 'litres', 'metre cube', 'unite', 'palette'];
+    String selectedUnite = 'tonne';
 
     showDialog(
       context: context,

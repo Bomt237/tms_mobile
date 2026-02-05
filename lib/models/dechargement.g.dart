@@ -10,6 +10,7 @@ Dechargement _$DechargementFromJson(Map<String, dynamic> json) => Dechargement(
   id: (json['id'] as num).toInt(),
   produit: Dechargement._produitFromJson(json['instructions_particulieres']),
   quantite: (json['quantite'] as num?)?.toDouble(),
+  unite: json['unite_mesure'] as String?,
   dateDechargement: json['date_dechargement'] == null
       ? null
       : DateTime.parse(json['date_dechargement'] as String),
@@ -22,6 +23,7 @@ Map<String, dynamic> _$DechargementToJson(Dechargement instance) =>
       'id': instance.id,
       'instructions_particulieres': instance.produit,
       'quantite': instance.quantite,
+      'unite_mesure': instance.unite,
       'date_dechargement': instance.dateDechargement?.toIso8601String(),
       'zone_dechargement': instance.lieu,
       'voyage_id': instance.voyageId,

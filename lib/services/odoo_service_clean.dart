@@ -226,7 +226,7 @@ class OdooService {
       print(
         '[createChargement] voyage=$voyageId produit="$produit" q=$quantite u=$unite date=$date lieu="$lieu" odo=$odometre',
       );
-      final String notesToSend = unite.isNotEmpty ? unite : (notes ?? '');
+      /*final String notesToSend = unite.isNotEmpty ? unite : (notes ?? '');*/
       final Map<String, dynamic> vals = {
         // Requis (confirmés par fields_get)
         // 'name' est readonly et généré automatiquement, ne pas l'envoyer
@@ -235,31 +235,42 @@ class OdooService {
         'odometre_depart': odometre,
         // Relations usuelles
         'voyage_id': voyageId,
+        'unite_mesure': unite, // ✅ ICI
         // Stocker le nom du produit dans instructions_particulieres
         if (produit.isNotEmpty) 'instructions_particulieres': produit,
         // Stocker le lieu dans zone_chargement
         if (lieu != null && lieu.isNotEmpty) 'zone_chargement': lieu,
         // Stocker l'unité dans notes (remplace les notes utilisateur)
-        if (notesToSend.isNotEmpty) 'notes': notesToSend,
+        /*if (notesToSend.isNotEmpty) 'notes': notesToSend,*/
       }..removeWhere((k, v) => v == null || v == false);
 
-      // Compléter depuis la DB locale (agence / cargaison / name fallback)
+      // Compléter depuis la DB locale (agence / cargaison)
       try {
         final vRow = await _database.getVoyageById(voyageId);
         if (vRow != null) {
           vals.putIfAbsent('agence_id', () => vRow.agenceDepartId);
           vals['cargaison_id'] = vRow.cargaisonId;
-          // Certains modèles exigent `name` malgré qu'il soit généralement readonly.
-          // Fournir un nom dérivé du voyage pour satisfaire la contrainte serveur.
-          if (!vals.containsKey('name') || vals['name'] == null) {
-            final voyageRef = (vRow.name != null && vRow.name.isNotEmpty)
-                ? vRow.name
-                : 'V$voyageId';
-            vals['name'] = 'CHG/$voyageRef/${DateFormat('yyyyMMddHHmmss').format(date)}';
-          }
         }
       } catch (e) {
         print('[createChargement][DB lookup] $e');
+      }
+
+      // Filtrer les champs envoyés en ne conservant que ceux supportés par le modèle Odoo
+      try {
+        final modelFields = await _getModelFields('sil.chargement');
+        if (modelFields.isNotEmpty) {
+          final toRemove = <String>[];
+          vals.forEach((k, v) {
+            if (!modelFields.contains(k)) toRemove.add(k);
+          });
+          for (final k in toRemove) {
+            vals.remove(k);
+            print('[createChargement] Removed unsupported field for sil.chargement: $k');
+          }
+        }
+      } catch (e) {
+        // Ne pas échouer la création locale si fields_get échoue
+        print('[createChargement] Warning while filtering fields: $e');
       }
 
       // Essai: multi-create puis single-create
@@ -337,6 +348,7 @@ class OdooService {
     required String produit,
     required DateTime date,
     String? lieu,
+    String? unite,
     String? notes,
     int? odometre,
     int? agenceId,
@@ -354,11 +366,13 @@ class OdooService {
         'odometre_arrivee': odometre,
         // Relations usuelles
         'voyage_id': voyageId,
+        'unite_mesure': unite, // ✅ ICI
         // Stocker le nom du produit dans instructions_particulieres
         if (produit.isNotEmpty) 'instructions_particulieres': produit,
         // Stocker le lieu dans zone_dechargement
         if (lieu != null && lieu.isNotEmpty) 'zone_dechargement': lieu,
-        // Notes optionnelles
+        // Unité et notes optionnelles
+        if (unite != null && unite.isNotEmpty) 'unite_mesure': unite,
         if (notes != null && notes.isNotEmpty) 'notes': notes,
       }..removeWhere((k, v) => v == null || v == false);
 
@@ -378,6 +392,23 @@ class OdooService {
         }
       } catch (e) {
         print('[createDechargement][DB lookup] $e');
+      }
+
+      // Filtrer les champs envoyés en ne conservant que ceux supportés par le modèle Odoo
+      try {
+        final modelFields = await _getModelFields('sil.dechargement');
+        if (modelFields.isNotEmpty) {
+          final toRemove = <String>[];
+          vals.forEach((k, v) {
+            if (!modelFields.contains(k)) toRemove.add(k);
+          });
+          for (final k in toRemove) {
+            vals.remove(k);
+            print('[createDechargement] Removed unsupported field for sil.dechargement: $k');
+          }
+        }
+      } catch (e) {
+        print('[createDechargement] Warning while filtering fields: $e');
       }
 
 
@@ -495,6 +526,43 @@ class OdooService {
     } catch (e) {
       print('[fields_get:$model][ERROR] $e');
     }
+  }
+
+  /// Retourne l'ensemble des noms de champs disponibles pour un modèle Odoo
+  Future<Set<String>> _getModelFields(String model) async {
+    try {
+      final payload = {
+        'jsonrpc': '2.0',
+        'method': 'call',
+        'params': {
+          'model': model,
+          'method': 'fields_get',
+          'args': [],
+          'kwargs': {
+            'attributes': ['string', 'type', 'required'],
+          },
+        },
+        'id': 100,
+      };
+      final resp = await http.post(
+        Uri.parse('$_baseUrl/web/dataset/call_kw'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$_sessionId',
+        },
+        body: jsonEncode(payload),
+      );
+      if (resp.statusCode == 200) {
+        final data = jsonDecode(resp.body);
+        if (data['result'] != null && data['result'] is Map) {
+          final result = Map<String, dynamic>.from(data['result']);
+          return result.keys.toSet();
+        }
+      }
+    } catch (e) {
+      print('[fields_get:$model][ERROR] $e');
+    }
+    return <String>{};
   }
 
   /// Configurer le client depuis les préférences
@@ -3081,6 +3149,7 @@ class OdooService {
                     "date_chargement",
                     "responsable_magasin",
                     "poids_total",
+                    "unite_mesure",
                     "volume_total",
                     "odometre_depart",
                     "instructions_particulieres",
@@ -3165,6 +3234,7 @@ class OdooService {
                     "date_dechargement",
                     "odometre_arrivee",
                     "instructions_particulieres",
+                    "unite_mesure",
                     "zone_dechargement",
                     "notes",
                   ],
@@ -3188,6 +3258,7 @@ class OdooService {
               'instructions_particulieres',
               'zone_dechargement',
               'notes',
+              'unite_mesure',
             ];
             for (final field in textFields) {
               if (cleaned[field] == null || cleaned[field] == false) {

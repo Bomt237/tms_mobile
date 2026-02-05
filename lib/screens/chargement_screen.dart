@@ -418,8 +418,9 @@ class _ChargementScreenState extends State<ChargementScreen> {
         : null;
 
     // Variables pour le dropdown unité
-    List<String> unites = ['Tonne', 'Kg', 'Litres', 'Mètre cube', 'Unité', 'Palette'];
-    String selectedUnite = 'Tonne';
+    List<String> unites = ['tonne', 'kg', 'litres', 'metre cube', 'unite', 'palette'];
+    String selectedUnite = 'tonne';
+    int? agenceID;
 
     showDialog(
       context: context,
@@ -690,6 +691,7 @@ class _ChargementScreenState extends State<ChargementScreen> {
                                     setDialogState(() {
                                       selectedAgenceName = newValue;
                                     });
+
                                   },
                                   items: nomsAgences.map<DropdownMenuItem<String>>((String nomAgence) {
                                     return DropdownMenuItem<String>(
@@ -860,6 +862,7 @@ class _ChargementScreenState extends State<ChargementScreen> {
                                 'lieu': lieuFinal,
                                 'notes': selectedUnite,
                                 'odometre': odo,
+                                'agence_id' : agenceID,
                               };
 
                               await SyncService().addToSyncQueue(

@@ -21,12 +21,12 @@ class Chargement {
   @JsonKey(name: 'zone_chargement')
   final String? lieu;
 
-  @JsonKey(name: 'notes')
+  @JsonKey(name: 'unite_mesure')
   final String? unite; // Nouveau champ pour l'unité
 
   @JsonKey(name: 'voyage_id', fromJson: _voyageIdFromJson)
   final int voyageId;
-  @JsonKey(includeFromJson: false, includeToJson: false)
+  @JsonKey(name: 'notes')
   final String? notes;
   @JsonKey(includeFromJson: false, includeToJson: false)
   final bool active;

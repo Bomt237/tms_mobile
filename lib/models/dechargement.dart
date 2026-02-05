@@ -16,6 +16,8 @@ class Dechargement {
   @JsonKey(name: 'instructions_particulieres', fromJson: _produitFromJson)
   final String? produit;
   final double? quantite;
+  @JsonKey(name: 'unite_mesure')
+  final String? unite; // Champ unité
   @JsonKey(name: 'date_dechargement')
   final DateTime? dateDechargement;
   @JsonKey(name: 'zone_dechargement')
@@ -23,7 +25,7 @@ class Dechargement {
 
   @JsonKey(name: 'voyage_id', fromJson: _voyageIdFromJson)
   final int voyageId;
-  @JsonKey(includeFromJson: false, includeToJson: false)
+  @JsonKey(name: 'notes')
   final String? notes;
   @JsonKey(includeFromJson: false, includeToJson: false)
   final bool active;
@@ -37,6 +39,7 @@ class Dechargement {
     this.writeDate,
     this.produit,
     this.quantite,
+    this.unite,
     this.dateDechargement,
     this.lieu,
     required this.voyageId,
@@ -72,6 +75,7 @@ class Dechargement {
       writeDate: Value(writeDate),
       produit: Value(produit ?? ''),
       quantite: Value(quantite ?? 0.0),
+      unite: Value(unite ?? ''),
       dateDechargement: dateDechargement != null ? Value(dateDechargement!) : const Value.absent(),
       lieu: Value(lieu ?? ''),
       voyageId: Value(voyageId),

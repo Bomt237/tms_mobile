@@ -14,8 +14,9 @@ Chargement _$ChargementFromJson(Map<String, dynamic> json) => Chargement(
       ? null
       : DateTime.parse(json['date_chargement'] as String),
   lieu: json['zone_chargement'] as String?,
-  unite: json['notes'] as String?,
+  unite: json['unite_mesure'] as String?,
   voyageId: Chargement._voyageIdFromJson(json['voyage_id']),
+  notes: json['notes'] as String?,
 );
 
 Map<String, dynamic> _$ChargementToJson(Chargement instance) =>
@@ -25,6 +26,7 @@ Map<String, dynamic> _$ChargementToJson(Chargement instance) =>
       'quantite': instance.quantite,
       'date_chargement': instance.dateChargement?.toIso8601String(),
       'zone_chargement': instance.lieu,
-      'notes': instance.unite,
+      'unite_mesure': instance.unite,
       'voyage_id': instance.voyageId,
+      'notes': instance.notes,
     };
