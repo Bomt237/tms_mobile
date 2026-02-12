@@ -854,6 +854,20 @@ class SyncService {
           return await _odooService.createDepense(Depense.fromJson(data));
         case 'chargement':
           debugPrint('➡️ Envoi chargement…');
+          // Diagnostic: log the raw queued payload and validate required fields
+          debugPrint('➡️ Chargement payload (queue): $data');
+          if (data['agence_id'] == null) {
+            debugPrint('❌ agence_id manquant dans la payload — annulation de l\'envoi');
+            return false;
+          }
+          if (data['date'] == null) {
+            debugPrint('❌ date manquante dans la payload — annulation de l\'envoi');
+            return false;
+          }
+          if (data['odometre'] == null) {
+            debugPrint('❌ odometre manquant dans la payload — annulation de l\'envoi');
+            return false;
+          }
           final serverId = await _odooService.createChargement(
             voyageId: data['voyage_id'],
             produit: data['produit'],

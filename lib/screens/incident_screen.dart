@@ -1,5 +1,10 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:camera/camera.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:path/path.dart' as path;
+import 'package:permission_handler/permission_handler.dart';
 import '../models/voyage.dart';
 import '../models/incident.dart';
 import '../providers/app_provider.dart';
@@ -27,6 +32,12 @@ class _IncidentScreenState extends State<IncidentScreen> {
   bool _isLoading = false;
   String? _photoPath;
   String? _videoPath;
+
+  /*// Variables pour la caméra
+  CameraController? _cameraController;
+  List<CameraDescription>? _cameras;
+  bool _isCameraInitialized = false;
+  bool _isRecording = false;*/
 
   @override
   Widget build(BuildContext context) {

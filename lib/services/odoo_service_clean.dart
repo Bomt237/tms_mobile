@@ -220,8 +220,15 @@ class OdooService {
     String? notes,
     int? odometre,
     int? agenceId,
+    int? familleProduitId,
   }) async {
     if (!isAuthenticated) throw Exception('Non authentifié');
+
+    if (odometre == null) {
+      print('[createChargement] ❌ Erreur : odometre_depart est requis mais non fourni');
+      throw Exception('odometre_depart est requis pour créer un chargement');
+    }
+
     try {
       print(
         '[createChargement] voyage=$voyageId produit="$produit" q=$quantite u=$unite date=$date lieu="$lieu" odo=$odometre',
@@ -236,12 +243,14 @@ class OdooService {
         // Relations usuelles
         'voyage_id': voyageId,
         'unite_mesure': unite, // ✅ ICI
+
+        // Si familleProduitId est fourni, l'utiliser
+        if (familleProduitId != null) 'famille_produit_id': familleProduitId,
         // Stocker le nom du produit dans instructions_particulieres
-        if (produit.isNotEmpty) 'instructions_particulieres': produit,
+        if (familleProduitId == null && produit.isNotEmpty) 'instructions_particulieres': produit,
         // Stocker le lieu dans zone_chargement
         if (lieu != null && lieu.isNotEmpty) 'zone_chargement': lieu,
-        // Stocker l'unité dans notes (remplace les notes utilisateur)
-        /*if (notesToSend.isNotEmpty) 'notes': notesToSend,*/
+
       }..removeWhere((k, v) => v == null || v == false);
 
       // Compléter depuis la DB locale (agence / cargaison)
@@ -302,7 +311,7 @@ class OdooService {
         print(
           '[createChargement][$attempt] HTTP ${resp.statusCode}: ${resp.body}',
         );
-        if (resp.statusCode == 200) {
+          if (resp.statusCode == 200) {
           final data = jsonDecode(resp.body);
           if (data['result'] != null) {
             // Odoo retourne l'ID de l'enregistrement créé
@@ -563,6 +572,38 @@ class OdooService {
       print('[fields_get:$model][ERROR] $e');
     }
     return <String>{};
+  }
+
+  /// Vérifie si l'utilisateur courant a le droit de créer un enregistrement pour le modèle donné
+  Future<bool> _hasCreateAccess(String model) async {
+    try {
+      final payload = {
+        'jsonrpc': '2.0',
+        'method': 'call',
+        'params': {
+          'model': model,
+          'method': 'check_access_rights',
+          'args': ['create'],
+          'kwargs': {'raise_exception': false},
+        },
+        'id': 101,
+      };
+      final resp = await http.post(
+        Uri.parse('$_baseUrl/web/dataset/call_kw'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$_sessionId',
+        },
+        body: jsonEncode(payload),
+      );
+      if (resp.statusCode == 200) {
+        final data = jsonDecode(resp.body);
+        if (data['result'] != null) return data['result'] == true;
+      }
+    } catch (e) {
+      print('[check_access:$model][ERROR] $e');
+    }
+    return false;
   }
 
   /// Configurer le client depuis les préférences
@@ -1702,7 +1743,7 @@ class OdooService {
             "kwargs": {
               "domain": [
                 ["id", "in", agenceIds.toList()],
-                ["is_agency", "=", true],
+                /*["is_agency", "=", true],*/
               ],
               "fields": ["id", "name", "agence_latitude", "agence_longitude"],
             },
@@ -3147,10 +3188,10 @@ class OdooService {
                     "voyage_id",
                     "agence_id",
                     "date_chargement",
-                    "responsable_magasin",
-                    "poids_total",
+                    /*"responsable_magasin",
+                    "poids_total",*/
                     "unite_mesure",
-                    "volume_total",
+                    /*"volume_total",*/
                     "odometre_depart",
                     "instructions_particulieres",
                     "zone_chargement",
@@ -5222,6 +5263,7 @@ class OdooService {
     }
   }
 
+
   /// Récupérer les dépenses depuis Odoo (sil.depense)
   Future<List<Depense>> getDepenses({DateTime? since, List<int>? voyageIds}) async {
     if (!isAuthenticated) throw Exception('Non authentifié');
@@ -5263,8 +5305,8 @@ class OdooService {
                     "montant_ht",
                     "description",
                     "status",
-                    "litre_carburant",
-                    "odometre_carburant",
+                    /*"litre_carburant",*/
+                    /*"odometre_carburant",*/
                     "write_date",
                     "create_date",
                   ],

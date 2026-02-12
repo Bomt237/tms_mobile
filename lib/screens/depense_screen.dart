@@ -658,12 +658,12 @@ class _DepenseScreenState extends State<DepenseScreen> {
             ? double.tryParse(_quantiteController.text)
             : null,
         'unite': _selectedUnite,
-        'litre_carburant': _selectedType == TypesDepense.carburant 
+        /*'litre_carburant': _selectedType == TypesDepense.carburant
             ? double.tryParse(_litresController.text)
-            : null,
-        'odometre_carburant': _selectedType == TypesDepense.carburant 
+            : null,*/
+        /*'odometre_carburant': _selectedType == TypesDepense.carburant
             ? int.tryParse(_odometerController.text)
-            : null,
+            : null,*/
         'observations': _observationsController.text.isNotEmpty 
             ? _observationsController.text 
             : null,

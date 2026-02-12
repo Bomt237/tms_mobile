@@ -378,6 +378,9 @@ class _ChargementScreenState extends State<ChargementScreen> {
     final odometreCtrl = TextEditingController();
     DateTime date = DateTime.now();
     bool isSaving = false;
+    List<ProduitCargaison> produitsCargaison = widget.voyage.cargaison.produits;
+    ProduitCargaison? selectedProduit;
+    bool useCustomProduit = false;
 
 
 
@@ -418,8 +421,9 @@ class _ChargementScreenState extends State<ChargementScreen> {
         : null;
 
     // Variables pour le dropdown unité
-    List<String> unites = ['tonne', 'kg', 'litres', 'metre cube', 'unite', 'palette'];
+    List<String> unites = ['tonne', 'kg', 'litres', 'm3', 'unite', 'palette','carton','conteneur_20', 'conteneur_40'];
     String selectedUnite = 'tonne';
+
     int? agenceID;
 
     showDialog(
@@ -862,7 +866,7 @@ class _ChargementScreenState extends State<ChargementScreen> {
                                 'lieu': lieuFinal,
                                 'notes': selectedUnite,
                                 'odometre': odo,
-                                'agence_id' : agenceID,
+                                'agence_id' : _getAgenceIdFromName(selectedAgenceName),
                               };
 
                               await SyncService().addToSyncQueue(
@@ -1009,6 +1013,29 @@ class _ChargementScreenState extends State<ChargementScreen> {
   // Méthodes utilitaires
   String _formatDateTime(DateTime dateTime) {
     return '${dateTime.day}/${dateTime.month}/${dateTime.year} à ${dateTime.hour}:${dateTime.minute.toString().padLeft(2, '0')}';
+  }
+  //recuperer l'ID de l'agence choisie
+  int? _getAgenceIdFromName(String? agenceName) {
+    if (agenceName == null) return null;
+
+    // Chercher dans les agences de départ
+    for (final agence in _currentVoyage.agencesDepart) {
+      if (agence.name == agenceName) {
+        print('✅ ID agence trouvé: ${agence.id} pour "$agenceName"');
+        return agence.id;
+      }
+    }
+
+    // Chercher dans les agences d'arrivée si besoin
+    for (final agence in _currentVoyage.agencesArrivee) {
+      if (agence.name == agenceName) {
+        print('✅ ID agence trouvé: ${agence.id} pour "$agenceName"');
+        return agence.id;
+      }
+    }
+
+    print('⚠️ Aucun ID trouvé pour "$agenceName"');
+    return null;
   }
 
   @override
