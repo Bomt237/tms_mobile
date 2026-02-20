@@ -702,11 +702,51 @@ class OdooService {
     }
   }
 
+  // Formatter les dates pour Odoo (format: YYYY-MM-DD HH:MM:SS)
+  String _formatDateForOdoo(DateTime dt) {
+    return '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')} ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}:${dt.second.toString().padLeft(2, '0')}';
+  }
+
   /// Créer un incident
   Future<bool> createIncident(Incident incident) async {
     if (!isAuthenticated) throw Exception('Non authentifié');
 
     try {
+      // Validation: un incident doit être lié à un voyage ou un véhicule
+      if (incident.voyageId == null && incident.vehicleId == null) {
+        debugPrint('❌ Incident doit être lié à un voyage ou un véhicule');
+        return false;
+      }
+
+      final Map<String, dynamic> vals = {
+        // Envelope soit voyage_id soit vehicle_id (ou les deux)
+        if (incident.voyageId != null) 'voyage_id': incident.voyageId,
+        if (incident.vehicleId != null) 'vehicle_id': incident.vehicleId,
+        
+        // Champs obligatoires
+        'type_incident': incident.typeIncident.name,
+        'gravite': incident.gravite.name,
+        'date_incident': _formatDateForOdoo(incident.dateIncident),
+        'description': incident.description,
+      };
+
+      // Champs optionnels
+      if (incident.hasLocation && incident.latitude != 0.0 && incident.longitude != 0.0) {
+        vals['latitude'] = incident.latitude;
+        vals['longitude'] = incident.longitude;
+        vals['coordonnees_gps'] = '${incident.latitude},${incident.longitude}';
+      }
+
+      if (incident.lieuIncident?.isNotEmpty == true) {
+        vals['lieu_incident'] = incident.lieuIncident;
+      }
+
+      if (incident.observations?.isNotEmpty == true) {
+        vals['observations'] = incident.observations;
+      }
+
+      debugPrint('📡 Envoi incident à Odoo: voyage_id=${incident.voyageId}, vehicle_id=${incident.vehicleId}');
+
       final response = await http.post(
         Uri.parse('$_baseUrl/web/dataset/call_kw'),
         headers: {
@@ -719,19 +759,7 @@ class OdooService {
           'params': {
             'model': 'sil.incident',
             'method': 'create',
-            'args': [{
-              'voyage_id': incident.voyageId,
-              'vehicle_id': incident.vehicleId,
-              'type_incident': incident.typeIncident.name,
-              'gravite': incident.gravite.name,
-              'date_incident': incident.dateIncident.toIso8601String(),
-              'coordonnees_gps': incident.hasLocation 
-                  ? '${incident.latitude},${incident.longitude}'
-                  : null,
-              'description': incident.description,
-              'lieu_incident': incident.lieuIncident,
-              'observations': incident.observations,
-            }],
+            'args': [vals],
           },
           'id': 1,
         }),
@@ -739,7 +767,19 @@ class OdooService {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        return data['result'] != null;
+        
+        // Vérifier les erreurs JSON-RPC
+        if (data['error'] != null) {
+          debugPrint('❌ Erreur Odoo: ${data['error']}');
+          return false;
+        }
+        
+        if (data['result'] != null) {
+          debugPrint('✅ Incident créé avec ID: ${data['result']}');
+          return true;
+        }
+      } else {
+        debugPrint('❌ HTTP Error: ${response.statusCode}');
       }
       
       return false;

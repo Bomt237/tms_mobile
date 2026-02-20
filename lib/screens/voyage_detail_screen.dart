@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:tms_mobile/screens/vehicle_documents_screen.dart';
+import 'package:image_picker/image_picker.dart';
 import '../models/voyage.dart';
 import '../providers/app_provider.dart';
 import '../services/odoo_service_clean.dart';
@@ -14,6 +15,7 @@ import '../models/incident.dart';
 import '../models/depense.dart';
 import 'incidents_list_screen.dart';
 import 'depenses_list_screen.dart';
+import '../models/media_file.dart';
 
 class VoyageDetailScreen extends StatefulWidget {
   final Voyage voyage;
@@ -1928,6 +1930,8 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
     TypesIncident selectedType = TypesIncident.panne;
     GraviteIncident selectedGravite = GraviteIncident.modere;
     DateTime selectedDate = DateTime.now();
+    MediaFile? photoFile;
+    MediaFile? videoFile;
     bool isSaving = false;
 
     showDialog(
@@ -1935,7 +1939,65 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
       barrierColor: Colors.black54,
       barrierDismissible: false,
       builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => Dialog(
+        builder: (context, setDialogState) {
+          // 📸 Fonctions de capture définies ICI dans le builder du StatefulBuilder
+          final picker = ImagePicker();
+
+          Future<void> takePhoto() async {
+            try {
+              final XFile? picked = await picker.pickImage(
+                source: ImageSource.camera,
+                imageQuality: 85,
+              );
+              if (picked != null && context.mounted) {
+                final bytes = await picked.readAsBytes();
+                setDialogState(() {
+                  photoFile = MediaFile(
+                    fileName: picked.name,
+                    bytes: bytes,
+                    mimetype: 'image/jpeg',
+                    path: picked.path,
+                    size: bytes.length,
+                  );
+                });
+              }
+            } catch (e) {
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Erreur photo: $e')),
+                );
+              }
+            }
+          }
+
+          Future<void> takeVideo() async {
+            try {
+              final XFile? picked = await picker.pickVideo(
+                source: ImageSource.camera,
+                maxDuration: const Duration(minutes: 5),
+              );
+              if (picked != null && context.mounted) {
+                final bytes = await picked.readAsBytes();
+                setDialogState(() {
+                  videoFile = MediaFile(
+                    fileName: picked.name,
+                    bytes: bytes,
+                    mimetype: 'video/mp4',
+                    path: picked.path,
+                    size: bytes.length,
+                  );
+                });
+              }
+            } catch (e) {
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Erreur vidéo: $e')),
+                );
+              }
+            }
+          }
+
+          return Dialog(
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),
@@ -2159,6 +2221,81 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
                           prefixIcon: Icon(Icons.note),
                         ),
                       ),
+                      SizedBox(height: 24),
+                      // 📸 PREUVES VISUELLES
+                      Container(
+                        padding: EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.blue.withOpacity(0.05),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.blue.withOpacity(0.2)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(Icons.photo_library_rounded, color: Colors.blue, size: 20),
+                                SizedBox(width: 8),
+                                Text('Preuves Visuelles', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                                SizedBox(width: 8),
+                                Text('(Optionnel)', style: TextStyle(color: Colors.grey[600], fontSize: 12)),
+                              ],
+                            ),
+                            SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: ElevatedButton.icon(
+                                    onPressed: isSaving ? null : takePhoto,
+                                    icon: Icon(Icons.photo_camera_rounded),
+                                    label: Text('Photo'),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: Colors.blue.withOpacity(0.1),
+                                      foregroundColor: Colors.blue,
+                                    ),
+                                  ),
+                                ),
+                                SizedBox(width: 8),
+                                Expanded(
+                                  child: ElevatedButton.icon(
+                                    onPressed: isSaving ? null : takeVideo,
+                                    icon: Icon(Icons.videocam_rounded),
+                                    label: Text('Vidéo'),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: Colors.green.withOpacity(0.1),
+                                      foregroundColor: Colors.green,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (photoFile != null || videoFile != null) ...[
+                              SizedBox(height: 12),
+                              if (photoFile != null)
+                                Row(
+                                  children: [
+                                    Icon(Icons.photo_rounded, color: Colors.blue, size: 16),
+                                    SizedBox(width: 8),
+                                    Expanded(child: Text('📷 ${photoFile!.fileName}', overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12))),
+                                    InkWell(onTap: () => setDialogState(() => photoFile = null), child: Icon(Icons.close, size: 16, color: Colors.red)),
+                                  ],
+                                ),
+                              if (videoFile != null) ...[
+                                if (photoFile != null) SizedBox(height: 6),
+                                Row(
+                                  children: [
+                                    Icon(Icons.video_library_rounded, color: Colors.green, size: 16),
+                                    SizedBox(width: 8),
+                                    Expanded(child: Text('🎥 ${videoFile!.fileName}', overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12))),
+                                    InkWell(onTap: () => setDialogState(() => videoFile = null), child: Icon(Icons.close, size: 16, color: Colors.red)),
+                                  ],
+                                ),
+                              ],
+                            ],
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -2202,17 +2339,19 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
                                     context,
                                     listen: false,
                                   );
-                                  await provider.createIncident({
-                                    'voyageId': _voyage.id,
-                                    'typeIncident': selectedType.name,
-                                    'graviteIncident': selectedGravite.name,
-                                    'description': descriptionCtrl.text.trim(),
-                                    'lieuIncident': lieuCtrl.text.trim(),
-                                    'dateIncident': selectedDate
-                                        .toIso8601String(),
-                                    'observations': observationsCtrl.text
-                                        .trim(),
-                                  });
+                                  await provider.createIncident(
+                                    {
+                                      'voyage_id': _voyage.id,
+                                      'type_incident': selectedType.name,
+                                      'gravite': selectedGravite.name,
+                                      'description': descriptionCtrl.text.trim(),
+                                      'lieu_incident': lieuCtrl.text.trim(),
+                                      'date_incident': selectedDate.toIso8601String(),
+                                      'observations': observationsCtrl.text.trim(),
+                                    },
+                                    photos: photoFile != null ? [photoFile!] : [],
+                                    videos: videoFile != null ? [videoFile!] : [],
+                                  );
                                   if (mounted) {
                                     Navigator.pop(context);
                                     ScaffoldMessenger.of(context).showSnackBar(
@@ -2267,7 +2406,8 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
               ],
             ),
           ),
-        ),
+        );  // Ferme Dialog
+        },  // Ferme le builder du StatefulBuilder
       ),
     );
   }
@@ -2280,6 +2420,8 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
     final observationsCtrl = TextEditingController();
     TypesDepense selectedType = TypesDepense.carburant;
     DateTime selectedDate = DateTime.now();
+    MediaFile? photoFile;
+    MediaFile? videoFile;
     bool isSaving = false;
 
     showDialog(
@@ -2287,7 +2429,65 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
       barrierColor: Colors.black54,
       barrierDismissible: false,
       builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => Dialog(
+        builder: (context, setDialogState) {
+          // 📸 Fonctions de capture définies ICI dans le builder du StatefulBuilder
+          final picker = ImagePicker();
+
+          Future<void> takePhoto() async {
+            try {
+              final XFile? picked = await picker.pickImage(
+                source: ImageSource.camera,
+                imageQuality: 85,
+              );
+              if (picked != null && context.mounted) {
+                final bytes = await picked.readAsBytes();
+                setDialogState(() {
+                  photoFile = MediaFile(
+                    fileName: picked.name,
+                    bytes: bytes,
+                    mimetype: 'image/jpeg',
+                    path: picked.path,
+                    size: bytes.length,
+                  );
+                });
+              }
+            } catch (e) {
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Erreur photo: $e')),
+                );
+              }
+            }
+          }
+
+          Future<void> takeVideo() async {
+            try {
+              final XFile? picked = await picker.pickVideo(
+                source: ImageSource.camera,
+                maxDuration: const Duration(minutes: 5),
+              );
+              if (picked != null && context.mounted) {
+                final bytes = await picked.readAsBytes();
+                setDialogState(() {
+                  videoFile = MediaFile(
+                    fileName: picked.name,
+                    bytes: bytes,
+                    mimetype: 'video/mp4',
+                    path: picked.path,
+                    size: bytes.length,
+                  );
+                });
+              }
+            } catch (e) {
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Erreur vidéo: $e')),
+                );
+              }
+            }
+          }
+
+          return Dialog(
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),
@@ -2600,7 +2800,8 @@ class _VoyageDetailScreenState extends State<VoyageDetailScreen> {
               ],
             ),
           ),
-        ),
+        );  // Ferme Dialog
+        },  // Ferme le builder du StatefulBuilder
       ),
     );
   }

@@ -11,6 +11,7 @@ import '../models/incident.dart';
 import '../database/database.dart';
 import 'package:drift/drift.dart';
 import 'package:intl/intl.dart';
+import '../models/media_file.dart';
 import '../models/reservation.dart';
 import '../models/chargement.dart';
 import '../models/dechargement.dart';
@@ -4031,73 +4032,63 @@ class OdooService {
     return await callIncidentAction(incidentId, 'action_fermer');
   }
 
-  /// Créer un incident
-  Future<bool> createIncident(Incident incident) async {
+  /// Créer un incident + uploader médias
+  Future<bool> createIncident(
+      Incident incident, {
+        List<MediaFile>? photos,
+        List<MediaFile>? videos,
+      }) async {
     if (!isAuthenticated) throw Exception('Non authentifié');
-    if (_userId == null) {
-      print(
-        '❌ [createIncident] userId est null, impossible de créer l\'incident',
-      );
-      throw Exception('userId non défini');
-    }
-    try {
-      print("[createIncident] Session id $_sessionId");
-      print("[createIncident] User id $_userId");
+    if (_userId == null) throw Exception('userId non défini');
 
-      // Validation: voyage_id est requis
-      if (incident.voyageId == null) {
-        print(
-          '[createIncident] ❌ voyage_id est null, impossible de créer l\'incident',
-        );
-        throw Exception('voyage_id est requis pour créer un incident');
+    try {
+      // =========================================================
+      // 1️⃣ VALIDATION DES DONNÉES
+      // =========================================================
+      // Un incident doit être lié soit à un voyage soit à un véhicule
+      if (incident.voyageId == null && incident.vehicleId == null) {
+        debugPrint('❌ Incident doit être lié à un voyage ou un véhicule');
+        return false;
       }
 
-      // Construire le payload avec uniquement les champs requis et essentiels
-      // Format minimal comme dans la documentation Odoo
+      // =========================================================
+      // 2️⃣ PAYLOAD INCIDENT
+      // =========================================================
       final Map<String, dynamic> vals = {
-        'voyage_id': incident.voyageId!,
+        // Voyage et Véhicule - au moins un des deux est requis
+        if (incident.voyageId != null) 'voyage_id': incident.voyageId,
+        if (incident.vehicleId != null) 'vehicle_id': incident.vehicleId,
+        
+        // Champs obligatoires
         'type_incident': incident.typeIncident.name,
         'gravite': incident.gravite.name,
-        // Format de date Odoo (sans microsecondes) : "2025-11-19 13:43:47"
         'date_incident': formatOdooDate(incident.dateIncident),
         'description': incident.description,
-        // Ne pas envoyer status - il a une valeur par défaut dans le modèle Odoo
       };
 
-      // Ne pas envoyer vehicle_id car c'est un champ related (calculé automatiquement depuis voyage_id.vehicle_id)
-      // Odoo le calcule automatiquement, l'envoyer pourrait causer un TypeError
-
-      // Ajouter latitude et longitude séparément si la localisation est disponible
-      // Ne pas envoyer si les valeurs sont 0.0 car cela pourrait causer un TypeError avec digits=(10, 7)
+      // Ajouter les champs optionnels s'ils sont remplis
       if (incident.hasLocation &&
           incident.latitude != 0.0 &&
-          incident.longitude != 0.0 &&
-          incident.latitude.abs() > 0.0000001 &&
-          incident.longitude.abs() > 0.0000001) {
+          incident.longitude != 0.0) {
         vals['latitude'] = incident.latitude;
         vals['longitude'] = incident.longitude;
-        // Optionnel: aussi envoyer coordonnees_gps comme string
-        vals['coordonnees_gps'] = '${incident.latitude},${incident.longitude}';
+        vals['coordonnees_gps'] =
+        '${incident.latitude},${incident.longitude}';
       }
 
-      // Ajouter lieu_incident seulement s'il n'est pas vide
-      if (incident.lieuIncident != null && incident.lieuIncident!.isNotEmpty) {
+      if (incident.lieuIncident?.isNotEmpty == true) {
         vals['lieu_incident'] = incident.lieuIncident;
       }
 
-      // Ajouter observations seulement s'il n'est pas vide
-      if (incident.observations != null && incident.observations!.isNotEmpty) {
+      if (incident.observations?.isNotEmpty == true) {
         vals['observations'] = incident.observations;
       }
 
-      // S'assurer qu'aucun champ null n'est envoyé (Odoo n'accepte pas null pour Many2one)
-      vals.removeWhere((key, value) => value == null);
-
-      // Debug: afficher le format de date pour vérification
-      print('[createIncident] Date formatée: ${vals['date_incident']}');
-
-      print('[createIncident] Payload: ${jsonEncode(vals)}');
-
+      // =========================================================
+      // 3️⃣ CREATE INCIDENT
+      // =========================================================
+      debugPrint('📡 Envoi incident à Odoo avec payload: $vals');
+      
       final response = await http.post(
         Uri.parse('$_baseUrl/web/dataset/call_kw'),
         headers: {
@@ -4111,28 +4102,134 @@ class OdooService {
             'model': 'sil.incident',
             'method': 'create',
             'args': [vals],
+            'kwargs': {},  // 👈 FIX: Add empty kwargs
           },
           'id': 1,
         }),
-      );
+      ).timeout(_httpTimeout);
 
-      print('[createIncident] HTTP Status: ${response.statusCode}');
-      print('[createIncident] Response: ${response.body}');
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        if (data['error'] != null) {
-          print('[createIncident] ❌ Erreur Odoo: ${data['error']}');
-          return false;
-        }
-        return data['result'] != null;
+      if (response.statusCode != 200) {
+        debugPrint('❌ HTTP Error: ${response.statusCode}');
+        debugPrint('Response: ${response.body}');
+        return false;
       }
-      return false;
-    } catch (e, stackTrace) {
-      print('[createIncident] ❌ Erreur lors de la création de l\'incident: $e');
-      print('[createIncident] StackTrace: $stackTrace');
+
+      final data = jsonDecode(response.body);
+
+      // Vérifier les erreurs Odoo JSON-RPC
+      if (data['error'] != null) {
+        final err = data['error'];
+        // Log complet pour diagnostic (inclut traceback serveur si présent)
+        try {
+          debugPrint('❌ Erreur create incident (raw): ${jsonEncode(err)}');
+        } catch (_) {
+          debugPrint('❌ Erreur create incident (raw non-serializable): $err');
+        }
+        if (err is Map && err['data'] != null && err['data']['debug'] != null) {
+          try {
+            final debugTrace = err['data']['debug'] as String;
+            debugPrint('[createIncident][ODOO DEBUG TRACE]');
+            for (final line in debugTrace.split('\n')) {
+              debugPrint(line);
+            }
+          } catch (_) {
+            // ignore
+          }
+        }
+        final errorMsg = _formatOdooJsonRpcError(err);
+        debugPrint('❌ Erreur create incident: $errorMsg');
+        return false;
+      }
+
+      // Vérifier que result est présent et valide
+      if (data['result'] == null) {
+        debugPrint('❌ Erreur: Odoo n\'a pas retourné d\'ID incident');
+        return false;
+      }
+
+      final int incidentId = data['result'];
+      debugPrint('✅ Incident créé ID = $incidentId');
+
+      // =========================================================
+      // 4️⃣ UPLOAD PHOTOS/VIDÉOS EN TANT QUE PIÈCES JOINTES
+      // =========================================================
+      // Les photos/vidéos sont uploadées comme ir.attachment
+      // Ils sont automatiquement récupérés par les champs photo_ids et video_ids
+      // (via les domaines qui filtrent sur mimetype='image' ou 'video')
+      if (photos != null && photos.isNotEmpty) {
+        debugPrint('📤 [INCIDENT] Upload ${photos.length} photo(s) vers Odoo...');
+        for (final photo in photos) {
+          try {
+            await _uploadAttachment(
+              resId: incidentId,
+              file: photo,
+              mimetype: photo.mimetype.isNotEmpty ? photo.mimetype : 'image/jpeg',
+            );
+          } catch (e) {
+            debugPrint('⚠️ Erreur upload photo: $e');
+          }
+        }
+      }
+
+      if (videos != null && videos.isNotEmpty) {
+        debugPrint('📤 [INCIDENT] Upload ${videos.length} vidéo(s) vers Odoo...');
+        for (final video in videos) {
+          try {
+            await _uploadAttachment(
+              resId: incidentId,
+              file: video,
+              mimetype: video.mimetype.isNotEmpty ? video.mimetype : 'video/mp4',
+            );
+          } catch (e) {
+            debugPrint('⚠️ Erreur upload vidéo: $e');
+          }
+        }
+      }
+
+      return true;
+    } catch (e, s) {
+      debugPrint('❌ [INCIDENT] Erreur createIncident: $e');
+      debugPrint(s.toString());
       return false;
     }
+  }
+
+  Future<void> _uploadAttachment({
+    required int resId,
+    required MediaFile file,
+    required String mimetype,
+  }) async {
+    /// 📎 Upload une pièce jointe (photo/vidéo) à un incident Odoo
+    /// Chaque fichier crée une entrée ir.attachment liée à l'incident
+    /// Cela remplit automatiquement les champs photo_ids et video_ids via les domaines
+    final payload = {
+      'name': file.fileName,
+      'datas': base64Encode(file.bytes),
+      'res_model': 'sil.incident',
+      'res_id': resId,
+      'mimetype': mimetype,
+    };
+
+    final response = await http.post(
+      Uri.parse('$_baseUrl/web/dataset/call_kw'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Cookie': 'session_id=$_sessionId',
+      },
+      body: jsonEncode({
+        'jsonrpc': '2.0',
+        'method': 'call',
+        'params': {
+          'model': 'ir.attachment',
+          'method': 'create',
+          'args': [payload],
+          'kwargs': {},  // 👈 FIX: Add empty kwargs
+        },
+        'id': 2,
+      }),
+    );
+
+    print('📎 Upload attachment response: ${response.body}');
   }
 
   /// Démarrer un voyage
@@ -5140,6 +5237,27 @@ class OdooService {
       print('🔍 [getIncidents] Récupération ${voyageIds != null ? 'pour voyages: $voyageIds' : 'de tous les incidents'}');
       print('🔍 [getIncidents] Domaine: $domain');
 
+      // Demander seulement les champs existants côté serveur pour éviter
+      // les erreurs ValueError quand un champ a été supprimé/caché.
+      final desiredFields = [
+        'id',
+        'voyage_id',
+        'vehicle_id',
+        'chauffeur_id',
+        'type_incident',
+        'gravite',
+        'date_incident',
+        'latitude',
+        'longitude',
+        'description',
+        'status',
+        'write_date',
+        'create_date',
+      ];
+
+      final available = await _getModelFields('sil.incident');
+      final fieldsToRequest = desiredFields.where((f) => available.contains(f)).toList();
+
       final response = await http
           .post(
             Uri.parse('$baseUrl/web/dataset/call_kw'),
@@ -5156,21 +5274,7 @@ class OdooService {
                 "args": [],
                 "kwargs": {
                   "domain": domain,
-                  "fields": [
-                    "id",
-                    "voyage_id",
-                    "vehicle_id",
-                    "chauffeur_id",
-                    "type_incident",
-                    "gravite",
-                    "date_incident",
-                    "latitude",
-                    "longitude",
-                    "description",
-                    "status",
-                    "write_date",
-                    "create_date",
-                  ],
+                  "fields": fieldsToRequest,
                   "order": "date_incident desc",
                 },
               },

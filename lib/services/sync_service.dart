@@ -839,16 +839,60 @@ class SyncService {
       final data = jsonDecode(item.data);
       switch (item.modelName) {
         case 'incident':
-          debugPrint('➡️ Envoi incident…');
+          debugPrint('➡️ [SYNC] Envoi incident ${item.recordId}…');
+          
           // Nettoyer les données de la queue : supprimer vehicleId si null
           // (pour gérer les anciennes entrées dans la queue)
           final cleanedData = Map<String, dynamic>.from(data);
+          
+          // Valider les données requises
+          if (cleanedData['voyageId'] == null && cleanedData['vehicleId'] == null) {
+            debugPrint('❌ [SYNC] Incident doit avoir voyage_id ou vehicle_id');
+            return false;
+          }
+          
+          if (cleanedData['typeIncident'] == null) {
+            debugPrint('❌ [SYNC] typeIncident manquant');
+            return false;
+          }
+          
+          if (cleanedData['gravite'] == null) {
+            debugPrint('❌ [SYNC] gravite manquante');
+            return false;
+          }
+          
+          if (cleanedData['dateIncident'] == null) {
+            debugPrint('❌ [SYNC] dateIncident manquante');
+            return false;
+          }
+          
+          if (cleanedData['description'] == null || cleanedData['description'].toString().isEmpty) {
+            debugPrint('❌ [SYNC] description manquante');
+            return false;
+          }
+          
+          // Supprimer vehicleId si null
           if (cleanedData['vehicleId'] == null) {
             cleanedData.remove('vehicleId');
           }
+          
           // Supprimer tous les autres champs null
           cleanedData.removeWhere((key, value) => value == null);
-          return await _odooService.createIncident(Incident.fromJson(cleanedData));
+          
+          debugPrint('📦 [SYNC] Payload incident: ${cleanedData.keys.join(', ')}');
+          
+          try {
+            final success = await _odooService.createIncident(Incident.fromJson(cleanedData));
+            if (success) {
+              debugPrint('✅ [SYNC] Incident ${item.recordId} synchronisé avec succès');
+            } else {
+              debugPrint('❌ [SYNC] Incident ${item.recordId}: createIncident a retourné false');
+            }
+            return success;
+          } catch (e) {
+            debugPrint('❌ [SYNC] Erreur lors de createIncident: $e');
+            return false;
+          }
         case 'depense':
           debugPrint('➡️ Envoi dépense…');
           return await _odooService.createDepense(Depense.fromJson(data));

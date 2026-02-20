@@ -5,10 +5,16 @@ import 'package:camera/camera.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as path;
 import 'package:permission_handler/permission_handler.dart';
+import 'package:image_picker/image_picker.dart';
 import '../models/voyage.dart';
 import '../models/incident.dart';
 import '../providers/app_provider.dart';
 import 'incidents_list_screen.dart';
+import 'dart:typed_data';
+import 'dart:convert';
+import '../models/media_file.dart';
+import 'package:mime/mime.dart';
+
 
 class IncidentScreen extends StatefulWidget {
   final Voyage? voyage;
@@ -30,8 +36,10 @@ class _IncidentScreenState extends State<IncidentScreen> {
   final _observationsController = TextEditingController();
   DateTime _selectedDate = DateTime.now();
   bool _isLoading = false;
-  String? _photoPath;
-  String? _videoPath;
+  MediaFile? _photoFile;
+  MediaFile? _videoFile;
+
+  final ImagePicker _picker = ImagePicker();
 
   /*// Variables pour la caméra
   CameraController? _cameraController;
@@ -646,24 +654,24 @@ class _IncidentScreenState extends State<IncidentScreen> {
                 ),
               ],
             ),
-            if (_photoPath != null || _videoPath != null) ...[
+            if (_photoFile != null || _videoFile != null) ...[
               const SizedBox(height: 16),
-              if (_photoPath != null)
+              if (_photoFile  != null)
                 _buildMediaPreview(
                   label: 'Photo',
-                  filePath: _photoPath!,
+                  filePath: _photoFile!.path ?? _photoFile!.fileName,
                   icon: Icons.photo_rounded,
                   color: colorScheme.primary,
-                  onDelete: () => setState(() => _photoPath = null),
+                  onDelete: () => setState(() => _photoFile = null),
                 ),
-              if (_videoPath != null) ...[
+              if (_videoFile != null) ...[
                 const SizedBox(height: 8),
                 _buildMediaPreview(
                   label: 'Vidéo',
-                  filePath: _videoPath!,
+                  filePath: _videoFile!.path ?? _videoFile!.fileName,
                   icon: Icons.video_library_rounded,
                   color: colorScheme.secondary,
-                  onDelete: () => setState(() => _videoPath = null),
+                  onDelete: () => setState(() => _videoFile = null),
                 ),
               ],
             ],
@@ -893,38 +901,106 @@ class _IncidentScreenState extends State<IncidentScreen> {
   }
 
   // Prendre une photo
-  void _takePhoto() {
-    // TODO: Implémenter la capture de photo
-    setState(() {
-      _photoPath = 'photo_${DateTime.now().millisecondsSinceEpoch}.jpg';
-    });
+  Future<void> _takePhoto() async {
+    final cameraStatus = await Permission.camera.request();
+    if (!cameraStatus.isGranted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Permission caméra refusée')),
+      );
+      return;
+    }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Photo capturée avec succès'),
-        backgroundColor: Theme.of(context).colorScheme.primary,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      ),
-    );
+    try {
+      final XFile? picked = await _picker.pickImage(
+        source: ImageSource.camera,
+        imageQuality: 85,
+      );
+
+      if (picked == null) return;
+
+      // Lire bytes
+      final Uint8List bytes = await picked.readAsBytes();
+
+      // Détecter MIME
+      final mime = lookupMimeType(picked.path) ?? 'image/jpeg';
+
+      // Créer MediaFile
+      final media = MediaFile(
+        fileName: picked.name,
+        bytes: bytes,
+        mimetype: mime,
+        path: picked.path,
+        size: bytes.length,
+      );
+
+      setState(() {
+        _photoFile = media;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Photo capturée avec succès'),
+          backgroundColor: Theme.of(context).colorScheme.primary,
+        ),
+      );
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Erreur capture photo: $e')),
+      );
+    }
   }
+
 
   // Prendre une vidéo
-  void _takeVideo() {
-    // TODO: Implémenter la capture de vidéo
-    setState(() {
-      _videoPath = 'video_${DateTime.now().millisecondsSinceEpoch}.mp4';
-    });
+  Future<void> _takeVideo() async {
+    final cameraStatus = await Permission.camera.request();
+    final micStatus = await Permission.microphone.request();
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Vidéo enregistrée avec succès'),
-        backgroundColor: Theme.of(context).colorScheme.secondary,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      ),
-    );
+    if (!cameraStatus.isGranted || !micStatus.isGranted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Permissions caméra/microphone refusées'),
+        ),
+      );
+      return;
+    }
+
+    try {
+      final XFile? picked = await _picker.pickVideo(
+        source: ImageSource.camera,
+        maxDuration: const Duration(minutes: 2),
+      );
+
+      if (picked == null) return;
+
+      final Uint8List bytes = await picked.readAsBytes();
+      final mime = lookupMimeType(picked.path) ?? 'video/mp4';
+
+      final media = MediaFile(
+        fileName: picked.name,
+        bytes: bytes,
+        mimetype: mime,
+        path: picked.path,
+        size: bytes.length,
+      );
+
+      setState(() {
+        _videoFile = media;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Vidéo enregistrée avec succès'),
+          backgroundColor: Theme.of(context).colorScheme.secondary,
+        ),
+      );
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Erreur enregistrement vidéo: $e')),
+      );
+    }
   }
+
 
   // Soumission de l'incident
   void _submitIncident() async {
@@ -950,12 +1026,15 @@ class _IncidentScreenState extends State<IncidentScreen> {
         'observations': _observationsController.text.isNotEmpty
             ? _observationsController.text
             : null,
-        'photo_path': _photoPath,
-        'video_path': _videoPath,
-      };
 
-      await provider.createIncident(incidentData);
-      
+      };
+      await provider.createIncident(
+        incidentData,
+        photos: _photoFile != null ? [_photoFile!] : [],
+        videos: _videoFile != null ? [_videoFile!] : [],
+      );
+
+
       // Recharger les incidents pour afficher le nouveau
       await provider.loadIncidents();
 

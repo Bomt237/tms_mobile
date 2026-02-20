@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'dart:async';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/media_file.dart';
 import '../models/voyage.dart';
 import '../models/depense.dart';
 import '../models/incident.dart';
@@ -1094,7 +1095,10 @@ class AppProvider extends ChangeNotifier {
   }
 
   // Création d'un incident
-  Future<void> createIncident(Map<String, dynamic> incidentData) async {
+  Future<void> createIncident(Map<String, dynamic> incidentData, {
+    List<MediaFile>? photos,
+    List<MediaFile>? videos,
+  }) async {
     try {
       // Convertir les chaînes en enums
       TypesIncident? typeIncident;
@@ -1140,8 +1144,6 @@ class AppProvider extends ChangeNotifier {
         lieuIncident:
             incidentData['lieu_incident'] ?? incidentData['lieuIncident'],
         observations: incidentData['observations'],
-        photoPath: incidentData['photo_path'] ?? incidentData['photoPath'],
-        videoPath: incidentData['video_path'] ?? incidentData['videoPath'],
         status: 'signale',
         createdAt: DateTime.now(),
         updatedAt: DateTime.now(),
@@ -1198,7 +1200,28 @@ class AppProvider extends ChangeNotifier {
       _incidents.add(incident);
       notifyListeners();
 
-      // 2. PUIS AJOUTER À LA FILE DE SYNCHRONISATION (pour envoi ultérieur à Odoo)
+      // 2️⃣ UPLOAD IMMÉDIAT AUX SERVICES ODOO si connecté et photos/vidéos disponibles
+      try {
+        if (_isConnected && (photos?.isNotEmpty == true || videos?.isNotEmpty == true)) {
+          debugPrint(
+            '📤 [INCIDENT] Envoi immédiat photos/vidéos à Odoo (${photos?.length ?? 0} photos, ${videos?.length ?? 0} vidéos)',
+          );
+          final uploadSuccess = await _odooService.createIncident(
+            incident,
+            photos: photos,
+            videos: videos,
+          );
+          if (uploadSuccess) {
+            debugPrint('✅ Photos/vidéos uploadées sur Odoo');
+          } else {
+            debugPrint('⚠️ Upload photos/vidéos échoué, en attente de sync');
+          }
+        }
+      } catch (e) {
+        debugPrint('⚠️ Erreur upload photos/vidéos: $e');
+      }
+
+      // 3️⃣ AJOUTER À LA FILE DE SYNCHRONISATION (pour envoi ultérieur à Odoo)
       try {
         // Préparer les données pour la queue en supprimant vehicleId si null
         // (Odoo n'accepte pas null pour les champs Many2one, et vehicle_id est un champ related)

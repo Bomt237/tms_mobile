@@ -16,6 +16,7 @@ Dechargement _$DechargementFromJson(Map<String, dynamic> json) => Dechargement(
       : DateTime.parse(json['date_dechargement'] as String),
   lieu: json['zone_dechargement'] as String?,
   voyageId: Dechargement._voyageIdFromJson(json['voyage_id']),
+  notes: json['notes'] as String?,
 );
 
 Map<String, dynamic> _$DechargementToJson(Dechargement instance) =>
@@ -27,4 +28,5 @@ Map<String, dynamic> _$DechargementToJson(Dechargement instance) =>
       'date_dechargement': instance.dateDechargement?.toIso8601String(),
       'zone_dechargement': instance.lieu,
       'voyage_id': instance.voyageId,
+      'notes': instance.notes,
     };
